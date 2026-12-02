@@ -3,13 +3,19 @@ from frappe.utils import validate_email_address
 from ipsol_rfq_manager.classification import FIELDS
 
 @frappe.whitelist()
-def get_suppliers(group):
+def get_suppliers(group=None, groups=None, verification=None, valid_only=0):
     if not (frappe.has_permission("Request for Quotation", "create") or
             frappe.has_permission("Request for Quotation", "write")):
         frappe.throw("Not permitted", frappe.PermissionError)
-    suppliers = frappe.get_list("Supplier", filters={
-        "disabled": 0, "prevent_rfqs": 0, "ipsol_verification": ["!=", "Blocked"]
-    }, or_filters=[["Supplier", f, "=", group] for f in ("supplier_group", *FIELDS)], fields=["name", "supplier_name", "supplier_primary_contact", "email_id"],
+    groups = frappe.parse_json(groups) if groups else [group]
+    if not isinstance(groups, list) or not groups or len(groups) > 10:
+        frappe.throw("Select 1 to 10 supplier groups.")
+    filters = {"disabled": 0, "prevent_rfqs": 0, "ipsol_verification": ["!=", "Blocked"]}
+    if verification and verification != "All":
+        if verification not in ("Unverified", "Verified", "Preferred", "Under Review"):
+            frappe.throw("Invalid verification filter.")
+        filters["ipsol_verification"] = verification
+    suppliers = frappe.get_list("Supplier", filters=filters, or_filters=[["Supplier", f, "in", groups] for f in ("supplier_group", *FIELDS)], fields=["name", "supplier_name", "supplier_primary_contact", "email_id"],
         order_by="name asc", limit_page_length=0)
     names = [s.name for s in suppliers]
     links = frappe.get_all("Dynamic Link", filters={
@@ -36,4 +42,4 @@ def get_suppliers(group):
         result.append(dict(supplier=s.name, supplier_name=s.supplier_name,
             contact=contact.name if contact else None, email_id=email,
             send_email=int(bool(email and validate_email_address(email, throw=False)))))
-    return result
+    return [r for r in result if r['send_email']] if int(valid_only or 0) else result
