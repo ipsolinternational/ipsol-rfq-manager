@@ -411,7 +411,7 @@ async function rfq_v10_possible(frm) {
     try {
         const startDay = String(frm.doc.creation).split(" ")[0];
         const endDay = frappe.datetime.add_days(startDay, RFQ_V10_POSSIBLE_DAYS);
-        const rows = await frappe.db.get_list("Communication", {
+        const rows = (await frappe.call({method:"frappe.client.get_list",type:"POST",args:{doctype:"Communication",
             filters: [
                 ["communication_medium", "=", "Email"],
                 ["sent_or_received", "=", "Received"],
@@ -422,7 +422,7 @@ async function rfq_v10_possible(frm) {
             fields: RFQ_V10_FIELDS,
             order_by: "creation desc",
             limit_page_length: 30
-        });
+        }})).message;
         return rows || [];
     } catch (e) {
         console.warn("RFQ V10: possible-match search failed", e);
@@ -483,7 +483,11 @@ async function rfq_v11_load_impl(frm) {
     $area.find("details.rfq-v5-supplier[open]").each(function() {
         frm.__rfq_v5_open.add($(this).attr("data-supplier"));
     });
-    $area.html('<p class="text-muted">Loading supplier conversations...</p>');
+    if (!$area.find("details.rfq-v5-supplier").length) {
+        const preview = $("<div>").append($("<p class=\"text-muted\">").text("Loading email counts and conversations…"));
+        (frm.doc.suppliers || []).forEach(r => $("<div class=\"border rounded p-2 mb-2\">").text((r.supplier_name || r.supplier) + " — checking responses…").appendTo(preview));
+        $area.empty().append(preview);
+    }
     try {
         const result = await frappe.call({
             method: "frappe.desk.form.load.get_communications",
@@ -695,12 +699,20 @@ function rfq_v5_render(frm, emails, flags) {
               <button type="button" class="btn btn-default btn-sm rfq-v5-action" data-group="${index}" data-comm="${esc(messages[0].name)}" data-action="forward">↪ Forward</button>
               <small class="text-muted">Actions target the latest email</small>
             </div>` : ''}
-            ${messages.length ? messages.map(m => emailCard(m,index,index)).join('') : '<p class="text-muted">No messages yet.</p>'}
+            <div class="ipsol-lazy-mails">${openBefore.has(g.name) ? (messages.length ? messages.map(m => emailCard(m,index,index)).join("") : '<p class="text-muted">No messages yet.</p>') : ""}</div>
           </div>
         </details>`;
     });
     html += '</div>';
     $area.html(html);
+    $area.find("details.rfq-v5-supplier").on("toggle.ipsolLazy", function() {
+        if (!this.open) return;
+        const index = Number($(this).attr("data-group"));
+        const target = $(this).find(".ipsol-lazy-mails");
+        if (target.children().length || !groups[index]) return;
+        const messages = newestFirst(groups[index].messages);
+        target.html(messages.length ? messages.map(m => emailCard(m,index,index)).join("") : '<p class="text-muted">No messages yet.</p>');
+    });
     $area.find("details.rfq-v5-supplier").each(function() {
         if (openBefore.has($(this).attr("data-supplier"))) $(this).prop("open",true);
     });
