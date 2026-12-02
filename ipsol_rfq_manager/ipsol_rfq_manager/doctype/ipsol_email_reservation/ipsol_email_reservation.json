@@ -1,0 +1,38 @@
+{
+  "doctype": "DocType",
+  "name": "IPSOL Email Reservation",
+  "module": "IPSOL RFQ Manager",
+  "autoname": "hash",
+  "engine": "InnoDB",
+  "field_order": [
+    "queue_name",
+    "recipient_count",
+    "is_rfq"
+  ],
+  "fields": [
+    {
+      "fieldname": "queue_name",
+      "label": "Queue Name",
+      "fieldtype": "Data"
+    },
+    {
+      "fieldname": "recipient_count",
+      "label": "Recipient Count",
+      "fieldtype": "Int",
+      "reqd": 1
+    },
+    {
+      "fieldname": "is_rfq",
+      "label": "Is RFQ",
+      "fieldtype": "Check"
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC"
+}

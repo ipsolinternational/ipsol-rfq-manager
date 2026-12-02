@@ -1,0 +1,19 @@
+app_name = "ipsol_rfq_manager"
+app_title = "IPSOL RFQ Manager"
+app_publisher = "IPSOL"
+app_description = "Bulk supplier selection and controlled email dispatch"
+app_email = "info@example.invalid"
+app_license = "MIT"
+required_apps = ["erpnext"]
+override_doctype_class = {
+    "Request for Quotation": "ipsol_rfq_manager.rfq.ManagedRFQ",
+    "Email Queue": "ipsol_rfq_manager.throttle.ManagedEmailQueue",
+}
+override_whitelisted_methods = {
+    "erpnext.buying.doctype.request_for_quotation.request_for_quotation.send_supplier_emails":
+        "ipsol_rfq_manager.rfq.schedule_existing"
+}
+doctype_js = {"Request for Quotation": "public/js/rfq.js"}
+after_install = "ipsol_rfq_manager.install.ensure_fields"
+after_migrate = "ipsol_rfq_manager.install.ensure_fields"
+scheduler_events = {"cron": {"* * * * *": ["ipsol_rfq_manager.rfq.dispatch"]}}
