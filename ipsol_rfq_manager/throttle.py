@@ -47,10 +47,8 @@ class ManagedEmailQueue(EmailQueue):
             rfq_limit = min(domain_limit, 120, max(1, int(frappe.conf.get("ipsol_rfq_hourly_limit", 120))))
             if total + count > domain_limit or (is_rfq and rfq + count > rfq_limit):
                 return
-            if is_rfq and frappe.db.exists(LOG, {
-                "is_rfq": 1, "sender_domain": domain, "creation": [">=", add_to_date(now_datetime(), seconds=-30)]
-            }):
-                return
+            # Permit scheduler batches within the rolling per-domain quotas.
+            # A per-message cooldown here would defer the rest of each flush.
             frappe.get_doc({"doctype": LOG, "recipient_count": count, "is_rfq": int(is_rfq),
                             "sender_domain": domain, "queue_name": self.name}).insert(ignore_permissions=True)
             frappe.db.commit()
