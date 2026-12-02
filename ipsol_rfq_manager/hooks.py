@@ -17,3 +17,5 @@ doctype_js = {"Request for Quotation": ["public/js/rfq.js", "public/js/supplier_
 after_install = "ipsol_rfq_manager.install.ensure_fields"
 after_migrate = "ipsol_rfq_manager.install.ensure_fields"
 scheduler_events = {"cron": {"* * * * *": ["ipsol_rfq_manager.rfq.dispatch"]}}
+
+doc_events = {"Supplier": {"validate": "ipsol_rfq_manager.classification.validate"}}
