@@ -1,5 +1,6 @@
 import frappe
 from frappe.utils import validate_email_address
+from ipsol_rfq_manager.classification import FIELDS
 
 @frappe.whitelist()
 def get_suppliers(group):
@@ -7,8 +8,8 @@ def get_suppliers(group):
             frappe.has_permission("Request for Quotation", "write")):
         frappe.throw("Not permitted", frappe.PermissionError)
     suppliers = frappe.get_list("Supplier", filters={
-        "supplier_group": group, "disabled": 0, "prevent_rfqs": 0
-    }, fields=["name", "supplier_name", "supplier_primary_contact", "email_id"],
+        "disabled": 0, "prevent_rfqs": 0, "ipsol_verification": ["!=", "Blocked"]
+    }, or_filters=[["Supplier", f, "=", group] for f in ("supplier_group", *FIELDS)], fields=["name", "supplier_name", "supplier_primary_contact", "email_id"],
         order_by="name asc", limit_page_length=0)
     names = [s.name for s in suppliers]
     links = frappe.get_all("Dynamic Link", filters={
