@@ -12,13 +12,19 @@ frappe.ui.form.on("Request for Quotation", {
         }, __("Tools"));
         if (frm.doc.docstatus !== 0) return;
         frm.add_custom_button(__("Get All Suppliers by Group"), () => {
-            frappe.prompt([{fieldname:"group",fieldtype:"Link",options:"Supplier Group",label:__("Supplier Group"),reqd:1}],
-                async ({group}) => {
+            frappe.prompt([
+                ...Array.from({length:10},(_,i)=>({fieldname:"group"+i,fieldtype:"Link",options:"Supplier Group",label:__("Supplier Group")+" "+(i+1),reqd:i===0?1:0})),
+                {fieldname:"verification",fieldtype:"Select",label:"Verification",options:"All\nUnverified\nVerified\nPreferred\nUnder Review"},
+                {fieldname:"valid_only",fieldtype:"Check",label:"Valid email only",default:1},
+                {fieldname:"supplier_type",fieldtype:"Select",label:"Supplier Type",options:"\nCompany\nIndividual\nPartnership"},
+                {fieldname:"country",fieldtype:"Link",options:"Country",label:"Country"}
+                ], async (v) => {
+                    const groups=[...new Set(Array.from({length:10},(_,i)=>v["group"+i]).filter(Boolean))];
                     if (frm.__bulk_loading) return;
                     frm.__bulk_loading = true;
                     const name = frm.doc.name;
                     try {
-                        const {message: rows} = await frappe.call({method:"ipsol_rfq_manager.supplier_selection.get_suppliers",args:{group},freeze:true,freeze_message:__("Fetching suppliers...")});
+                        const {message: rows} = await frappe.call({method:"ipsol_rfq_manager.supplier_selection.get_suppliers",args:{groups:JSON.stringify(groups),verification:v.verification,valid_only:v.valid_only,country:v.country,supplier_type:v.supplier_type},freeze:true,freeze_message:__("Fetching suppliers...")});
                         if (frm.doc.docstatus !== 0 || frm.doc.name !== name) return;
                         const existing = new Set((frm.doc.suppliers || []).map(r => r.supplier));
                         let added=0, missing=0;

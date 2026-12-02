@@ -481,7 +481,7 @@ async function rfq_v11_load_impl(frm) {
     const docName = frm.doc.name;
     frm.__rfq_v5_open = new Set();
     $area.find("details.rfq-v5-supplier[open]").each(function() {
-        frm.__rfq_v5_open.add($(this).attr("data-group"));
+        frm.__rfq_v5_open.add($(this).attr("data-supplier"));
     });
     $area.html('<p class="text-muted">Loading supplier conversations...</p>');
     try {
@@ -705,6 +705,79 @@ function rfq_v5_render(frm, emails, flags) {
         if (openBefore.has($(this).attr("data-supplier"))) $(this).prop("open",true);
     });
     $area.find(".rfq-v5-refresh").on("click", () => rfq_v5_load(frm));
+    $area.find(".rfq-v5-supplier").each(function () {
+        const group = groups[Number($(this).attr("data-group"))];
+        if (!group || group.kind !== "supplier") return;
+        const button = $("<button type='button' class='btn btn-default btn-xs'>Manage Supplier Classification</button>");
+        $(this).children("summary").append(button);
+        const actions = $("<span class='ipsol-supplier-actions' style='display:inline-flex;gap:6px;flex-wrap:wrap'></span>").appendTo($(this).children("summary"));
+        const addAction = (label, handler) => $("<button type='button' class='btn btn-default btn-xs'></button>").text(label).appendTo(actions).on("click", async (event) => {
+            event.preventDefault(); event.stopPropagation();
+            await handler();
+        });
+        const args = () => ({rfq:frm.doc.name,supplier:group.name});
+        addAction("Response Status", () => {
+            frappe.prompt([{fieldname:"status",label:"Supplier Response",fieldtype:"Select",reqd:1,
+                options:["","Will Quote","Quotation Received","Technical Clarification","No Stock","No Quote","Not Our Product","Invalid Email","Discontinued Product","Do Not Contact"].join("\n"),
+                default:(frm.doc.suppliers||[]).find(r=>r.supplier===group.name)?.ipsol_response_status||""}],
+                async ({status}) => {
+                    await frappe.call({method:"ipsol_rfq_manager.supplier_development.set_response",args:{...args(),status},freeze:true});
+                    const row=(frm.doc.suppliers||[]).find(r=>r.supplier===group.name);
+                    if(row) row.ipsol_response_status=status;
+                    frappe.show_alert({message:"Response status saved: "+status,indicator:"green"});
+                    statusLabel.text(status);
+                },"Supplier Response Status","Save");
+        });
+        const statusLabel=$("<span class='text-muted small'></span>").text((frm.doc.suppliers||[]).find(r=>r.supplier===group.name)?.ipsol_response_status||"").appendTo(actions);
+        addAction("Update Email", async () => {
+            const {message:doc}=await frappe.call("frappe.client.get",{doctype:"Supplier",name:group.name});
+            frappe.prompt([{fieldname:"email",label:"New Supplier Email",fieldtype:"Data",options:"Email",reqd:1,default:doc.email_id||""}],
+                async ({email})=>{
+                    await frappe.call({method:"ipsol_rfq_manager.supplier_development.correct_email",args:{...args(),email},freeze:true});
+                    frappe.show_alert({message:"Supplier master email updated for future RFQs",indicator:"green"});
+                },"Correct Supplier Email","Save");
+        });
+        addAction("Email Health", async ()=>{
+            const {message:m}=await frappe.call("ipsol_rfq_manager.supplier_development.email_health",args());
+            const d=new frappe.ui.Dialog({title:"Supplier Email Health",fields:[{fieldname:"health",fieldtype:"HTML"}]});
+            const wrap=d.fields_dict.health.$wrapper.empty();
+            $("<p>").text(m.email||"No email").appendTo(wrap);
+            $("<p>").text(m.status).appendTo(wrap);
+            d.show();
+        });
+        addAction("Supplier Performance", async ()=>{
+            const {message:m}=await frappe.call({method:"ipsol_rfq_manager.supplier_development.performance",args:args(),freeze:true});
+            const d=new frappe.ui.Dialog({title:"Supplier Performance: "+group.name,fields:[{fieldname:"stats",fieldtype:"HTML"}]});
+            const wrap=d.fields_dict.stats.$wrapper.empty();
+            for(const [label,key] of [["Submitted RFQs","submitted_rfqs"],["Queued RFQs (not confirmed delivery)","queued_rfqs"],["Recorded responses","recorded_responses"],["Recorded quotations","recorded_quotations"]]){
+                $("<p>").text(label+": "+Number(m[key]||0)).appendTo(wrap);
+            }
+            $("<p class='text-muted'>").text("Based on accessible submitted RFQs and manually recorded response statuses.").appendTo(wrap);
+            d.show();
+        });
+
+        button.on("click", async (event) => {
+            event.preventDefault(); event.stopPropagation();
+            const {message: values} = await frappe.call("ipsol_rfq_manager.classification.get_classification", {supplier:group.name});
+            const fields = [{fieldname:"supplier_group",label:"Primary Supplier Group",fieldtype:"Link",options:"Supplier Group",reqd:1,default:values.supplier_group}];
+            for(let i=1;i<=9;i++) {
+                const key="ipsol_secondary_group_"+i;
+                fields.push({fieldname:key,label:"Secondary Supplier Group "+i,fieldtype:"Link",options:"Supplier Group",default:values[key]});
+            }
+            fields.push({fieldname:"ipsol_verification",label:"Verification",fieldtype:"Select",options:["Unverified","Verified","Preferred","Under Review","Blocked"].join("\n"),default:values.ipsol_verification||"Unverified"},
+                {fieldname:"ipsol_product_notes",label:"Product Capability Notes",fieldtype:"Small Text",default:values.ipsol_product_notes},
+                {fieldname:"reason",label:"Reason for change",fieldtype:"Small Text",reqd:1});
+            const d = new frappe.ui.Dialog({title:"Supplier Classification: "+group.name,fields,primary_action_label:"Save Classification",primary_action:async (v)=>{
+                d.disable_primary_action();
+                try {
+                    for(let i=1;i<=9;i++) {const key="ipsol_secondary_group_"+i; v[key]=v[key]||"";}
+                    await frappe.call({method:"ipsol_rfq_manager.classification.save_classification",args:{supplier:group.name,values:JSON.stringify(v),reason:v.reason,rfq:frm.doc.name},freeze:true});
+                    d.hide(); frappe.show_alert({message:"Supplier classification updated",indicator:"green"});
+                } finally {d.enable_primary_action();}
+            }});
+            d.show();
+        });
+    });
     $area.find(".rfq-v10-search").on("click", () => rfq_v10_search_dialog(frm));
     $area.find(".rfq-v10-clear").on("click", () => {
         frm.__rfq_v10_terms = [];
@@ -1223,3 +1296,25 @@ function rfq_v11_mount(frm) {
     area.empty();
     $("<button>").addClass("btn btn-default rfq-v11-open").text("Load Supplier Conversations").appendTo(area).on("click", () => rfq_v5_load(frm));
 }
+
+/* V12: bounded polling while the loaded RFQ conversation is visible.
+ * Never interrupt an open reply/classification dialog or unsaved form. */
+let ipsol_v12_poll = null;
+frappe.ui.form.on("Request for Quotation", {
+    refresh(frm) {
+        if (ipsol_v12_poll) clearInterval(ipsol_v12_poll);
+        const name = frm.doc.name;
+        ipsol_v12_poll = setInterval(async () => {
+            const route = frappe.get_route();
+            if (route[0] !== "Form" || route[1] !== "Request for Quotation" || route[2] !== name) {
+                clearInterval(ipsol_v12_poll); ipsol_v12_poll = null; return;
+            }
+            if (document.hidden || frm.is_dirty() || frm.__rfq_v11_loading || $(".modal:visible").length) return;
+            const area = frm.fields_dict.custom_supplier_email_threads?.$wrapper;
+            if (!area || !area.find(".rfq-v5-refresh").length || !area.is(":visible")) return;
+            // Avoid replacing the conversation while the user is reading an expanded tile.
+            if (area.find("details.rfq-v5-supplier[open]").length) return;
+            try { await rfq_v5_load(frm); } catch (err) { console.warn("RFQ live refresh failed", err); }
+        }, 60000);
+    }
+});
