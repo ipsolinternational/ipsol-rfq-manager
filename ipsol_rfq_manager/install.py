@@ -20,3 +20,8 @@ def ensure_fields():
     create_custom_fields({"Request for Quotation Supplier": [
         {"fieldname":"ipsol_response_status","label":"Supplier Response Status","fieldtype":"Select","options":"\nWill Quote\nQuotation Received\nTechnical Clarification\nNo Stock\nNo Quote\nNot Our Product\nInvalid Email\nDiscontinued Product\nDo Not Contact","allow_on_submit":1}
     ]}, update=True)
+
+    create_custom_fields({"Email Queue": [
+        {"fieldname":"ipsol_retry_after","label":"RFQ Retry After","fieldtype":"Datetime","read_only":1},
+        {"fieldname":"ipsol_temporary_failures","label":"RFQ Temporary Failures","fieldtype":"Int","read_only":1}
+    ]}, update=True)
