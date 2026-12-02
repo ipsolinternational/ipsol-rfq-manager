@@ -705,6 +705,33 @@ function rfq_v5_render(frm, emails, flags) {
         if (openBefore.has($(this).attr("data-supplier"))) $(this).prop("open",true);
     });
     $area.find(".rfq-v5-refresh").on("click", () => rfq_v5_load(frm));
+    $area.find(".rfq-v5-supplier").each(function () {
+        const group = groups[Number($(this).attr("data-group"))];
+        if (!group || group.kind !== "supplier") return;
+        const button = $("<button type='button' class='btn btn-default btn-xs'>Manage Supplier Classification</button>");
+        $(this).children("summary").append(button);
+        button.on("click", async (event) => {
+            event.preventDefault(); event.stopPropagation();
+            const {message: values} = await frappe.call("ipsol_rfq_manager.classification.get_classification", {supplier:group.name});
+            const fields = [{fieldname:"supplier_group",label:"Primary Supplier Group",fieldtype:"Link",options:"Supplier Group",reqd:1,default:values.supplier_group}];
+            for(let i=1;i<=9;i++) {
+                const key="ipsol_secondary_group_"+i;
+                fields.push({fieldname:key,label:"Secondary Supplier Group "+i,fieldtype:"Link",options:"Supplier Group",default:values[key]});
+            }
+            fields.push({fieldname:"ipsol_verification",label:"Verification",fieldtype:"Select",options:["Unverified","Verified","Preferred","Under Review","Blocked"].join("\n"),default:values.ipsol_verification||"Unverified"},
+                {fieldname:"ipsol_product_notes",label:"Product Capability Notes",fieldtype:"Small Text",default:values.ipsol_product_notes},
+                {fieldname:"reason",label:"Reason for change",fieldtype:"Small Text",reqd:1});
+            const d = new frappe.ui.Dialog({title:"Supplier Classification: "+group.name,fields,primary_action_label:"Save Classification",primary_action:async (v)=>{
+                d.disable_primary_action();
+                try {
+                    for(let i=1;i<=9;i++) {const key="ipsol_secondary_group_"+i; v[key]=v[key]||"";}
+                    await frappe.call({method:"ipsol_rfq_manager.classification.save_classification",args:{supplier:group.name,values:JSON.stringify(v),reason:v.reason,rfq:frm.doc.name},freeze:true});
+                    d.hide(); frappe.show_alert({message:"Supplier classification updated",indicator:"green"});
+                } finally {d.enable_primary_action();}
+            }});
+            d.show();
+        });
+    });
     $area.find(".rfq-v10-search").on("click", () => rfq_v10_search_dialog(frm));
     $area.find(".rfq-v10-clear").on("click", () => {
         frm.__rfq_v10_terms = [];
