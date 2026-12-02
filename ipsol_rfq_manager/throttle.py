@@ -22,6 +22,10 @@ class ManagedEmailQueue(EmailQueue):
             self.reload()
             if not self.can_send_now():
                 return
+            if self.reference_doctype == "Request for Quotation" and self.ipsol_retry_after:
+                from frappe.utils import get_datetime
+                if get_datetime(self.ipsol_retry_after) > now_datetime():
+                    return
             pending = [r for r in self.recipients if not r.is_mail_sent()]
             if self.reference_doctype == "Request for Quotation" and any(blocked(address(r.recipient)) for r in pending):
                 self.db_set("status", "Error")
@@ -67,6 +71,17 @@ class ManagedEmailQueue(EmailQueue):
                                  for email, (code, message) in exc.recipients.items()]
                     if permanent and all(permanent):
                         self.db_set("status", "Error")
+                        frappe.db.commit()
+                        return
+                    codes = [int(code) for code, message in exc.recipients.values()]
+                    if codes and all(400 <= code < 500 for code in codes):
+                        failures = int(self.ipsol_temporary_failures or 0) + 1
+                        values = {"ipsol_temporary_failures": failures}
+                        if failures <= 3:
+                            values.update(status="Not Sent", ipsol_retry_after=add_to_date(now_datetime(), minutes=(15,30,60)[failures-1]))
+                        else:
+                            values.update(status="Error", ipsol_retry_after=None)
+                        frappe.db.set_value(self.doctype, self.name, values)
                         frappe.db.commit()
                         return
                     frappe.db.commit()
