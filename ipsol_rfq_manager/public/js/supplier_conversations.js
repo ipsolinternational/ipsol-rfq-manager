@@ -481,7 +481,7 @@ async function rfq_v11_load_impl(frm) {
     const docName = frm.doc.name;
     frm.__rfq_v5_open = new Set();
     $area.find("details.rfq-v5-supplier[open]").each(function() {
-        frm.__rfq_v5_open.add($(this).attr("data-group"));
+        frm.__rfq_v5_open.add($(this).attr("data-supplier"));
     });
     $area.html('<p class="text-muted">Loading supplier conversations...</p>');
     try {
@@ -1288,3 +1288,25 @@ function rfq_v11_mount(frm) {
     area.empty();
     $("<button>").addClass("btn btn-default rfq-v11-open").text("Load Supplier Conversations").appendTo(area).on("click", () => rfq_v5_load(frm));
 }
+
+/* V12: bounded polling while the loaded RFQ conversation is visible.
+ * Never interrupt an open reply/classification dialog or unsaved form. */
+let ipsol_v12_poll = null;
+frappe.ui.form.on("Request for Quotation", {
+    refresh(frm) {
+        if (ipsol_v12_poll) clearInterval(ipsol_v12_poll);
+        const name = frm.doc.name;
+        ipsol_v12_poll = setInterval(async () => {
+            const route = frappe.get_route();
+            if (route[0] !== "Form" || route[1] !== "Request for Quotation" || route[2] !== name) {
+                clearInterval(ipsol_v12_poll); ipsol_v12_poll = null; return;
+            }
+            if (document.hidden || frm.is_dirty() || frm.__rfq_v11_loading || $(".modal:visible").length) return;
+            const area = frm.fields_dict.custom_supplier_email_threads?.$wrapper;
+            if (!area || !area.find(".rfq-v5-refresh").length || !area.is(":visible")) return;
+            // Avoid replacing the conversation while the user is reading an expanded tile.
+            if (area.find("details.rfq-v5-supplier[open]").length) return;
+            try { await rfq_v5_load(frm); } catch (err) { console.warn("RFQ live refresh failed", err); }
+        }, 60000);
+    }
+});
