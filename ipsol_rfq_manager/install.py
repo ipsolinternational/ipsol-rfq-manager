@@ -16,3 +16,7 @@ def ensure_fields():
         {"fieldname": "ipsol_verification", "label": "Supplier Verification", "fieldtype": "Select", "options": "Unverified\nVerified\nPreferred\nUnder Review\nBlocked", "default": "Unverified", "insert_after": "ipsol_secondary_group_9"},
         {"fieldname": "ipsol_product_notes", "label": "Product Capability Notes", "fieldtype": "Small Text", "insert_after": "ipsol_verification"}
     ]}, update=True)
+
+    create_custom_fields({"Request for Quotation Supplier": [
+        {"fieldname":"ipsol_response_status","label":"Supplier Response Status","fieldtype":"Select","options":"\nWill Quote\nQuotation Received\nTechnical Clarification\nNo Stock\nNo Quote\nNot Our Product\nInvalid Email\nDiscontinued Product\nDo Not Contact","allow_on_submit":1}
+    ]}, update=True)
