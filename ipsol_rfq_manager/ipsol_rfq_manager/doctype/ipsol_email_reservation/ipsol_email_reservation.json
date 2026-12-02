@@ -7,7 +7,8 @@
   "field_order": [
     "queue_name",
     "recipient_count",
-    "is_rfq"
+    "is_rfq",
+    "sender_domain"
   ],
   "fields": [
     {
@@ -25,6 +26,12 @@
       "fieldname": "is_rfq",
       "label": "Is RFQ",
       "fieldtype": "Check"
+    },
+    {
+      "fieldname": "sender_domain",
+      "label": "Sender Domain",
+      "fieldtype": "Data",
+      "search_index": 1
     }
   ],
   "permissions": [

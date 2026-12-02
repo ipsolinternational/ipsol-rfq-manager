@@ -5,6 +5,8 @@ from frappe.core.doctype.communication.email import make
 from frappe.utils import validate_email_address
 from erpnext.buying.doctype.request_for_quotation.request_for_quotation import RequestforQuotation
 
+from ipsol_rfq_manager.routing import require_sender
+
 CHILD = "Request for Quotation Supplier"
 
 class ManagedRFQ(RequestforQuotation):
@@ -22,6 +24,8 @@ class ManagedRFQ(RequestforQuotation):
 
     def send_to_supplier(self):
         self.check_template()
+        if any(row.send_email for row in self.suppliers):
+            require_sender(self.company)
         for row in self.suppliers:
             if row.send_email and not row.email_sent and not row.ipsol_dispatch_state:
                 if not row.email_id:
@@ -39,6 +43,7 @@ class ManagedRFQ(RequestforQuotation):
         return self.supplier_rfq_mail(row, "", "", preview=True)
 
     def send_email(self, data, sender, subject, message, attachments):
+        sender = require_sender(self.company)
         result = make(doctype=self.doctype, name=self.name, recipients=data.email_id,
                       sender=sender, subject=subject, content=message,
                       attachments=attachments, send_email=True, now=False)
@@ -54,14 +59,14 @@ def schedule_existing(rfq_name):
         doc.send_to_supplier()
 
 def dispatch():
-    if not frappe.conf.get("ipsol_rfq_dispatch_enabled"):
+    if not int(frappe.conf.get("ipsol_rfq_dispatch_enabled") or 0):
         return
     with frappe.cache.lock("ipsol_rfq_dispatch", timeout=900, blocking_timeout=1):
         rows = frappe.db.sql("""
             SELECT s.name, s.parent FROM `tabRequest for Quotation Supplier` s
             JOIN `tabRequest for Quotation` r ON r.name=s.parent
             WHERE r.docstatus=1 AND s.ipsol_dispatch_state='Pending'
-            ORDER BY r.creation, s.idx LIMIT 10
+            ORDER BY r.creation, s.idx LIMIT 20
         """, as_dict=True)
         for entry in rows:
             try:
