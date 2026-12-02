@@ -737,6 +737,14 @@ function rfq_v5_render(frm, emails, flags) {
                     frappe.show_alert({message:"Supplier master email updated for future RFQs",indicator:"green"});
                 },"Correct Supplier Email","Save");
         });
+        addAction("Email Health", async ()=>{
+            const {message:m}=await frappe.call("ipsol_rfq_manager.supplier_development.email_health",args());
+            const d=new frappe.ui.Dialog({title:"Supplier Email Health",fields:[{fieldname:"health",fieldtype:"HTML"}]});
+            const wrap=d.fields_dict.health.$wrapper.empty();
+            $("<p>").text(m.email||"No email").appendTo(wrap);
+            $("<p>").text(m.status).appendTo(wrap);
+            d.show();
+        });
         addAction("Supplier Performance", async ()=>{
             const {message:m}=await frappe.call({method:"ipsol_rfq_manager.supplier_development.performance",args:args(),freeze:true});
             const d=new frappe.ui.Dialog({title:"Supplier Performance: "+group.name,fields:[{fieldname:"stats",fieldtype:"HTML"}]});
