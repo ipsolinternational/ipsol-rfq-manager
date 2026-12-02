@@ -13,7 +13,7 @@ override_whitelisted_methods = {
     "erpnext.buying.doctype.request_for_quotation.request_for_quotation.send_supplier_emails":
         "ipsol_rfq_manager.rfq.schedule_existing"
 }
-doctype_js = {"Request for Quotation": "public/js/rfq.js"}
+doctype_js = {"Request for Quotation": ["public/js/rfq.js", "public/js/supplier_conversations.js"]}
 after_install = "ipsol_rfq_manager.install.ensure_fields"
 after_migrate = "ipsol_rfq_manager.install.ensure_fields"
 scheduler_events = {"cron": {"* * * * *": ["ipsol_rfq_manager.rfq.dispatch"]}}
