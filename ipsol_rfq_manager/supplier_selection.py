@@ -1,6 +1,7 @@
 import frappe
 from frappe.utils import validate_email_address
 from ipsol_rfq_manager.classification import FIELDS
+from ipsol_rfq_manager.rejections import blocked
 
 @frappe.whitelist()
 def get_suppliers(group=None, groups=None, verification=None, valid_only=0, country=None, supplier_type=None):
@@ -45,6 +46,8 @@ def get_suppliers(group=None, groups=None, verification=None, valid_only=0, coun
         if not email:
             contact = next((c for c in candidates if c.email_id), contact)
             email = (contact.email_id if contact else "") or ""
+        if blocked(email):
+            continue
         result.append(dict(supplier=s.name, supplier_name=s.supplier_name,
             contact=contact.name if contact else None, email_id=email,
             send_email=int(bool(email and validate_email_address(email, throw=False)))))
