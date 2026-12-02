@@ -3,7 +3,7 @@ from frappe.utils import validate_email_address
 from ipsol_rfq_manager.classification import FIELDS
 
 @frappe.whitelist()
-def get_suppliers(group=None, groups=None, verification=None, valid_only=0):
+def get_suppliers(group=None, groups=None, verification=None, valid_only=0, country=None, supplier_type=None):
     if not (frappe.has_permission("Request for Quotation", "create") or
             frappe.has_permission("Request for Quotation", "write")):
         frappe.throw("Not permitted", frappe.PermissionError)
@@ -15,6 +15,12 @@ def get_suppliers(group=None, groups=None, verification=None, valid_only=0):
         if verification not in ("Unverified", "Verified", "Preferred", "Under Review"):
             frappe.throw("Invalid verification filter.")
         filters["ipsol_verification"] = verification
+    if supplier_type:
+        filters["supplier_type"] = supplier_type
+    if country:
+        if not frappe.get_meta("Supplier").has_field("country"):
+            frappe.throw("Supplier country field is not configured.")
+        filters["country"] = country
     suppliers = frappe.get_list("Supplier", filters=filters, or_filters=[["Supplier", f, "in", groups] for f in ("supplier_group", *FIELDS)], fields=["name", "supplier_name", "supplier_primary_contact", "email_id"],
         order_by="name asc", limit_page_length=0)
     names = [s.name for s in suppliers]
