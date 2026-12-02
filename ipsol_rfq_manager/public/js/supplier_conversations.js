@@ -710,6 +710,44 @@ function rfq_v5_render(frm, emails, flags) {
         if (!group || group.kind !== "supplier") return;
         const button = $("<button type='button' class='btn btn-default btn-xs'>Manage Supplier Classification</button>");
         $(this).children("summary").append(button);
+        const actions = $("<span class='ipsol-supplier-actions' style='display:inline-flex;gap:6px;flex-wrap:wrap'></span>").appendTo($(this).children("summary"));
+        const addAction = (label, handler) => $("<button type='button' class='btn btn-default btn-xs'></button>").text(label).appendTo(actions).on("click", async (event) => {
+            event.preventDefault(); event.stopPropagation();
+            await handler();
+        });
+        const args = () => ({rfq:frm.doc.name,supplier:group.name});
+        addAction("Response Status", () => {
+            frappe.prompt([{fieldname:"status",label:"Supplier Response",fieldtype:"Select",reqd:1,
+                options:["","Will Quote","Quotation Received","Technical Clarification","No Stock","No Quote","Not Our Product","Invalid Email","Discontinued Product","Do Not Contact"].join("\n"),
+                default:(frm.doc.suppliers||[]).find(r=>r.supplier===group.name)?.ipsol_response_status||""}],
+                async ({status}) => {
+                    await frappe.call({method:"ipsol_rfq_manager.supplier_development.set_response",args:{...args(),status},freeze:true});
+                    const row=(frm.doc.suppliers||[]).find(r=>r.supplier===group.name);
+                    if(row) row.ipsol_response_status=status;
+                    frappe.show_alert({message:"Response status saved: "+status,indicator:"green"});
+                    statusLabel.text(status);
+                },"Supplier Response Status","Save");
+        });
+        const statusLabel=$("<span class='text-muted small'></span>").text((frm.doc.suppliers||[]).find(r=>r.supplier===group.name)?.ipsol_response_status||"").appendTo(actions);
+        addAction("Update Email", async () => {
+            const {message:doc}=await frappe.call("frappe.client.get",{doctype:"Supplier",name:group.name});
+            frappe.prompt([{fieldname:"email",label:"New Supplier Email",fieldtype:"Data",options:"Email",reqd:1,default:doc.email_id||""}],
+                async ({email})=>{
+                    await frappe.call({method:"ipsol_rfq_manager.supplier_development.correct_email",args:{...args(),email},freeze:true});
+                    frappe.show_alert({message:"Supplier master email updated for future RFQs",indicator:"green"});
+                },"Correct Supplier Email","Save");
+        });
+        addAction("Supplier Performance", async ()=>{
+            const {message:m}=await frappe.call({method:"ipsol_rfq_manager.supplier_development.performance",args:args(),freeze:true});
+            const d=new frappe.ui.Dialog({title:"Supplier Performance: "+group.name,fields:[{fieldname:"stats",fieldtype:"HTML"}]});
+            const wrap=d.fields_dict.stats.$wrapper.empty();
+            for(const [label,key] of [["Submitted RFQs","submitted_rfqs"],["Queued RFQs (not confirmed delivery)","queued_rfqs"],["Recorded responses","recorded_responses"],["Recorded quotations","recorded_quotations"]]){
+                $("<p>").text(label+": "+Number(m[key]||0)).appendTo(wrap);
+            }
+            $("<p class='text-muted'>").text("Based on accessible submitted RFQs and manually recorded response statuses.").appendTo(wrap);
+            d.show();
+        });
+
         button.on("click", async (event) => {
             event.preventDefault(); event.stopPropagation();
             const {message: values} = await frappe.call("ipsol_rfq_manager.classification.get_classification", {supplier:group.name});
