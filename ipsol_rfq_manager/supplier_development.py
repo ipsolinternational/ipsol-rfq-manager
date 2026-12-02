@@ -44,3 +44,12 @@ def performance(rfq, supplier):
     replies = {r.parent for r in rows if r.ipsol_response_status and r.ipsol_response_status != "Invalid Email"}
     quotes = {r.parent for r in rows if r.ipsol_response_status == "Quotation Received"}
     return {"submitted_rfqs":len({r.parent for r in rows}),"queued_rfqs":len(tracked),"recorded_responses":len(replies),"recorded_quotations":len(quotes)}
+
+@frappe.whitelist()
+def email_health(rfq, supplier):
+    context(rfq, supplier)
+    doc = frappe.get_doc("Supplier", supplier)
+    doc.check_permission("read")
+    from ipsol_rfq_manager.rejections import blocked
+    email = (doc.email_id or "").strip()
+    return {"email":email,"status":"Permanently rejected" if blocked(email) else ("No known permanent rejection" if email and validate_email_address(email, throw=False) else "Missing or invalid email")}
