@@ -9,3 +9,10 @@ def ensure_fields():
              "options": "Communication", "read_only": 1, "allow_on_submit": 1},
         ],
     }, update=True)
+
+    create_custom_fields({"Supplier": [
+        {"fieldname": "ipsol_classification_section", "label": "Product Classification", "fieldtype": "Section Break", "insert_after": "supplier_group"},
+        *[{"fieldname": "ipsol_secondary_group_" + str(i), "label": "Secondary Supplier Group " + str(i), "fieldtype": "Link", "options": "Supplier Group", "insert_after": "ipsol_classification_section" if i == 1 else "ipsol_secondary_group_" + str(i-1)} for i in range(1,10)],
+        {"fieldname": "ipsol_verification", "label": "Supplier Verification", "fieldtype": "Select", "options": "Unverified\nVerified\nPreferred\nUnder Review\nBlocked", "default": "Unverified", "insert_after": "ipsol_secondary_group_9"},
+        {"fieldname": "ipsol_product_notes", "label": "Product Capability Notes", "fieldtype": "Small Text", "insert_after": "ipsol_verification"}
+    ]}, update=True)
