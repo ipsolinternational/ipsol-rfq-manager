@@ -721,8 +721,8 @@ function rfq_v5_render(frm, emails, flags) {
         const group = groups[Number($(this).attr("data-group"))];
         if (!group || group.kind !== "supplier") return;
         const button = $("<button type='button' class='btn btn-default btn-xs'>Manage Supplier Classification</button>");
-        $(this).children("summary").append(button);
-        const actions = $("<span class='ipsol-supplier-actions' style='display:inline-flex;gap:6px;flex-wrap:wrap'></span>").appendTo($(this).children("summary"));
+        $(this).children("summary").append($("<div style='display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;margin-bottom:6px'>").append(button));
+        const actions = $("<span class='ipsol-supplier-actions' style='display:flex;gap:8px;flex-wrap:wrap;margin-top:6px'></span>").appendTo($(this).children("summary"));
         const addAction = (label, handler) => $("<button type='button' class='btn btn-default btn-xs'></button>").text(label).appendTo(actions).on("click", async (event) => {
             event.preventDefault(); event.stopPropagation();
             await handler();
@@ -809,7 +809,7 @@ function rfq_v5_render(frm, emails, flags) {
         if (group && group.kind === "supplier")
             rfq_v9_mark_group_read(frm,group);
     });
-    $area.find(".rfq-v5-action").on("click", function(event) {
+    $area.off("click.ipsolMail", ".rfq-v5-action").on("click.ipsolMail", ".rfq-v5-action", function(event) {
         event.preventDefault(); event.stopPropagation();
         const group = groups[Number($(this).attr("data-group"))];
         const comm = emails.find(m => m.name === $(this).attr("data-comm"));
@@ -817,7 +817,7 @@ function rfq_v5_render(frm, emails, flags) {
         rfq_v5_compose(frm,group,comm, $(this).attr("data-action"),
             newestFirst(group.messages));
     });
-    $area.find(".rfq-v5-images").on("click", function(event) {
+    $area.off("click.ipsolImages", ".rfq-v5-images").on("click.ipsolImages", ".rfq-v5-images", function(event) {
         event.preventDefault(); event.stopPropagation();
         const name = $(this).attr("data-comm");
         const m = emails.find(x => x.name === name);
@@ -1206,10 +1206,7 @@ async function rfq_v9_resolve_attachments(urls) {
 }
 
 async function rfq_v9_reminder_dialog(frm,suppliers,unmatched) {
-    if (unmatched.length) return frappe.msgprint(
-        "Please link or review the unmatched emails before sending reminders. " +
-        "One may be a supplier response from another email address."
-    );
+    if (unmatched.length && !(await new Promise(resolve => frappe.confirm("Unmatched emails will be ignored. Some may be replies from alternate addresses. Continue to reminder selection?",()=>resolve(true),()=>resolve(false))))) return;
     const eligible=suppliers.filter(s=>s.replies===0 &&
         !/received/i.test(String(s.quote_status || "")) &&
         [...s.addresses].some(a=>!rfq_v8_is_internal(a)));
