@@ -4,7 +4,7 @@ from ipsol_rfq_manager.classification import FIELDS
 from ipsol_rfq_manager.rejections import blocked
 
 @frappe.whitelist()
-def get_suppliers(group=None, groups=None, verification=None, valid_only=0, country=None, supplier_type=None):
+def get_suppliers(group=None, groups=None, verification=None, valid_only=0, country=None, supplier_type=None, countries=None):
     if not (frappe.has_permission("Request for Quotation", "create") or
             frappe.has_permission("Request for Quotation", "write")):
         frappe.throw("Not permitted", frappe.PermissionError)
@@ -18,10 +18,13 @@ def get_suppliers(group=None, groups=None, verification=None, valid_only=0, coun
         filters["ipsol_verification"] = verification
     if supplier_type:
         filters["supplier_type"] = supplier_type
-    if country:
+    countries = frappe.parse_json(countries) if countries else ([country] if country else [])
+    if not isinstance(countries, list) or len(countries) > 20:
+        frappe.throw('Select up to 20 countries.')
+    if countries:
         if not frappe.get_meta("Supplier").has_field("country"):
             frappe.throw("Supplier country field is not configured.")
-        filters["country"] = country
+        filters["country"] = ["in", countries]
     suppliers = frappe.get_list("Supplier", filters=filters, or_filters=[["Supplier", f, "in", groups] for f in ("supplier_group", *FIELDS)], fields=["name", "supplier_name", "supplier_primary_contact", "email_id"],
         order_by="name asc", limit_page_length=0)
     names = [s.name for s in suppliers]
