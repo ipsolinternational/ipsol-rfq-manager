@@ -50,7 +50,7 @@ def compare_items(opportunity):
     return rows
 
 @frappe.whitelist()
-def create_customer_quotation(opportunity, selections, markup, currency, expenses=0, overrides=None):
+def create_customer_quotation(opportunity, selections, markup, currency, expenses=0, overrides=None, expense_breakdown=None):
     from frappe.utils import flt
     opp = frappe.get_doc("Opportunity", opportunity)
     opp.check_permission("read")
@@ -68,7 +68,11 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
     rows = [available[key] for key in selected]
     if any(r["company"] != opp.company or r["currency"] != currency or r["rate"] <= 0 for r in rows):
         frappe.throw("Offers must have positive prices and match the Opportunity company and selected currency.")
-    expenses = flt(expenses)
+    expense_breakdown = frappe.parse_json(expense_breakdown) if expense_breakdown else {}
+    allowed = {"freight", "insurance", "customs_duty", "additional_customs_duty", "regulatory_duty", "nonrecoverable_tax", "clearing", "port", "transport", "banking", "other"}
+    if not isinstance(expense_breakdown, dict) or any(k not in allowed or flt(v) < 0 for k,v in expense_breakdown.items()):
+        frappe.throw("Invalid expense breakdown.")
+    expenses = flt(expenses) + sum(flt(v) for v in expense_breakdown.values())
     if expenses < 0:
         frappe.throw("Expenses cannot be negative.")
     overrides = frappe.parse_json(overrides) if overrides else {}
@@ -90,3 +94,15 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
     doc.ignore_pricing_rule = 1
     # Return an unsaved document for review, not an automatically submitted offer.
     return doc.as_dict()
+
+
+@frappe.whitelist()
+def export_comparison(opportunity):
+    from frappe.utils.xlsxutils import make_xlsx
+    rows = compare_items(opportunity)
+    columns = ["quotation", "supplier", "rfq", "item_code", "qty", "uom", "currency", "rate", "lowest_comparable"]
+    data = [columns] + [[r.get(k) for k in columns] for r in rows]
+    output = make_xlsx(data, "Supplier Comparison")
+    frappe.response["filename"] = "Supplier Comparison.xlsx"
+    frappe.response["filecontent"] = output.getvalue()
+    frappe.response["type"] = "binary"
