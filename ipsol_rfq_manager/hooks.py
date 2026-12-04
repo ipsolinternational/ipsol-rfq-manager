@@ -36,3 +36,8 @@ for _order_dt in ("Sales Order", "Purchase Order"):
     doc_events.setdefault(_order_dt, {})["validate"] = "ipsol_rfq_manager.order_integration.validate_unique_source"
 
 doctype_js["IPSOL Supplier Price Intelligence"] = "public/js/price_history.js"
+
+extend_bootinfo = "ipsol_rfq_manager.boot.extend_bootinfo"
+for _customer_dt in ("Opportunity", "Quotation"):
+    _scripts = doctype_js[_customer_dt]
+    doctype_js[_customer_dt] = ([_scripts] if isinstance(_scripts, str) else _scripts) + ["public/js/customer_conversations_legacy.js"]
