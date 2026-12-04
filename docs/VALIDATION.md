@@ -1,4 +1,24 @@
-# Validation record — 0.3.0
+# Validation record
+
+## 0.3.1 — migration and legacy conversation repair
+
+Recorded 4 December 2026 before publishing the repair.
+
+| Check | Observed result |
+| --- | --- |
+| Offline Python suite, including migration and deployment diagnostics | **133 tests passed** |
+| Real shipped JavaScript controller against bounded form/DOM doubles | **10 tests passed** |
+| Python compilation | Passed |
+| JavaScript syntax, all 15 app scripts | Passed |
+| `git diff --check` | Passed |
+| MariaDB strict checkbox conversion | Four isolated database tests supplied in a dedicated GitHub Actions job; inspect that commit's CI result |
+| Full ERPNext site migration/browser confirmation | Requires deployment on the target site; not run locally |
+
+The local coding environment has no MariaDB service. The separate CI database job reproduces the original failing ALTER, invokes the actual repair module against MariaDB 11.4, and retries the same ALTER. It also checks retained read states, unchanged email bodies/timestamps, audit-before-write, idempotence and transaction rollback. This is not a full Frappe site migration. Ruff runs in the GitHub validation job.
+
+The reported Frappe Cloud failure occurred before successful activation of the patch. After deploying the repair, confirm the site update status is **Success**, the installed app is **0.3.1**, and the conversation flag is enabled before verifying the interface.
+
+## 0.3.0 — integrated workflow baseline
 
 Recorded 4 December 2026 for the integrated patch before commit.
 

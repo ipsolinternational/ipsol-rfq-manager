@@ -28,4 +28,34 @@ jobs:
           for script in ipsol_rfq_manager/public/js/*.js; do
             node --check "$script" || exit 1
           done
+      - name: Conversation interface regression tests
+        run: node --test tests/js/*.js
       - run: git diff --check
+  mariadb-conversation-migration:
+    runs-on: ubuntu-latest
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-only-root-password
+          MARIADB_DATABASE: ipsol_migration_test
+          MARIADB_USER: ipsol_test
+          MARIADB_PASSWORD: ci-only-test-password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install PyMySQL==1.2.4
+      - name: Reproduce and repair strict checkbox conversion on MariaDB
+        env:
+          IPSOL_MARIADB_TEST: '1'
+          IPSOL_TEST_DB_PASSWORD: ci-only-test-password
+        run: python tests/integration/test_conversation_mariadb.py -v

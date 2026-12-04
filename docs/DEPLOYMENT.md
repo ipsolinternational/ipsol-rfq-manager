@@ -1,4 +1,4 @@
-# Deploy and activate 0.3.0
+# Deploy and activate 0.3.1
 
 ## 1. Stage the committed app
 
@@ -14,6 +14,12 @@ bench restart
 ```
 
 The reference source checked for this patch is ERPNext **16.61.0**, Frappe **16.62.0**. These upstream versions require Python 3.14; keep the hosting runtime aligned with the installed ERPNext/Frappe release. The offline test environment used for this patch has Python 3.12 and is not a Bench site.
+
+### If Frappe Cloud shows Recovered
+
+An update marked **Recovered** is not a successful installation of the new release: Frappe Cloud recovered the failed update by returning the site to the previous build. A healthy/Active site or a successful bench build does not establish that the site completed migration. See [Frappe Cloud's update status documentation](https://docs.frappe.io/cloud/public-bench-update-schedule).
+
+Open the latest recovered update's details and migration log, and retain its error/traceback before retrying. Verify the **site's** installed app commit/version, not only the selected GitHub branch or bench build. Resolve the logged migration failure, then deploy the reviewed release and confirm a successful site update. Do not skip failing migrations to make the status appear successful.
 
 ## 2. Inspect the migration
 
@@ -47,6 +53,16 @@ After confirming the app tab works, disable only the old Client Scripts that dup
 The new UI has no Server Script dependency. Old `sync_deal_emails` / `link_quotation_to_opportunity` Server Scripts and old counter handlers can be retired once their corresponding old Client Scripts are disabled. Do not globally enable Server Scripts for this app; `server_script_enabled=0` can remain if other apps do not require them.
 
 The old RFQ conversation JavaScript remains in the repository as a cutover fallback and exits when the new conversation flag is on. The old copied customer script is no longer registered. Reload the browser after clearing cache.
+
+### Existing Customer Conversation tabs
+
+Earlier Client Scripts rendered into `custom_customer_email_threads` under an existing `custom_customer_conversation` tab. Version 0.3.0 added a separate app tab, so opening the old bookmarked tab could show an empty area after disabling the old Client Script. Version 0.3.1 supports the known legacy HTML host while preserving the existing fields and tab URL. Fresh sites continue to use the app fields.
+
+If the form still shows **Fast Customer Email Preview**, clear cache and start a fresh ERPNext session. That old preview script is no longer registered by the app; an old form bundle, an older deployed commit, or a remaining custom script may still be providing it. The presence of emails in that preview does not establish that the app conversation interface is active.
+
+Run **IPSOL Management Dashboard → Deployment Check** to inspect the app version, conversation activation and host fields. A missing HTML field requires migration; an inactive conversation flag requires activation. A blank legacy tab is not evidence that Communication records have been deleted. Refer to [0.3.1 repair notes](RELEASE_0_3_1.md).
+
+The check reports Frappe's effective Server Script execution setting. An individual Server Script may still be listed as enabled when execution is disabled at the framework level. Custom RFQ-number and IMAP-fetch scripts are separate from the conversation UI; review their code before retiring them. Conversation refresh reads stored emails and does not replace incoming Email Account polling.
 
 ## 4. Procurement data that needs review
 

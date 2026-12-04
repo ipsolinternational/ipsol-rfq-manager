@@ -15,6 +15,7 @@ override_whitelisted_methods = {
     "erpnext.crm.doctype.opportunity.opportunity.make_request_for_quotation": "ipsol_rfq_manager.opportunity_procurement.make_request_for_quotation",
 }
 
+before_migrate = "ipsol_rfq_manager.conversation_migration.prepare_legacy_read_flags"
 after_install = "ipsol_rfq_manager.install.ensure_fields"
 after_migrate = "ipsol_rfq_manager.install.ensure_fields"
 extend_bootinfo = "ipsol_rfq_manager.boot.extend_bootinfo"

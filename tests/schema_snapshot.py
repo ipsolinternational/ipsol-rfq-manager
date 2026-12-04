@@ -55,7 +55,8 @@ class Meta:
 
 
 frappe = types.ModuleType('frappe')
-frappe.db = Attr(exists=lambda dt, name=None, *args, **kwargs: name in records if dt == 'DocType' else False,
+frappe.db = Attr(table_exists=lambda *a, **k: False,
+                 exists=lambda dt, name=None, *args, **kwargs: name in records if dt == 'DocType' else False,
                  get_value=lambda *a, **k: None, set_value=lambda *a, **k: None)
 frappe.get_meta = Meta
 frappe.get_all = lambda *args, **kwargs: []

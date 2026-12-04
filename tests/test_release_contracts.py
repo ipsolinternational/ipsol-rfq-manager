@@ -62,7 +62,7 @@ class ReleaseContracts(unittest.TestCase):
         paths.extend(hooks.has_permission.values())
         paths.extend(hooks.scheduler_events['daily'])
         for values in hooks.scheduler_events['cron'].values(): paths.extend(values)
-        paths += [hooks.after_install, hooks.after_migrate, hooks.extend_bootinfo]
+        paths += [hooks.before_migrate, hooks.after_install, hooks.after_migrate, hooks.extend_bootinfo]
         for path in paths:
             module, function = path.rsplit('.', 1)
             source = ROOT / (module.replace('.', '/') + '.py')

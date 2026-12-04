@@ -14,22 +14,85 @@
         }).appendTo(parent);
     let active = null;
 
-    function dispose() {
+    function dispose(removePanel = false) {
         if (!active) return;
         clearInterval(active.timer);
         frappe.realtime.off("ipsol_conversation_changed", active.realtime);
         active.destroyed = true;
+        if (removePanel) active.panel.remove();
         active = null;
     }
-    frappe.router.on("change", dispose);
+    frappe.router.on("change", () => dispose());
+
+    function adminUser() {
+        return (frappe.user_roles || []).includes("System Manager");
+    }
+
+    function notice(frm, message) {
+        frm.__ipsol_conversation_notice?.remove();
+        frm.__ipsol_conversation_notice = null;
+        if (!message) return;
+        // Keep this outside the old HTML field: a disabled app must not replace
+        // or erase the user's still-active legacy conversation controller.
+        const parent = frm.layout?.wrapper || frm.page?.main;
+        if (parent) frm.__ipsol_conversation_notice = $("<div class='alert alert-warning ipsol-conversation-notice' role='status'>")
+            .text(message).prependTo(parent);
+    }
+
+    function tabFor(frm, name) {
+        return (frm.layout?.tabs || []).find(tab => tab.df?.fieldname === name && tab.df.fieldtype === "Tab Break");
+    }
+
+    function legacyCustomerHost(frm) {
+        if (!customer.includes(frm.doctype)) return null;
+        const field = frm.fields_dict.custom_customer_email_threads;
+        const tab = tabFor(frm, "custom_customer_conversation");
+        // Match the known legacy layout, not similarly named business fields.
+        return field?.df?.fieldtype === "HTML" && tab && field.tab === tab && !tab.df.hidden && !field.df.hidden ? field : null;
+    }
+
+    function labelAppTab(frm, settings) {
+        const tab = tabFor(frm, "ipsol_conversation_tab");
+        if (!tab) return;
+        if (tab.__ipsol_original_label === undefined) tab.__ipsol_original_label = tab.df.label;
+        const label = settings ? "Conversation Settings" : tab.__ipsol_original_label;
+        tab.df.label = label;
+        tab.label = label;
+        // Tab.refresh() updates visibility, but does not render the label again.
+        tab.tab_link.find(".nav-link").text(__(label, null, frm.doctype));
+    }
+
     for (const dt of [...customer, ...supplier]) {
         frappe.ui.form.on(dt, {refresh(frm) {
-            const enabled = !!frappe.boot.ipsol_customer_conversation_app;
+            const enabled = [true, 1, "1"].includes(frappe.boot.ipsol_customer_conversation_app);
+            notice(frm);
             frm.toggle_display("ipsol_conversation_tab", enabled);
-            frm.toggle_display("ipsol_conversation", enabled);
-            if (!enabled || frm.is_new()) return;
-            const field = frm.fields_dict.ipsol_conversation;
-            if (!field) return;
+            if (!enabled) {
+                if (active?.frm === frm) dispose(true);
+                labelAppTab(frm, false);
+                frm.toggle_display("ipsol_conversation", false);
+                if (adminUser()) notice(frm, __("The app conversation interface is disabled. Set ipsol_customer_conversation_app to 1 in site configuration, clear the site cache, and reload ERPNext. Existing Client Scripts are separate; do not disable them before switching."));
+                return;
+            }
+            const legacy = legacyCustomerHost(frm);
+            const appField = frm.fields_dict.ipsol_conversation;
+            const field = legacy || (appField?.df?.fieldtype === "HTML" ? appField : null);
+            labelAppTab(frm, !!legacy);
+            // Retain the tab's RFQ reference, company and counter fields. Only
+            // the duplicate app HTML is hidden when the known legacy host wins.
+            frm.toggle_display("ipsol_conversation", !legacy);
+            if (!field?.$wrapper?.length) {
+                if (active?.frm === frm) dispose(true);
+                notice(frm, adminUser()
+                    ? __("Conversation fields are unavailable. Complete the ipsol_rfq_manager site migration, clear the site cache, and reload ERPNext. Do not add another Client Script.")
+                    : __("The conversation interface is unavailable. Ask your administrator to complete the app update."));
+                return;
+            }
+            if (frm.is_new()) {
+                if (active?.frm === frm) dispose(true);
+                field.$wrapper.empty().append($("<p class='text-muted'>").text(__("Save this document to load its conversation.")));
+                return;
+            }
             if (active?.frm === frm && active.name === frm.doc.name && field.$wrapper[0].contains(active.panel[0])) {
                 active.refresh(false);
                 return;
@@ -98,6 +161,7 @@
         const isRFQ = frm.doctype === "Request for Quotation";
         const toolbar = $("<div class='d-flex flex-wrap align-items-center mb-2'>").appendTo(panel);
         const summary = $("<div class='text-muted small mb-3'>").appendTo(panel);
+        const errorArea = $("<div class='alert alert-warning ipsol-conversation-error' role='alert'>").appendTo(panel).hide();
         const tiles = $("<div class='row mb-3'>").appendTo(panel);
         const heading = $("<h5>").appendTo(panel);
         const list = $("<div>").appendTo(panel);
@@ -304,14 +368,24 @@
 
         async function refresh(force) {
             if (state.destroyed || state.busy || (!force && !canRefresh())) return;
-            if (isRFQ && !state.supplier) await loadTiles();
-            else await load(true, !force);
+            errorArea.empty().hide();
+            try {
+                if (isRFQ && !state.supplier) await loadTiles();
+                else await load(true, !force);
+            } catch (error) {
+                if (state.destroyed) return;
+                errorArea.show();
+                $("<p class='mb-2'>").text(adminUser()
+                    ? __("The conversation could not be loaded. Retry; if it fails again, check the request error, company permissions and app migration.")
+                    : __("The conversation could not be loaded. Retry or ask your administrator for help.")).appendTo(errorArea);
+                button(errorArea, "Retry", () => refresh(true));
+            }
         }
         state.refresh = refresh;
         state.timer = setInterval(() => refresh(false).catch(() => {}), 30000);
         state.realtime = data => {if (data.doctype === frm.doctype && data.name === state.name) refresh(false).catch(() => {});};
         frappe.realtime.on("ipsol_conversation_changed", state.realtime);
         more.hide();
-        if (isRFQ) loadTiles(); else load(true);
+        refresh(true);
     }
 })();

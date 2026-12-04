@@ -1,6 +1,10 @@
 from frappe.custom.doctype.custom_field.custom_field import create_custom_fields
 
 def ensure_fields():
+    # Also cover app installation and direct installer re-runs. During migrate,
+    # before_migrate runs this repair before Frappe's own schema synchronization.
+    from ipsol_rfq_manager.conversation_migration import prepare_legacy_read_flags
+    prepare_legacy_read_flags()
     create_custom_fields({
         "Request for Quotation Supplier": [
             {"fieldname": "ipsol_dispatch_state", "label": "Dispatch State", "fieldtype": "Select",
