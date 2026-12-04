@@ -21,3 +21,7 @@ scheduler_events = {"cron": {"* * * * *": ["ipsol_rfq_manager.rfq.dispatch"]}}
 doc_events = {"Supplier": {"validate": "ipsol_rfq_manager.classification.validate"}}
 
 doctype_js["Opportunity"] = "public/js/opportunity_procurement.js"
+
+doctype_js["Opportunity"] = ["public/js/opportunity_procurement.js", "public/js/customer_preview.js"]
+doctype_js["Quotation"] = "public/js/customer_preview.js"
+doctype_js["IPSOL Confidential Costing"] = "public/js/customer_preview.js"
