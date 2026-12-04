@@ -27,3 +27,5 @@ doctype_js["Quotation"] = "public/js/customer_preview.js"
 doctype_js["IPSOL Confidential Costing"] = "public/js/customer_preview.js"
 
 doc_events["Communication"] = {"on_update": "ipsol_rfq_manager.customer_counters.communication_changed"}
+
+scheduler_events["cron"]["*/30 * * * *"] = ["ipsol_rfq_manager.customer_counters.reconcile"]
