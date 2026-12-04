@@ -44,3 +44,5 @@ for _customer_dt in ("Opportunity", "Quotation"):
 
 for _conversation_dt in ("Lead", "Sales Order", "Delivery Note", "Sales Invoice", "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice"):
     doctype_js[_conversation_dt] = "public/js/document_conversations.js"
+
+doctype_js["Opportunity"].append("public/js/control_center.js")
