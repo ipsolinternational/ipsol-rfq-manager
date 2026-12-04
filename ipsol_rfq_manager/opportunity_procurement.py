@@ -35,11 +35,22 @@ def compare_items(opportunity):
                          "item_row": item.name, "item_code": item.item_code,
                          "description": item.description, "uom": item.uom,
                          "qty": item.qty, "rate": item.rate,
-                         "rfq": item.request_for_quotation})
+                         "rfq": item.request_for_quotation,
+                         "rfq_item": item.get("request_for_quotation_item"),
+                         "conversion_factor": item.get("conversion_factor") or 1})
+    lowest = {}
+    for r in rows:
+        if not r["rfq_item"] or r["rate"] <= 0:
+            continue
+        key = (r["company"], r["rfq"], r["rfq_item"], r["currency"], r["uom"], r["qty"], r["conversion_factor"])
+        lowest[key] = min(lowest.get(key, r["rate"]), r["rate"])
+    for r in rows:
+        key = (r["company"], r["rfq"], r["rfq_item"], r["currency"], r["uom"], r["qty"], r["conversion_factor"])
+        r["lowest_comparable"] = key in lowest and r["rate"] == lowest[key]
     return rows
 
 @frappe.whitelist()
-def create_customer_quotation(opportunity, selections, markup, currency):
+def create_customer_quotation(opportunity, selections, markup, currency, expenses=0, overrides=None):
     from frappe.utils import flt
     opp = frappe.get_doc("Opportunity", opportunity)
     opp.check_permission("read")
@@ -57,12 +68,24 @@ def create_customer_quotation(opportunity, selections, markup, currency):
     rows = [available[key] for key in selected]
     if any(r["company"] != opp.company or r["currency"] != currency or r["rate"] <= 0 for r in rows):
         frappe.throw("Offers must have positive prices and match the Opportunity company and selected currency.")
+    expenses = flt(expenses)
+    if expenses < 0:
+        frappe.throw("Expenses cannot be negative.")
+    overrides = frappe.parse_json(overrides) if overrides else {}
+    if not isinstance(overrides, dict) or any(k not in selected or not 0 <= flt(v) <= 100 for k, v in overrides.items()):
+        frappe.throw("Invalid item markup overrides.")
+    if any(r["qty"] <= 0 or not r["rfq_item"] for r in rows):
+        frappe.throw("Selected offers require positive quantities and original RFQ item references.")
+    keys = [(r["rfq"], r["rfq_item"]) for r in rows]
+    if len(keys) != len(set(keys)):
+        frappe.throw("Select only one offer per RFQ item.")
+    total = sum(r["qty"] * r["rate"] for r in rows)
     from erpnext.crm.doctype.opportunity.opportunity import make_quotation
     doc = make_quotation(opportunity)
     doc.set("items", [])
     for r in rows:
         doc.append("items", {"item_code": r["item_code"], "description": r["description"],
-                             "qty": r["qty"], "uom": r["uom"], "rate": r["rate"] * (1 + markup / 100)})
+                             "qty": r["qty"], "uom": r["uom"], "rate": r["rate"] * (1 + expenses / total) * (1 + flt(overrides.get(r["item_row"], markup)) / 100)})
     doc.currency = currency
     doc.ignore_pricing_rule = 1
     # Return an unsaved document for review, not an automatically submitted offer.
