@@ -66,8 +66,19 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
     if any(key not in available for key in selected):
         frappe.throw("Select submitted offers belonging to this Opportunity.")
     rows = [available[key] for key in selected]
-    if any(r["company"] != opp.company or r["currency"] != currency or r["rate"] <= 0 for r in rows):
-        frappe.throw("Offers must have positive prices and match the Opportunity company and selected currency.")
+    if any(r["company"] != opp.company or r["rate"] <= 0 for r in rows):
+        frappe.throw("Offers must have positive prices and match the Opportunity company.")
+    frappe.get_doc("Currency", currency).check_permission("read")
+    from erpnext.setup.utils import get_exchange_rate
+    from frappe.utils import today
+    rates = {}
+    for r in rows:
+        source = r["currency"]
+        if source not in rates:
+            rates[source] = 1.0 if source == currency else flt(get_exchange_rate(source, currency, today()))
+        if rates[source] <= 0:
+            frappe.throw("Missing exchange rate from " + source + " to " + currency)
+        r["rate"] *= rates[source]
     expense_breakdown = frappe.parse_json(expense_breakdown) if expense_breakdown else {}
     allowed = {"freight", "insurance", "customs_duty", "additional_customs_duty", "regulatory_duty", "nonrecoverable_tax", "clearing", "port", "transport", "banking", "other"}
     if not isinstance(expense_breakdown, dict) or any(k not in allowed or flt(v) < 0 for k,v in expense_breakdown.items()):
@@ -91,6 +102,10 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
         doc.append("items", {"item_code": r["item_code"], "description": r["description"],
                              "qty": r["qty"], "uom": r["uom"], "rate": r["rate"] * (1 + expenses / total) * (1 + flt(overrides.get(r["item_row"], markup)) / 100)})
     doc.currency = currency
+    base_currency = frappe.get_cached_value("Company", opp.company, "default_currency")
+    doc.conversion_rate = 1 if currency == base_currency else flt(get_exchange_rate(currency, base_currency, today()))
+    if doc.conversion_rate <= 0:
+        frappe.throw("Missing quotation to company currency exchange rate.")
     doc.ignore_pricing_rule = 1
     # Return an unsaved document for review, not an automatically submitted offer.
     return doc.as_dict()
