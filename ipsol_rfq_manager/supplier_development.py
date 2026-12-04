@@ -23,17 +23,19 @@ def set_response(rfq, supplier, status):
             frappe.throw("Submit the RFQ before recording a supplier quotation.")
         # Serialize repeated requests for the same RFQ supplier.
         frappe.db.get_value(row.doctype, row.name, "name", for_update=True)
-        from erpnext.buying.doctype.request_for_quotation.request_for_quotation import make_supplier_quotation
+        from erpnext.buying.doctype.request_for_quotation.request_for_quotation import make_supplier_quotation_from_rfq
         existing = frappe.get_all("Supplier Quotation Item", filters={"request_for_quotation": rfq}, pluck="parent")
         matches = frappe.get_all("Supplier Quotation", filters={"name": ["in", list(set(existing))], "supplier": supplier, "docstatus": ["<", 2]}, pluck="name") if existing else []
         if matches:
             quotation = frappe.get_doc("Supplier Quotation", matches[0])
             quotation.check_permission("read")
         else:
-            quotation = make_supplier_quotation(rfq, supplier)
+            quotation = make_supplier_quotation_from_rfq(rfq, for_supplier=supplier)
             quotation.check_permission("create")
+            quotation.ignore_pricing_rule = 1
             for item in quotation.items:
                 item.rate = 0
+                item.price_list_rate = 0
             quotation.insert()
     frappe.db.set_value(row.doctype, row.name, "ipsol_response_status", status)
     doc.add_comment("Comment", text="Supplier response: " + frappe.utils.escape_html(supplier) + " — " + status)
