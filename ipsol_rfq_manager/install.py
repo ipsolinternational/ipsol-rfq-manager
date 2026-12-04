@@ -25,3 +25,22 @@ def ensure_fields():
         {"fieldname":"ipsol_retry_after","label":"RFQ Retry After","fieldtype":"Datetime","read_only":1},
         {"fieldname":"ipsol_temporary_failures","label":"RFQ Temporary Failures","fieldtype":"Int","read_only":1}
     ]}, update=True)
+
+    ensure_costing_doctype()
+
+def ensure_costing_doctype():
+    import frappe
+    if frappe.db.exists("DocType", "IPSOL Confidential Costing"):
+        return
+    doc = frappe.get_doc({
+        "doctype": "DocType", "name": "IPSOL Confidential Costing",
+        "module": "IPSOL RFQ Manager", "custom": 1, "autoname": "hash",
+        "fields": [
+            {"fieldname":"opportunity","label":"Opportunity","fieldtype":"Link","options":"Opportunity","reqd":1},
+            {"fieldname":"quotation","label":"Customer Quotation","fieldtype":"Link","options":"Quotation"},
+            {"fieldname":"currency","label":"Currency","fieldtype":"Link","options":"Currency","reqd":1},
+            {"fieldname":"costing_snapshot","label":"Costing Snapshot","fieldtype":"Long Text","reqd":1,"read_only":1}
+        ],
+        "permissions":[{"role":"System Manager","read":1,"create":1,"write":1}]
+    })
+    doc.insert(ignore_permissions=True)
