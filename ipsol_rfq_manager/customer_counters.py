@@ -36,3 +36,12 @@ def communication_changed(doc, method=None):
         opportunity = frappe.db.get_value("Quotation",doc.reference_name,"opportunity") or opportunity
     if opportunity:
         frappe.enqueue(sync_customer, opportunity=opportunity, enqueue_after_commit=True)
+
+
+def reconcile():
+    if not frappe.conf.get("ipsol_v13_customer_counters"):
+        return
+    from frappe.utils import add_days
+    names = frappe.get_all("Opportunity", filters={"modified":[">=",add_days(today(),-180)]}, pluck="name", order_by="modified desc", limit_page_length=500)
+    for name in names:
+        frappe.enqueue(sync_customer, opportunity=name, queue="default")
