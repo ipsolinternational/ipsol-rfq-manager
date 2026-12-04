@@ -29,3 +29,5 @@ doctype_js["IPSOL Confidential Costing"] = "public/js/customer_preview.js"
 doc_events["Communication"] = {"on_update": "ipsol_rfq_manager.customer_counters.communication_changed"}
 
 scheduler_events["cron"]["*/30 * * * *"] = ["ipsol_rfq_manager.customer_counters.reconcile"]
+
+scheduler_events["daily"] = ["ipsol_rfq_manager.daily_summary.send_daily"]
