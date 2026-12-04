@@ -31,12 +31,12 @@ frappe.ui.form.on("Opportunity", {
             const d = new frappe.ui.Dialog({title:__("Select Supplier Offer Items"),size:"extra-large",fields:[
                 {fieldname:"currency",label:"Quotation Currency",fieldtype:"Link",options:"Currency",reqd:1,default:rows[0].currency},
                 {fieldname:"markup",label:"Cost Markup (%)",fieldtype:"Select",options:"10\n20\n30\n40\n50\n60\n70\n80\n90\n100",default:"30",reqd:1},
-                {fieldname:"expenses",label:"Additional non-recoverable expenses (quotation currency)",fieldtype:"Currency",default:0},
+                ...["freight","insurance","customs_duty","additional_customs_duty","regulatory_duty","nonrecoverable_tax","clearing","port","transport","banking","other"].map(k=>({fieldname:k,label:k.replace(/_/g," "),fieldtype:"Currency",default:0})),
                 {fieldname:"comparison",fieldtype:"HTML"}
             ],primary_action_label:__("Prepare Customer Quotation"),primary_action:async values=>{
                 const selections = d.fields_dict.comparison.$wrapper.find("input:checked").map((i,e)=>e.value).get();
                 if (!selections.length) return frappe.msgprint(__("Select at least one item."));
-                const result = await frappe.call({method:"ipsol_rfq_manager.opportunity_procurement.create_customer_quotation",args:{opportunity:frm.doc.name,selections:JSON.stringify(selections),markup:values.markup,currency:values.currency,expenses:values.expenses,overrides:JSON.stringify(Object.fromEntries(d.fields_dict.comparison.$wrapper.find("input:checked").map((i,e)=>{const v=$(e).closest("tr").find(".ipsol-markup").val();return v===""?null:[[e.value,Number(v)]];}).get().filter(x=>x)))},freeze:true});
+                const result = await frappe.call({method:"ipsol_rfq_manager.opportunity_procurement.create_customer_quotation",args:{opportunity:frm.doc.name,selections:JSON.stringify(selections),markup:values.markup,currency:values.currency,expense_breakdown:JSON.stringify(Object.fromEntries(["freight","insurance","customs_duty","additional_customs_duty","regulatory_duty","nonrecoverable_tax","clearing","port","transport","banking","other"].map(k=>[k,values[k]||0]))),overrides:JSON.stringify(Object.fromEntries(d.fields_dict.comparison.$wrapper.find("input:checked").map((i,e)=>{const v=$(e).closest("tr").find(".ipsol-markup").val();return v===""?null:[[e.value,Number(v)]];}).get().filter(x=>x)))},freeze:true});
                 if (result.message) {d.hide();frappe.model.sync(result.message);frappe.set_route("Form","Quotation",result.message.name);}
             }});
             const table = $("<table class='table table-bordered'>").appendTo(d.fields_dict.comparison.$wrapper.empty());
@@ -51,5 +51,14 @@ frappe.ui.form.on("Opportunity", {
             });
             d.show();
         },__("Procurement"));
+    }
+});
+
+frappe.ui.form.on("Opportunity", {
+    refresh(frm) {
+        if (frm.is_new()) return;
+        frm.add_custom_button(__("Export Supplier Comparison"), () => {
+            window.open("/api/method/ipsol_rfq_manager.opportunity_procurement.export_comparison?opportunity="+encodeURIComponent(frm.doc.name), "_blank");
+        }, __("Procurement"));
     }
 });
