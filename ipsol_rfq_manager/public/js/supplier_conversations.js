@@ -764,6 +764,15 @@ function rfq_v5_render(frm, emails, flags) {
             });
             d.show();
         });
+        addAction("Suggest Response", ()=>{
+            frappe.prompt([{fieldname:"communication",label:"Linked incoming email",fieldtype:"Link",options:"Communication",reqd:1,get_query:()=>({filters:{reference_doctype:"Request for Quotation",reference_name:frm.doc.name,sent_or_received:"Received",custom_rfq_supplier:group.name}})}],async v=>{
+                const r=await frappe.call({method:"ipsol_rfq_manager.workflow_assistant.supplier_suggestion",args:{...args(),communication:v.communication},freeze:true});
+                const d=new frappe.ui.Dialog({title:"Free Response Assistant",fields:[{fieldname:"result",fieldtype:"HTML"}]});
+                $("<p>").text((r.message.suggestions||[]).join(", ")||"No confident keyword match.").appendTo(d.fields_dict.result.$wrapper);
+                $("<p>").text("Review the original email before manually changing response status.").appendTo(d.fields_dict.result.$wrapper);
+                d.show();
+            },"Suggest Supplier Response","Analyze");
+        });
         addAction("Update Email", async () => {
             const {message:doc}=await frappe.call("frappe.client.get",{doctype:"Supplier",name:group.name});
             frappe.prompt([{fieldname:"email",label:"New Supplier Email",fieldtype:"Data",options:"Email",reqd:1,default:doc.email_id||""}],
