@@ -1,0 +1,38 @@
+import frappe
+from frappe.utils import getdate, today
+from ipsol_rfq_manager.customer_conversations import linked_filters
+
+def sync_customer(opportunity):
+    if not frappe.db.exists("Opportunity", opportunity):
+        return
+    quotations = frappe.get_all("Quotation", filters={"opportunity":opportunity}, pluck="name")
+    unique = {}
+    for filters in linked_filters(opportunity, quotations):
+        filters.update({"communication_medium":"Email","sent_or_received":"Received"})
+        for row in frappe.get_all("Communication", filters=filters, fields=["name","sender","creation","reference_doctype","custom_customer_read"]):
+            sender = (row.sender or "").lower()
+            if row.reference_doctype == "Request for Quotation" or any(domain in sender for domain in ("@ipsol-intl.com","@ngt-fzco.ae")):
+                continue
+            unique[row.name] = row
+    values = {"custom_unread_emails":sum(not r.custom_customer_read for r in unique.values()),
+              "custom_emails_today":sum(getdate(r.creation)==getdate(today()) for r in unique.values()),
+              "custom_last_email_received":max((r.creation for r in unique.values()),default=None)}
+    for dt, names in (("Opportunity",[opportunity]),("Quotation",quotations)):
+        meta = frappe.get_meta(dt)
+        update = {k:v for k,v in values.items() if meta.has_field(k)}
+        if update:
+            for name in names:
+                frappe.db.set_value(dt,name,update,update_modified=False)
+
+def communication_changed(doc, method=None):
+    if not frappe.conf.get("ipsol_v13_customer_counters"):
+        return
+    if doc.communication_medium != "Email":
+        return
+    opportunity = doc.get("custom_deal_opportunity")
+    if doc.reference_doctype == "Opportunity":
+        opportunity = doc.reference_name
+    elif doc.reference_doctype == "Quotation" and doc.reference_name:
+        opportunity = frappe.db.get_value("Quotation",doc.reference_name,"opportunity") or opportunity
+    if opportunity:
+        frappe.enqueue(sync_customer, opportunity=opportunity, enqueue_after_commit=True)
