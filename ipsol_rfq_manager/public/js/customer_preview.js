@@ -20,6 +20,16 @@ function ipsol_fast_preview(frm) {
                     const parsed=new DOMParser().parseFromString(v.content||"","text/html");
                     $("<div style='white-space:pre-wrap'>").text(parsed.body.textContent).appendTo(body);
                     (v.files||[]).forEach(f=>$("<a href='#'>").text(f.file_name).on("click",e=>{e.preventDefault();frappe.set_route("Form","File",f.name);}).appendTo($("<p>").appendTo(body)));
+                    if(r.sent_or_received==="Received"){
+                        let read=Boolean(Number(r.custom_customer_read));
+                        const toggle=$("<button class='btn btn-default btn-xs'>").text(read?"Mark unread":"Mark read").appendTo(body);
+                        toggle.on("click",async()=>{
+                            const result=await frappe.call({method:"ipsol_rfq_manager.customer_conversations.set_read",args:{doctype:frm.doctype,name:frm.doc.name,communication:r.name,read:read?0:1}});
+                            read=Boolean(Number(result.message.read));
+                            toggle.text(read?"Mark unread":"Mark read");
+                            tile.children("summary").text((read?"":"Unread | ")+(r.subject||"(No subject)")+" | "+r.sender+" | "+r.creation);
+                        });
+                    }
                     tile.data("loaded",true);
                 });
             }
