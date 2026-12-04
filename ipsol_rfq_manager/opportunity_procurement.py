@@ -73,14 +73,16 @@ def compare_items(opportunity):
     return rows
 
 @frappe.whitelist()
-def create_customer_quotation(opportunity, selections, markup, currency, expenses=0, overrides=None, expense_breakdown=None):
+def create_customer_quotation(opportunity, selections, markup, currency, expenses=0, overrides=None, expense_breakdown=None, profit_method="markup"):
     from frappe.utils import flt
     opp = frappe.get_doc("Opportunity", opportunity)
     opp.check_permission("read")
     if not frappe.has_permission("Quotation", "create"):
         frappe.throw("Quotation creation permission required.")
+    if profit_method not in ("markup", "margin"):
+        frappe.throw("Invalid profit method.")
     markup = flt(markup)
-    if not 0 <= markup <= 100:
+    if not 0 <= markup <= (99 if profit_method == "margin" else 100):
         frappe.throw("Markup must be between 0 and 100 percent.")
     selected = frappe.parse_json(selections)
     if not isinstance(selected, list) or not selected or len(selected) != len(set(selected)):
@@ -112,7 +114,7 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
     if expenses < 0:
         frappe.throw("Expenses cannot be negative.")
     overrides = frappe.parse_json(overrides) if overrides else {}
-    if not isinstance(overrides, dict) or any(k not in selected or not 0 <= flt(v) <= 100 for k, v in overrides.items()):
+    if not isinstance(overrides, dict) or any(k not in selected or not 0 <= flt(v) <= (99 if profit_method == "margin" else 100) for k, v in overrides.items()):
         frappe.throw("Invalid item markup overrides.")
     if any(r["qty"] <= 0 or not r["rfq_item"] for r in rows):
         frappe.throw("Selected offers require positive quantities and original RFQ item references.")
@@ -124,8 +126,10 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
     doc = make_quotation(opportunity)
     doc.set("items", [])
     for r in rows:
+        percentage = flt(overrides.get(r["item_row"], markup)) / 100
+        multiplier = 1 / (1 - percentage) if profit_method == "margin" else 1 + percentage
         doc.append("items", {"item_code": r["item_code"], "description": r["description"],
-                             "qty": r["qty"], "uom": r["uom"], "rate": r["rate"] * (1 + expenses / total) * (1 + flt(overrides.get(r["item_row"], markup)) / 100)})
+                             "qty": r["qty"], "uom": r["uom"], "rate": r["rate"] * (1 + expenses / total) * multiplier})
     doc.currency = currency
     base_currency = frappe.get_cached_value("Company", opp.company, "default_currency")
     doc.conversion_rate = 1 if currency == base_currency else flt(get_exchange_rate(currency, base_currency, today()))
@@ -136,6 +140,9 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
     costing = frappe.new_doc("IPSOL Confidential Costing")
     costing.check_permission("create")
     doc.insert()
+    for source, item in zip(rows, doc.items):
+        source["customer_quotation_item"] = item.name
+        source["selling_rate"] = item.rate
     costing.opportunity = opportunity
     costing.quotation = doc.name
     costing.currency = currency
@@ -143,7 +150,7 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
         "date": today(), "company": opp.company, "exchange_rates": rates,
         "company_conversion_rate": doc.conversion_rate,
         "expense_breakdown": expense_breakdown, "total_expenses": expenses,
-        "default_markup": markup, "item_overrides": overrides,
+        "default_markup": markup, "profit_method": profit_method, "item_overrides": overrides,
         "selected_offers": rows, "converted_purchase_total": total,
         "selling_items": [{"item_code": i.item_code, "qty": i.qty, "rate": i.rate} for i in doc.items]
     })
