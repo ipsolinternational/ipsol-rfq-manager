@@ -34,3 +34,5 @@ scheduler_events["daily"] = ["ipsol_rfq_manager.daily_summary.send_daily"]
 
 for _order_dt in ("Sales Order", "Purchase Order"):
     doc_events.setdefault(_order_dt, {})["validate"] = "ipsol_rfq_manager.order_integration.validate_unique_source"
+
+doctype_js["IPSOL Supplier Price Intelligence"] = "public/js/price_history.js"
