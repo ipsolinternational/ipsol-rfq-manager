@@ -56,16 +56,17 @@ frappe.ui.form.on("Opportunity", {
             function applyFilter(){table.find("tr[data-offer]").each((i,e)=>{const r=$(e).data("offer");$(e).toggle((!filter.val()||r.supplier===filter.val())&&[r.item_code,r.rfq,r.description].join(" ").toLowerCase().includes(search.val().toLowerCase()));});}
             filter.on("change",applyFilter); search.on("input",applyFilter);
             function bulk(label,fn){$("<button type='button' class='btn btn-default btn-sm mr-2'>").text(label).on("click",fn).appendTo(toolbar);}
-            bulk("Select all visible",()=>{if(!filter.val())return frappe.msgprint("Choose one supplier first.");table.find("tr[data-offer]:visible").each((i,e)=>{const r=$(e).data("offer");if(r.rate>0&&r.rfq_item)choose(r,true);});});
-            bulk("Select lowest comparable",()=>{table.find("tr[data-offer]:visible").each((i,e)=>{const r=$(e).data("offer");if(r.lowest_comparable)choose(r,true);});});
+            bulk("Select all visible",()=>{if(!filter.val())return frappe.msgprint("Choose one supplier first.");table.find("tr[data-offer]:visible").each((i,e)=>{const r=$(e).data("offer");if(r.rate>0&&r.rfq_item&&!r.expired&&r.technical_compliance!=="Rejected")choose(r,true);});});
+            bulk("Select lowest comparable",()=>{table.find("tr[data-offer]:visible").each((i,e)=>{const r=$(e).data("offer");if(r.lowest_comparable&&!r.expired&&r.technical_compliance!=="Rejected")choose(r,true);});});
+            bulk("Select recommended",()=>{table.find("tr[data-offer]:visible").each((i,e)=>{const r=$(e).data("offer");if(r.recommended)choose(r,true);});});
             bulk("Clear selection",()=>table.find("input[type=checkbox]").prop("checked",false));
             const head = $("<tr>").appendTo(table);
             ["Select","RFQ","Item","Supplier","Qty","UOM","Currency","Rate","USD equivalent","Deviation %","Comparison","Markup override (%)"].forEach(x=>$("<th>").text(x).appendTo(head));
             rows.forEach(o=>{
                 const tr=$("<tr data-offer='1'>").data("offer",o).appendTo(table);
-                $("<input type='checkbox'>").val(o.item_row).data("key",key(o)).prop("disabled",!o.rfq_item||o.rate<=0).on("change",e=>choose(o,e.target.checked)).appendTo($("<td>").appendTo(tr));
+                $("<input type='checkbox'>").val(o.item_row).data("key",key(o)).prop("disabled",!o.rfq_item||o.rate<=0||o.expired||o.technical_compliance==="Rejected").on("change",e=>choose(o,e.target.checked)).appendTo($("<td>").appendTo(tr));
                 [o.rfq,o.item_code,o.supplier,o.qty,o.uom,o.currency,o.rate,o.normalized_rate==null?"":Number(o.normalized_rate).toFixed(2),o.deviation_pct].forEach(x=>$("<td>").text(x==null?"":x).appendTo(tr));
-                $("<td>").text(o.lowest_comparable?"Lowest comparable":"").appendTo(tr);
+                $("<td>").text(o.expired?"Expired":o.technical_compliance==="Rejected"?"Rejected":o.recommended?"Recommended":o.lowest_comparable?"Lowest comparable":"").appendTo(tr);
                 $("<input type='number' min='0' max='100' class='form-control ipsol-markup' placeholder='Default'>").appendTo($("<td>").appendTo(tr));
             });
             d.show();
