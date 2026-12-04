@@ -44,7 +44,7 @@ def compare_items(opportunity):
                          "qty": item.qty, "rate": item.rate,
                          "rfq": item.request_for_quotation,
                          "rfq_item": item.get("request_for_quotation_item"),
-                         "conversion_factor": item.get("conversion_factor") or 1})
+                         "conversion_factor": item.get("conversion_factor") or 1, "rating": offer.get("rating"), "incoterm": offer.get("incoterm"), "delivery": offer.get("delivery"), "valid_till": offer.get("valid_till"), "technical_compliance": doc.get("ipsol_technical_compliance")})
     from erpnext.setup.utils import get_exchange_rate
     from frappe.utils import today, flt
     from statistics import median
@@ -57,6 +57,8 @@ def compare_items(opportunity):
             except Exception:
                 rates[currency] = 0
         r["normalized_rate"] = r["rate"] * rates[currency] if rates[currency] > 0 else None
+        r["recommended"] = False
+        r["expired"] = bool(r["valid_till"] and str(r["valid_till"]) < today())
         r["lowest_comparable"] = False
         r["deviation_pct"] = None
         if r["rfq_item"] and r["rate"] > 0:
@@ -65,6 +67,11 @@ def compare_items(opportunity):
     for group in groups.values():
         if len({r["supplier"] for r in group}) < 2 or any(r["normalized_rate"] is None for r in group):
             continue
+        eligible = [r for r in group if not r["expired"] and r["technical_compliance"] == "Compliant" and r["rating"] is not None and 0 < flt(r["rating"]) <= 5]
+        if eligible and len({r["incoterm"] for r in eligible}) == 1 and eligible[0]["incoterm"]:
+            low = min(r["normalized_rate"] for r in eligible)
+            best = max(eligible, key=lambda r: (0.8 * low / r["normalized_rate"] + 0.2 * flt(r["rating"]) / 5, r["item_row"]))
+            best["recommended"] = True
         values = [r["normalized_rate"] for r in group]
         mid = median(values)
         for r in group:
@@ -93,6 +100,8 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
     rows = [available[key] for key in selected]
     if any(r["company"] != opp.company or r["rate"] <= 0 for r in rows):
         frappe.throw("Offers must have positive prices and match the Opportunity company.")
+    if any(r["expired"] or r["technical_compliance"] == "Rejected" for r in rows):
+        frappe.throw("Expired or technically rejected offers cannot be selected.")
     frappe.get_doc("Currency", currency).check_permission("read")
     from erpnext.setup.utils import get_exchange_rate
     from frappe.utils import today
