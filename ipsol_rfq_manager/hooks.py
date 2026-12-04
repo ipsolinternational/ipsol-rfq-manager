@@ -19,3 +19,5 @@ after_migrate = "ipsol_rfq_manager.install.ensure_fields"
 scheduler_events = {"cron": {"* * * * *": ["ipsol_rfq_manager.rfq.dispatch"]}}
 
 doc_events = {"Supplier": {"validate": "ipsol_rfq_manager.classification.validate"}}
+
+doctype_js["Opportunity"] = "public/js/opportunity_procurement.js"
