@@ -33,3 +33,15 @@ def procurement_actions(opportunity):
         elif doc.get("valid_till") and getdate(doc.valid_till) < getdate(today()):
             actions.append({"document":doc.name,"action":"Supplier offer expired; request updated validity"})
     return {"actions":actions,"lowest_comparable":[r for r in compare_items(opportunity) if r["lowest_comparable"]],"method":"rule-based","requires_review":True}
+
+
+@frappe.whitelist()
+def supplier_suggestion(rfq, supplier, communication):
+    from ipsol_rfq_manager.supplier_development import context
+    context(rfq, supplier)
+    doc = frappe.get_doc("Communication", communication)
+    doc.check_permission("read")
+    if doc.reference_doctype != "Request for Quotation" or doc.reference_name != rfq or doc.sent_or_received != "Received" or doc.get("custom_rfq_supplier") != supplier:
+        frappe.throw("Explicitly link the incoming email to this RFQ supplier first.")
+    return classify_text(frappe.utils.strip_html(doc.content or ""))
+
