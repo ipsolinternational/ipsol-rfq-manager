@@ -48,3 +48,22 @@ def message(doctype, name, communication):
         frappe.throw("Email is not linked to this customer conversation.")
     files = frappe.get_list("File", filters={"attached_to_doctype":"Communication","attached_to_name":communication}, fields=["name","file_name","file_url"], limit_page_length=0)
     return {"content":doc.content,"subject":doc.subject,"files":files}
+
+
+@frappe.whitelist()
+def set_read(doctype, name, communication, read=1):
+    from frappe.utils import cint
+    message(doctype, name, communication)
+    doc = frappe.get_doc("Communication", communication)
+    doc.check_permission("write")
+    if doc.sent_or_received != "Received":
+        frappe.throw("Only incoming emails have a customer read status.")
+    if not doc.meta.has_field("custom_customer_read"):
+        frappe.throw("Customer read field is not configured.")
+    doc.custom_customer_read = 1 if cint(read) else 0
+    doc.save()
+    opportunity, quotations = deal_context(doctype, name)
+    if opportunity and frappe.conf.get("ipsol_v13_customer_counters"):
+        from ipsol_rfq_manager.customer_counters import sync_customer
+        sync_customer(opportunity)
+    return {"read":doc.custom_customer_read}
