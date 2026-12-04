@@ -37,6 +37,8 @@ def set_response(rfq, supplier, status):
                 item.rate = 0
                 item.price_list_rate = 0
             quotation.insert()
+        if quotation.docstatus == 0:
+            sync_offer_attachments(rfq, supplier, quotation.name)
     frappe.db.set_value(row.doctype, row.name, "ipsol_response_status", status)
     doc.add_comment("Comment", text="Supplier response: " + frappe.utils.escape_html(supplier) + " — " + status)
     return {"supplier_quotation": quotation.name if quotation else None}
@@ -113,3 +115,22 @@ def attach_offer_email(rfq, supplier, quotation, communication):
         count += 1
     quote.add_comment("Comment", text="Source communication: " + frappe.utils.escape_html(communication))
     return {"attached":count}
+
+
+@frappe.whitelist()
+def sync_offer_attachments(rfq, supplier, quotation):
+    context(rfq, supplier)
+    quote = frappe.get_doc("Supplier Quotation", quotation)
+    quote.check_permission("write")
+    if quote.docstatus != 0 or quote.supplier != supplier or not any(i.request_for_quotation == rfq for i in quote.items):
+        frappe.throw("Select a matching draft supplier quotation.")
+    if not frappe.get_meta("Communication").has_field("custom_rfq_supplier"):
+        return {"attached": 0, "warning": "Supplier communication link field is missing."}
+    messages = frappe.get_list("Communication", filters={
+        "reference_doctype": "Request for Quotation", "reference_name": rfq,
+        "sent_or_received": "Received", "custom_rfq_supplier": supplier
+    }, pluck="name", limit_page_length=0)
+    count = 0
+    for name in messages:
+        count += attach_offer_email(rfq, supplier, quotation, name)["attached"]
+    return {"attached": count}
