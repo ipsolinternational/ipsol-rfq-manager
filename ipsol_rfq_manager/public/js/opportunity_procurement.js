@@ -31,13 +31,14 @@ frappe.ui.form.on("Opportunity", {
             if (!rows.length) return frappe.msgprint(__("No submitted supplier offers."));
             const d = new frappe.ui.Dialog({title:__("Select Supplier Offer Items"),size:"extra-large",fields:[
                 {fieldname:"currency",label:"Quotation Currency",fieldtype:"Link",options:"Currency",reqd:1,default:rows[0].currency},
-                {fieldname:"markup",label:"Cost Markup (%)",fieldtype:"Float",default:15,reqd:1},
+                {fieldname:"profit_method",label:"Profit Method",fieldtype:"Select",options:"markup\nmargin",default:"markup"},
+                {fieldname:"markup",label:"Profit (%)",fieldtype:"Float",default:15,reqd:1},
                 ...["freight","insurance","customs_duty","additional_customs_duty","regulatory_duty","nonrecoverable_tax","clearing","port","transport","banking","other"].map(k=>({fieldname:k,label:k.replace(/_/g," "),fieldtype:"Currency",default:0})),
                 {fieldname:"comparison",fieldtype:"HTML"}
             ],primary_action_label:__("Prepare Customer Quotation"),primary_action:async values=>{
                 const selections = d.fields_dict.comparison.$wrapper.find("input:checked").map((i,e)=>e.value).get();
                 if (!selections.length) return frappe.msgprint(__("Select at least one item."));
-                const result = await frappe.call({method:"ipsol_rfq_manager.opportunity_procurement.create_customer_quotation",args:{opportunity:frm.doc.name,selections:JSON.stringify(selections),markup:values.markup,currency:values.currency,expense_breakdown:JSON.stringify(Object.fromEntries(["freight","insurance","customs_duty","additional_customs_duty","regulatory_duty","nonrecoverable_tax","clearing","port","transport","banking","other"].map(k=>[k,values[k]||0]))),overrides:JSON.stringify(Object.fromEntries(d.fields_dict.comparison.$wrapper.find("input:checked").map((i,e)=>{const v=$(e).closest("tr").find(".ipsol-markup").val();return v===""?null:[[e.value,Number(v)]];}).get().filter(x=>x)))},freeze:true});
+                const result = await frappe.call({method:"ipsol_rfq_manager.opportunity_procurement.create_customer_quotation",args:{opportunity:frm.doc.name,selections:JSON.stringify(selections),markup:values.markup,profit_method:values.profit_method,currency:values.currency,expense_breakdown:JSON.stringify(Object.fromEntries(["freight","insurance","customs_duty","additional_customs_duty","regulatory_duty","nonrecoverable_tax","clearing","port","transport","banking","other"].map(k=>[k,values[k]||0]))),overrides:JSON.stringify(Object.fromEntries(d.fields_dict.comparison.$wrapper.find("input:checked").map((i,e)=>{const v=$(e).closest("tr").find(".ipsol-markup").val();return v===""?null:[[e.value,Number(v)]];}).get().filter(x=>x)))},freeze:true});
                 if (result.message) {d.hide();frappe.model.sync(result.message);frappe.set_route("Form","Quotation",result.message.name);}
             }});
             const area = d.fields_dict.comparison.$wrapper.empty();
