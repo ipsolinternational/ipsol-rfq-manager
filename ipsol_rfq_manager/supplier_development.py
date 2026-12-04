@@ -17,8 +17,27 @@ def set_response(rfq, supplier, status):
     doc.check_permission("write")
     if status not in STATUSES or doc.docstatus == 2:
         frappe.throw("Invalid response status or cancelled RFQ.")
+    quotation = None
+    if status == "Quotation Received":
+        if doc.docstatus != 1:
+            frappe.throw("Submit the RFQ before recording a supplier quotation.")
+        # Serialize repeated requests for the same RFQ supplier.
+        frappe.db.get_value(row.doctype, row.name, "name", for_update=True)
+        from erpnext.buying.doctype.request_for_quotation.request_for_quotation import make_supplier_quotation
+        existing = frappe.get_all("Supplier Quotation Item", filters={"request_for_quotation": rfq}, pluck="parent")
+        matches = frappe.get_all("Supplier Quotation", filters={"name": ["in", list(set(existing))], "supplier": supplier, "docstatus": ["<", 2]}, pluck="name") if existing else []
+        if matches:
+            quotation = frappe.get_doc("Supplier Quotation", matches[0])
+            quotation.check_permission("read")
+        else:
+            quotation = make_supplier_quotation(rfq, supplier)
+            quotation.check_permission("create")
+            for item in quotation.items:
+                item.rate = 0
+            quotation.insert()
     frappe.db.set_value(row.doctype, row.name, "ipsol_response_status", status)
     doc.add_comment("Comment", text="Supplier response: " + frappe.utils.escape_html(supplier) + " — " + status)
+    return {"supplier_quotation": quotation.name if quotation else None}
 
 @frappe.whitelist()
 def correct_email(rfq, supplier, email):
