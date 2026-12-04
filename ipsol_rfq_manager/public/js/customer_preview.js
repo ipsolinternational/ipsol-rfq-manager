@@ -40,6 +40,16 @@ function ipsol_fast_preview(frm) {
     d.set_secondary_action_label("Refresh");
     d.set_secondary_action(()=>load(true));
     d.show();load(true);
+    const timer=setInterval(async()=>{
+        if(document.hidden||busy||!d.$wrapper.is(":visible")||area.find("details[open]").length)return;
+        if(start>50)return;
+        try{
+            const {message:m}=await frappe.call({method:"ipsol_rfq_manager.customer_conversations.headers",args:{doctype:frm.doctype,name:frm.doc.name,start:0}});
+            const newest=m.rows[0]?.name||"";
+            if(newest!==area.data("newest")){await load(true);area.data("newest",newest);}
+        }catch(e){console.warn("Customer preview refresh failed",e);}
+    },30000);
+    d.$wrapper.one("hidden.bs.modal",()=>clearInterval(timer));
 }
 ["Opportunity","Quotation"].forEach(dt=>frappe.ui.form.on(dt,{refresh(frm){
     if(frm.is_new())return;
