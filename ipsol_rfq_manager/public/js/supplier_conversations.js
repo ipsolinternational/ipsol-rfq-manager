@@ -733,7 +733,8 @@ function rfq_v5_render(frm, emails, flags) {
                 options:["","Will Quote","Quotation Received","Technical Clarification","No Stock","No Quote","Not Our Product","Invalid Email","Discontinued Product","Do Not Contact"].join("\n"),
                 default:(frm.doc.suppliers||[]).find(r=>r.supplier===group.name)?.ipsol_response_status||""}],
                 async ({status}) => {
-                    await frappe.call({method:"ipsol_rfq_manager.supplier_development.set_response",args:{...args(),status},freeze:true});
+                    const result = await frappe.call({method:"ipsol_rfq_manager.supplier_development.set_response",args:{...args(),status},freeze:true});
+                    if(result.message?.supplier_quotation) showQuotation(result.message.supplier_quotation);
                     const row=(frm.doc.suppliers||[]).find(r=>r.supplier===group.name);
                     if(row) row.ipsol_response_status=status;
                     frappe.show_alert({message:"Response status saved: "+status,indicator:"green"});
@@ -741,6 +742,28 @@ function rfq_v5_render(frm, emails, flags) {
                 },"Supplier Response Status","Save");
         });
         const statusLabel=$("<span class='text-muted small'></span>").text((frm.doc.suppliers||[]).find(r=>r.supplier===group.name)?.ipsol_response_status||"").appendTo(actions);
+        const quoteLabel = $("<span class='small'></span>").appendTo(actions);
+        function showQuotation(name) {
+            quoteLabel.empty();
+            $("<a href='#'>").text(name).on("click", e=>{e.preventDefault();e.stopPropagation();frappe.set_route("Form","Supplier Quotation",name);}).appendTo(quoteLabel);
+        }
+        addAction("Supplier Quotations", async ()=>{
+            const {message:quotes}=await frappe.call({method:"ipsol_rfq_manager.supplier_development.quotation_links",args:args(),freeze:true});
+            const d=new frappe.ui.Dialog({title:"Supplier Quotations",fields:[{fieldname:"list",fieldtype:"HTML"}]});
+            const wrap=d.fields_dict.list.$wrapper.empty();
+            if(!(quotes||[]).length) $("<p>").text("No quotations yet. Mark Quotation Received to create a draft.").appendTo(wrap);
+            (quotes||[]).forEach(q=>{
+                const row=$("<div class='mb-2'>").appendTo(wrap);
+                $("<a href='#'>").text(q.name+" - "+(["Draft","Submitted","Cancelled"][q.docstatus]||"Unknown")).on("click",e=>{e.preventDefault();d.hide();frappe.set_route("Form","Supplier Quotation",q.name);}).appendTo(row);
+                if(q.docstatus===0) $("<button type='button' class='btn btn-xs btn-default ml-2'>Attach offer email</button>").appendTo(row).on("click",()=>{
+                    frappe.prompt([{fieldname:"communication",label:"Linked incoming email",fieldtype:"Link",options:"Communication",reqd:1,get_query:()=>({filters:{reference_doctype:"Request for Quotation",reference_name:frm.doc.name,sent_or_received:"Received",custom_rfq_supplier:group.name}})}],async v=>{
+                        const r=await frappe.call({method:"ipsol_rfq_manager.supplier_development.attach_offer_email",args:{...args(),quotation:q.name,communication:v.communication},freeze:true});
+                        frappe.show_alert({message:"Attachments copied: "+(r.message?.attached||0),indicator:"green"});
+                    },"Attach Supplier Offer","Attach");
+                });
+            });
+            d.show();
+        });
         addAction("Update Email", async () => {
             const {message:doc}=await frappe.call("frappe.client.get",{doctype:"Supplier",name:group.name});
             frappe.prompt([{fieldname:"email",label:"New Supplier Email",fieldtype:"Data",options:"Email",reqd:1,default:doc.email_id||""}],
