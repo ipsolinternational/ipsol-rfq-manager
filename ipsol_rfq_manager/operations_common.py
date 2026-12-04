@@ -15,9 +15,12 @@ def check_company(company):
 
 
 def company_query(field="company", user=None):
+    """Return a complete SQL predicate that callers may safely parenthesize."""
     user = user or frappe.session.user
     if user == "Administrator":
-        return ""
+        # Callers combine this with source-document permission predicates. An
+        # empty string becomes invalid SQL `()` when wrapped in parentheses.
+        return "1=1"
     # get_list, rather than get_all, applies Company User Permissions.
     companies = frappe.get_list("Company", pluck="name", limit_page_length=0, user=user)
     values = ",".join(frappe.db.escape(name) for name in companies)

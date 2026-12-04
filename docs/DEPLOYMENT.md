@@ -1,4 +1,4 @@
-# Deploy and activate 0.3.1
+# Deploy and activate 0.3.2
 
 ## 1. Stage the committed app
 
@@ -20,6 +20,10 @@ The reference source checked for this patch is ERPNext **16.61.0**, Frappe **16.
 An update marked **Recovered** is not a successful installation of the new release: Frappe Cloud recovered the failed update by returning the site to the previous build. A healthy/Active site or a successful bench build does not establish that the site completed migration. See [Frappe Cloud's update status documentation](https://docs.frappe.io/cloud/public-bench-update-schedule).
 
 Open the latest recovered update's details and migration log, and retain its error/traceback before retrying. Verify the **site's** installed app commit/version, not only the selected GitHub branch or bench build. Resolve the logged migration failure, then deploy the reviewed release and confirm a successful site update. Do not skip failing migrations to make the status appear successful.
+
+### If Opportunity Control Center reports SQL error 1064 on 0.3.1
+
+Version 0.3.2 fixes an empty Administrator company predicate that was wrapped as `()` inside the shipment permission query. The same shared repair covers sales activities and intercompany records. Deploy a new build containing 0.3.2, complete the normal site update, and reopen the Control Center. There is no schema change or data repair for this permission-query fix; do not remove permission hooks or broaden user permissions to work around the error. See [0.3.2 release notes](RELEASE_0_3_2.md).
 
 ## 2. Inspect the migration
 

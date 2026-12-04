@@ -1,10 +1,12 @@
-# IPSOL RFQ Manager 0.3.1
+# IPSOL RFQ Manager 0.3.2
 
 An integrated ERPNext v16 workflow for IPSOL / NIKEON: customer enquiry → supplier conversations and RFQs → supplier offer entry → comparison and private costing → customer quotation → orders → shipment and profitability review.
 
 The 0.3.0 patch supplies backend modules, app-owned form interfaces, metadata migrations, permission controls, a Desk workspace, free rule-based automation and regression tests. It does not require a paid AI API. The previous RFQ dispatch/throttling implementation remains in place.
 
 Version **0.3.1** repairs incompatible legacy read-status values before schema migration, fixes the transition from legacy customer conversation fields to the app interface, and makes activation/migration problems visible. See the [migration and conversation repair notes](docs/RELEASE_0_3_1.md).
+
+Version **0.3.2** fixes the empty Administrator company-permission predicate that prevented Opportunity Control Center from loading shipments and could affect sales activities and intercompany records. Existing company and linked-document restrictions remain enforced. See the [permission-query repair notes](docs/RELEASE_0_3_2.md).
 
 **Validation status:** offline calculations, policy boundaries, migration structure and asset registration are tested. Native APIs and field names were checked against ERPNext **16.61.0** (`d770a3a62e21113b61c0c9fb932ad5ee236b74ef`) and Frappe **16.62.0** (`3a3434b95006c233d69641258436151c1b7a244c`). Live database migration, browser operation, PDF rendering, account routing, and full ERPNext integration must pass on the target staging site. Do not describe this as a production-validated release solely because CI is green.
 
@@ -14,6 +16,7 @@ Version **0.3.1** repairs incompatible legacy read-status values before schema m
 - [100-feature implementation map](docs/FEATURE_MATRIX.md)
 - [Sales, shipment and intercompany guide](docs/OPERATIONS.md)
 - [Architecture and directories](docs/ARCHITECTURE.md)
+- [Permission-query repair release notes](docs/RELEASE_0_3_2.md)
 - [Migration and conversation repair release notes](docs/RELEASE_0_3_1.md)
 - [Integrated workflow release notes](docs/RELEASE_0_3_0.md)
 

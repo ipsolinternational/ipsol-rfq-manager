@@ -1,5 +1,17 @@
 # Validation record
 
+## 0.3.2 — operational permission-query repair
+
+Recorded 4 December 2026 before publishing the repair.
+
+- **147 offline Python tests passed**, including 14 new tests that exercise the actual shared Company helper and all three operational permission hooks.
+- The new tests also execute the standard SQL predicates against SQLite for allow/deny assertions. They are not described as a live Frappe permission test.
+- Running the new tests against the previous helper reproduces six failures, including the Administrator cases for shipments, activities and intercompany records.
+- **Seven MariaDB permission-query tests** are supplied in the existing isolated database CI job. They reproduce error 1064 from the old empty predicate and verify the repaired SQL and restricted-user result sets. Inspect the commit's GitHub Actions result for execution status.
+- Python compilation and whitespace checks passed locally. CI also runs Ruff, all existing migration checks and the conversation-interface tests.
+
+The only operational behavior change is that the Administrator's unrestricted Company predicate is represented as valid SQL `1=1`. Named-user Company filtering, linked-document restrictions and intercompany role checks remain in effect. Confirm the Control Center on the deployed site after updating to **0.3.2**.
+
 ## 0.3.1 — migration and legacy conversation repair
 
 Recorded 4 December 2026 before publishing the repair.

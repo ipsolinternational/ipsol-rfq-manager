@@ -59,3 +59,8 @@ jobs:
           IPSOL_MARIADB_TEST: '1'
           IPSOL_TEST_DB_PASSWORD: ci-only-test-password
         run: python tests/integration/test_conversation_mariadb.py -v
+      - name: Execute operational permission predicates on MariaDB
+        env:
+          IPSOL_MARIADB_TEST: '1'
+          IPSOL_TEST_DB_PASSWORD: ci-only-test-password
+        run: python tests/integration/test_permission_queries_mariadb.py -v
