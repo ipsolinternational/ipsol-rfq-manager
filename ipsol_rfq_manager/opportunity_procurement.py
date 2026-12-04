@@ -15,6 +15,13 @@ def supplier_offers(opportunity):
         return {"rfqs": [], "offers": []}
     parents = frappe.get_all("Supplier Quotation Item", filters={"request_for_quotation": ["in", sorted(rfqs)], "parenttype": "Supplier Quotation"}, pluck="parent")
     offers = frappe.get_list("Supplier Quotation", filters={"name": ["in", sorted(set(parents))], "docstatus": ["<", 2]}, fields=["name", "supplier", "company", "currency", "grand_total", "docstatus", "transaction_date"], limit_page_length=0) if parents else []
+    for offer in offers:
+        doc = frappe.get_doc("Supplier Quotation", offer.name)
+        doc.check_permission("read")
+        for field in ("incoterm", "valid_till", "payment_terms_template"):
+            offer[field] = doc.get(field)
+        offer["delivery"] = doc.get("custom_delivery_time") or doc.get("delivery_time")
+        offer["rating"] = frappe.db.get_value("Supplier", doc.supplier, "custom_supplier_rating") if frappe.has_permission("Supplier", "read", doc=doc.supplier) and frappe.get_meta("Supplier").has_field("custom_supplier_rating") else None
     return {"rfqs": sorted(rfqs), "offers": offers}
 
 
@@ -38,15 +45,31 @@ def compare_items(opportunity):
                          "rfq": item.request_for_quotation,
                          "rfq_item": item.get("request_for_quotation_item"),
                          "conversion_factor": item.get("conversion_factor") or 1})
-    lowest = {}
+    from erpnext.setup.utils import get_exchange_rate
+    from frappe.utils import today, flt
+    from statistics import median
+    groups, rates = {}, {}
     for r in rows:
-        if not r["rfq_item"] or r["rate"] <= 0:
+        currency = r["currency"]
+        if currency not in rates:
+            try:
+                rates[currency] = 1 if currency == "USD" else flt(get_exchange_rate(currency, "USD", today()))
+            except Exception:
+                rates[currency] = 0
+        r["normalized_rate"] = r["rate"] * rates[currency] if rates[currency] > 0 else None
+        r["lowest_comparable"] = False
+        r["deviation_pct"] = None
+        if r["rfq_item"] and r["rate"] > 0:
+            key = (r["company"], r["rfq"], r["rfq_item"], r["uom"], r["qty"], r["conversion_factor"])
+            groups.setdefault(key, []).append(r)
+    for group in groups.values():
+        if len({r["supplier"] for r in group}) < 2 or any(r["normalized_rate"] is None for r in group):
             continue
-        key = (r["company"], r["rfq"], r["rfq_item"], r["currency"], r["uom"], r["qty"], r["conversion_factor"])
-        lowest[key] = min(lowest.get(key, r["rate"]), r["rate"])
-    for r in rows:
-        key = (r["company"], r["rfq"], r["rfq_item"], r["currency"], r["uom"], r["qty"], r["conversion_factor"])
-        r["lowest_comparable"] = key in lowest and r["rate"] == lowest[key]
+        values = [r["normalized_rate"] for r in group]
+        mid = median(values)
+        for r in group:
+            r["lowest_comparable"] = r["normalized_rate"] == min(values)
+            r["deviation_pct"] = round((r["normalized_rate"] / mid - 1) * 100, 2)
     return rows
 
 @frappe.whitelist()
@@ -132,9 +155,25 @@ def create_customer_quotation(opportunity, selections, markup, currency, expense
 def export_comparison(opportunity):
     from frappe.utils.xlsxutils import make_xlsx
     rows = compare_items(opportunity)
-    columns = ["quotation", "supplier", "rfq", "item_code", "qty", "uom", "currency", "rate", "lowest_comparable"]
+    columns = ["quotation", "supplier", "rfq", "item_code", "qty", "uom", "currency", "rate", "normalized_rate", "deviation_pct", "lowest_comparable"]
     data = [columns] + [[r.get(k) for k in columns] for r in rows]
     output = make_xlsx(data, "Supplier Comparison")
     frappe.response["filename"] = "Supplier Comparison.xlsx"
     frappe.response["filecontent"] = output.getvalue()
     frappe.response["type"] = "binary"
+
+@frappe.whitelist()
+def export_offers(opportunity, format="xlsx"):
+    from frappe.utils.xlsxutils import make_xlsx
+    columns = ["name","supplier","company","transaction_date","currency","grand_total","incoterm","delivery","rating","valid_till","payment_terms_template","docstatus"]
+    offers = supplier_offers(opportunity)["offers"]
+    data = [columns] + [[o.get(k) if k != "grand_total" or o.docstatus == 1 else "Pending" for k in columns] for o in offers]
+    if format == "pdf":
+        from frappe.utils.pdf import get_pdf
+        from html import escape
+        html = "<h2>Supplier Offers</h2><table style='width:100%;font-size:9px;border-collapse:collapse' border='1'>" + "".join("<tr>" + "".join("<td>"+escape(str(v if v is not None else ""))+"</td>" for v in row)+"</tr>" for row in data) + "</table>"
+        output = get_pdf(html, {"orientation":"Landscape"})
+    else:
+        format = "xlsx"
+        output = make_xlsx(data, "Supplier Offers").getvalue()
+    frappe.response.update({"filename":"Supplier Offers."+format,"filecontent":output,"type":"binary"})
