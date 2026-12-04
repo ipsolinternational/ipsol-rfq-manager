@@ -25,3 +25,5 @@ doctype_js["Opportunity"] = "public/js/opportunity_procurement.js"
 doctype_js["Opportunity"] = ["public/js/opportunity_procurement.js", "public/js/customer_preview.js"]
 doctype_js["Quotation"] = "public/js/customer_preview.js"
 doctype_js["IPSOL Confidential Costing"] = "public/js/customer_preview.js"
+
+doc_events["Communication"] = {"on_update": "ipsol_rfq_manager.customer_counters.communication_changed"}
