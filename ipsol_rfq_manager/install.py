@@ -27,6 +27,7 @@ def ensure_fields():
     ]}, update=True)
 
     ensure_costing_doctype()
+    ensure_price_intelligence()
 
 def ensure_costing_doctype():
     import frappe
@@ -44,3 +45,25 @@ def ensure_costing_doctype():
         "permissions":[{"role":"System Manager","read":1,"create":1,"write":1}]
     })
     doc.insert(ignore_permissions=True)
+
+
+def ensure_price_intelligence():
+    import frappe
+    if not frappe.db.exists("DocType", "IPSOL Supplier Price Intelligence"):
+        frappe.get_doc({
+            "doctype":"DocType","name":"IPSOL Supplier Price Intelligence","module":"IPSOL RFQ Manager",
+            "custom":1,"issingle":1,
+            "fields":[{"fieldname":"instructions","label":"Price History","fieldtype":"HTML"}],
+            "permissions":[{"role":"System Manager","read":1,"write":1},{"role":"Purchase Manager","read":1}]
+        }).insert(ignore_permissions=True)
+    fields = {}
+    for dt, name, label, typ in [
+        ("Supplier","custom_supplier_rating","Management Rating (0-5)","Float"),
+        ("Supplier Quotation","custom_delivery_time","Delivery Time","Data"),
+        ("Supplier Quotation","ipsol_technical_compliance","Technical Compliance","Select")
+    ]:
+        if not frappe.get_meta(dt).has_field(name):
+            field={"fieldname":name,"label":label,"fieldtype":typ}
+            if typ=="Select": field["options"]="Unreviewed\nCompliant\nRejected"
+            fields.setdefault(dt,[]).append(field)
+    if fields: create_custom_fields(fields,update=False)
