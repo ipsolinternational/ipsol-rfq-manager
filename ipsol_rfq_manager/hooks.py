@@ -41,3 +41,6 @@ extend_bootinfo = "ipsol_rfq_manager.boot.extend_bootinfo"
 for _customer_dt in ("Opportunity", "Quotation"):
     _scripts = doctype_js[_customer_dt]
     doctype_js[_customer_dt] = ([_scripts] if isinstance(_scripts, str) else _scripts) + ["public/js/customer_conversations_legacy.js"]
+
+for _conversation_dt in ("Lead", "Sales Order", "Delivery Note", "Sales Invoice", "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice"):
+    doctype_js[_conversation_dt] = "public/js/document_conversations.js"
