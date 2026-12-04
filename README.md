@@ -1,15 +1,76 @@
-# IPSOL RFQ Manager — staging candidate
+# IPSOL RFQ Manager 0.3.0
 
-Fresh ERPNext/Frappe v16 application. Do not install alongside another RFQ or Email Queue controller override. Restore core ERPNext files to the official release before testing.
+An integrated ERPNext v16 workflow for IPSOL / NIKEON: customer enquiry → supplier conversations and RFQs → supplier offer entry → comparison and private costing → customer quotation → orders → shipment and profitability review.
 
-## Deployment
-Install on an isolated Frappe Cloud v16 staging site, migrate, and confirm the scheduler and hooks. Set site config ipsol_rfq_dispatch_enabled to 1 only after controlled-recipient testing. Defaults: site-wide 180 recipient attempts per rolling hour, RFQ 120, at least 30 seconds between RFQ reservations. Limits can be lowered with ipsol_domain_hourly_limit and ipsol_rfq_hourly_limit. A site-wide limit is not a provider-wide limit: other sites, external clients, and direct SMTP paths are not covered. Coordinate a provider-side quota.
+The 0.3.0 patch supplies backend modules, app-owned form interfaces, metadata migrations, permission controls, a Desk workspace, free rule-based automation and regression tests. It does not require a paid AI API. The previous RFQ dispatch/throttling implementation remains in place.
 
-## Operation
-Tools > Get All Suppliers by Group adds permission-visible, active suppliers from the selected exact group, excluding duplicates. Repeat for additional groups. Missing emails are unchecked. Submit with a nonempty email-only template. Native PDF, attachments and Communication creation are retained. The scheduler prepares up to ten pending rows per minute. Native Email Queue handles delivery and retries. A queued row is not proof of delivery; email_sent is reconciled when a linked queue is Sent. Failed preparation requires administrator investigation; no automatic resend of uncertain preparation.
+**Validation status:** offline calculations, policy boundaries, migration structure and asset registration are tested. Native APIs and field names were checked against ERPNext **16.61.0** (`d770a3a62e21113b61c0c9fb932ad5ee236b74ef`) and Frappe **16.62.0** (`3a3434b95006c233d69641258436151c1b7a244c`). Live database migration, browser operation, PDF rendering, account routing, and full ERPNext integration must pass on the target staging site. Do not describe this as a production-validated release solely because CI is green.
 
-## Release gates
-Test with controlled recipients, including 500 mocked suppliers, two simultaneous RFQs, quota rollover, retries, worker restart, cancellation, missing email, blocked supplier, permission boundaries, PDF supplier specificity, reply threading, no new users, scheduler disabled, and normal email. Confirm actual outgoing queue dispatch invokes the custom controller in the installed Frappe revision. Verify no alternative direct SMTP path. Native queue ordering and scheduler frequency may reduce throughput. Reservations are conservative and retained; establish retention policy before production. No production deployment or runtime tests have been performed.
+## Start here
 
-## Multi-domain upgrade 0.2.0
-Company names beginning IPSOL or NIKEON route to proc@ipsol-intl.com or proc@ngt-fzco.ae respectively. Unknown companies fail closed. Both accounts must be outgoing enabled. Actual queue account and sender must match the expected RFQ sender. Quotas are independent by actual outgoing account domain; existing unclassified reservations count conservatively against each domain for one hour. All accounts on a domain share the quota. Keep dispatch disabled until migration and controlled tests. Verify exact company names, SMTP account resolution, and independent provider quotas. External mail is not counted. Existing mismatched RFQ queues are held for manual review, not rerouted. No runtime validation performed.
+- [Deployment and activation](docs/DEPLOYMENT.md)
+- [100-feature implementation map](docs/FEATURE_MATRIX.md)
+- [Sales, shipment and intercompany guide](docs/OPERATIONS.md)
+- [Architecture and directories](docs/ARCHITECTURE.md)
+- [Release notes](docs/RELEASE_0_3_0.md)
+
+After migration, open the **IPSOL Trading** Desk workspace. It links the existing ERPNext documents and these internal records/screens:
+
+| Screen / record | Purpose |
+| --- | --- |
+| Opportunity → Procurement → Control Center | BOQ coverage, RFQs, offers, workflow-aware quotation submission and linked execution |
+| Procurement → Compare, Cost and Create Offer | Supplier filters, bulk/lowest/recommended selections, currency, expenses and profit |
+| IPSOL Confidential Costing | Immutable supplier source and cost snapshot, approvals and profitability |
+| IPSOL Actual Cost | Evidence-backed actual expenses and purchase costs |
+| IPSOL Supplier Price Intelligence | Multi-item historical supplier quote/purchase prices, trends and Excel/PDF |
+| IPSOL Supplier Intelligence | Supplier response, technical, delivery and quality evidence |
+| IPSOL Supplier Certificate / Capability | Qualification expiry and explicitly verified product scope |
+| IPSOL Sales Activity | Acknowledgements, clarification, negotiation, follow-up, submission and outcomes |
+| IPSOL Shipment | Partial shipment reservations, inspection, documents, dates and delay estimates |
+| IPSOL Intercompany Deal | Reviewed native intercompany draft orders and separate company estimates |
+| IPSOL Management Dashboard | Permission-scoped company, employee, customer, supplier, product and date views |
+
+## Conversation coverage
+
+Customer Conversation appears on **Lead, Opportunity, Quotation, Sales Order, Delivery Note and Sales Invoice**. Supplier Conversation appears on **RFQ, Supplier Quotation, Purchase Order, Purchase Receipt and Purchase Invoice**.
+
+The new UI uses application APIs, shared relationship history, paged headers, on-demand message bodies, attachments, Reply/Reply All/Forward, company-scoped sender selection, candidate linking, scoped exclusions and synchronized team counters. It is enabled with `ipsol_customer_conversation_app=1`; existing sites retain their cutover control. Company-less Leads need a Conversation Company before reference matching. Ambiguous references remain for review rather than being silently assigned.
+
+Marking a supplier **Quotation Received** reuses or creates a draft Supplier Quotation and copies accessible, explicitly scoped supplier attachments. Native price-list defaults are cleared on creation only. Staff enter prices, review them and submit. Purchase/supplier attachments are not copied into customer quotations.
+
+## Costing and order rules
+
+Select all eligible rows for one supplier, choose individual sources, or select lowest comparable/recommended offers. Comparison requires matching stock unit, Incoterm, destination and payment terms; technical compliance, validity and supplier approval also matter. Repeated item codes retain exact Opportunity line identifiers. Legacy ambiguous lines have an explicit mapping action.
+
+Markup is profit divided by cost. Gross margin is profit divided by selling revenue. The dialog supports 10–100% markup presets and per-row overrides; a 100% gross margin is mathematically invalid and rejected. Landed expenses can be shared or supplier-specific and allocated by value, quantity, weight or volume. Recoverable taxes are separately tracked. Duty estimates, risk and charges are user-entered business assumptions, not statutory calculations.
+
+Cost and source detail remains in the permission-protected costing record. Customer rows contain selling prices. Custom costing/source links are hidden from standard print output. Existing custom print formats still need a real preview during activation.
+
+Saved draft and submitted orders reserve source quantities; cancellations release them. Partial and multiple orders are allowed within the approved quantities. Exact supplier quotation and sales-order row links prevent sourcing from the wrong vendor or repeated item line.
+
+## Roles and company access
+
+**IPSOL Costing User** prepares/reviews private costings. **IPSOL Costing Manager** additionally approves low margins and completes actual-cost review. Assign these explicitly to authorized staff. System Manager remains supported. Ordinary sales roles do not automatically receive private costs.
+
+Intercompany deals require a costing manager plus access to both companies and their source documents. Shipment and activity records also enforce linked-document access. Standard ERPNext roles, company User Permissions, native workflows, taxes and stock/accounting controls remain authoritative.
+
+## Automated work
+
+- Existing RFQ queue preparation: every minute when dispatch is enabled.
+- Communication/reference/read events: counter reconciliation after commit.
+- Rotating counter reconciliation: every 30 minutes.
+- Open conversation view: guarded 30-second refresh.
+- Daily optional internal tasks: due follow-ups, overdue execution and expired offers.
+- Daily optional procurement email summary: one queued summary per configured user/date.
+
+AI-labelled suggestions here are transparent rules. They do not call Claude, OpenAI, OCR or another paid API, and do not promise to extract arbitrary attachment prices automatically.
+
+## Developer checks
+
+```bash
+python -m unittest discover -s tests -v
+python -m compileall -q ipsol_rfq_manager
+ruff check --select F ipsol_rfq_manager tests
+```
+
+Check JavaScript with `node --check`. GitHub Actions runs the offline suite. The separate real-site suite is under `ipsol_rfq_manager/tests/test_workflow_integration.py`; run it only on a migrated disposable ERPNext test site as documented in the deployment guide.

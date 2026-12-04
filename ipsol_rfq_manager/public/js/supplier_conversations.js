@@ -1,3 +1,6 @@
+/* Legacy RFQ interface retained only until conversation cutover. */
+(function () {
+if (frappe.boot.ipsol_customer_conversation_app) return;
 /*
  * IPSOL / NIKEON - RFQ Supplier Conversations V10
  * Client Script for Request for Quotation (Form)
@@ -1359,3 +1362,5 @@ frappe.ui.form.on("Request for Quotation", {
         }, 60000);
     }
 });
+
+})();

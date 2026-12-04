@@ -1,69 +1,82 @@
+"""Compatibility API for older app screens; implementation lives in the app."""
 import frappe
+from ipsol_rfq_manager.unified_conversations import headers, message, set_read
+
 
 def deal_context(doctype, name):
-    if doctype not in ("Opportunity", "Quotation"):
-        frappe.throw("Unsupported conversation document.")
-    doc = frappe.get_doc(doctype, name)
-    doc.check_permission("read")
-    opportunity = name if doctype == "Opportunity" else doc.get("opportunity")
-    if opportunity:
-        frappe.get_doc("Opportunity", opportunity).check_permission("read")
-    quotations = frappe.get_list("Quotation", filters={"opportunity": opportunity}, pluck="name", limit_page_length=0) if opportunity else [name]
-    return opportunity, quotations
+    from ipsol_rfq_manager.unified_conversations import context
+    ctx = context(doctype, name)
+    opportunity = next((n for dt, n in ctx["docs"] if dt == "Opportunity"), None)
+    return opportunity, [n for dt, n in ctx["docs"] if dt == "Quotation"]
+
 
 def linked_filters(opportunity, quotations):
-    filters = []
+    result = []
     if opportunity:
-        filters.append({"reference_doctype":"Opportunity","reference_name":opportunity})
-        if frappe.get_meta("Communication").has_field("custom_deal_opportunity"):
-            filters.append({"custom_deal_opportunity":opportunity})
+        result.extend([{"reference_doctype": "Opportunity", "reference_name": opportunity}, {"custom_deal_opportunity": opportunity}])
     if quotations:
-        filters.append({"reference_doctype":"Quotation","reference_name":["in", quotations]})
-    return filters
-
-@frappe.whitelist()
-def headers(doctype, name, start=0, page_length=50):
-    opportunity, quotations = deal_context(doctype, name)
-    start = max(0, int(start))
-    page_length = max(1, min(100, int(page_length)))
-    fields = ["name","subject","sender","recipients","communication_date","creation","sent_or_received","has_attachment","reference_doctype","reference_name"]
-    if frappe.get_meta("Communication").has_field("custom_customer_read"):
-        fields.append("custom_customer_read")
-    unique = {}
-    for filters in linked_filters(opportunity, quotations):
-        filters["communication_medium"] = "Email"
-        for row in frappe.get_list("Communication", filters=filters, fields=fields, order_by="creation desc, name desc", limit_page_length=start+page_length+1):
-            if row.reference_doctype != "Request for Quotation":
-                unique[row.name] = row
-    rows = sorted(unique.values(), key=lambda r:(r.creation,r.name), reverse=True)
-    return {"rows":rows[start:start+page_length],"has_more":len(rows)>start+page_length}
-
-@frappe.whitelist()
-def message(doctype, name, communication):
-    opportunity, quotations = deal_context(doctype, name)
-    doc = frappe.get_doc("Communication", communication)
-    doc.check_permission("read")
-    linked = (doc.reference_doctype == "Opportunity" and doc.reference_name == opportunity) or (doc.reference_doctype == "Quotation" and doc.reference_name in quotations) or (opportunity and doc.get("custom_deal_opportunity") == opportunity)
-    if not linked or doc.reference_doctype == "Request for Quotation" or doc.communication_medium != "Email":
-        frappe.throw("Email is not linked to this customer conversation.")
-    files = frappe.get_list("File", filters={"attached_to_doctype":"Communication","attached_to_name":communication}, fields=["name","file_name","file_url"], limit_page_length=0)
-    return {"content":doc.content,"subject":doc.subject,"files":files}
+        result.append({"reference_doctype": "Quotation", "reference_name": ["in", quotations]})
+    return result
 
 
-@frappe.whitelist()
-def set_read(doctype, name, communication, read=1):
-    from frappe.utils import cint
-    message(doctype, name, communication)
-    doc = frappe.get_doc("Communication", communication)
-    doc.check_permission("write")
-    if doc.sent_or_received != "Received":
-        frappe.throw("Only incoming emails have a customer read status.")
-    if not doc.meta.has_field("custom_customer_read"):
-        frappe.throw("Customer read field is not configured.")
-    doc.custom_customer_read = 1 if cint(read) else 0
-    doc.save()
-    opportunity, quotations = deal_context(doctype, name)
-    if opportunity and frappe.conf.get("ipsol_v13_customer_counters"):
-        from ipsol_rfq_manager.customer_counters import sync_customer
-        sync_customer(opportunity)
-    return {"read":doc.custom_customer_read}
+def _names(value):
+    if isinstance(value, list):
+        values = value
+    elif isinstance(value, str) and value.lstrip().startswith("["):
+        values = frappe.parse_json(value)
+    else:
+        values = (value or "").split(",")
+    if not isinstance(values, list) or len(values) > 200 or any(not isinstance(name, str) for name in values):
+        frappe.throw("Select at most 200 communication IDs.")
+    return list(dict.fromkeys(name.strip() for name in values if name.strip()))
+
+
+@frappe.whitelist(methods=["POST"])
+def sync_deal_emails(opportunity=None, link_names=None, mark_read=None, doctype=None, name=None, communications=None, read=1):
+    """Compatible replacement for the historical sync_deal_emails Server Script."""
+    from ipsol_rfq_manager.unified_conversations import context, set_link, _all_headers, _counts
+    doctype = doctype or "Opportunity"
+    name = name or opportunity
+    ctx = context(doctype, name)
+    ctx["doc"].check_permission("write")
+    if doctype != "Opportunity" and link_names:
+        frappe.throw("Link customer emails from their Opportunity.")
+    linked, marked = [], []
+    for communication in _names(link_names):
+        # Legacy scripts cannot bypass party/company matching by supplying an
+        # arbitrary reason; unfamiliar contacts require the reviewed new UI.
+        set_link(doctype, name, communication, "include")
+        comm = frappe.get_doc("Communication", communication)
+        comm.check_permission("write")
+        comm.custom_deal_opportunity = name
+        comm.save()
+        linked.append(communication)
+    for communication in _names(communications if communications is not None else mark_read):
+        set_read(doctype, name, communication, read=read)
+        marked.append(communication)
+    counts = _counts(_all_headers(ctx), "customer")
+    return {"ok": True, "linked_names": linked, "marked_names": marked, "updated": marked, "custom_unread_emails": counts["unread"], "custom_emails_today": counts["today"], "custom_last_email_received": counts["last_received"]}
+
+
+@frappe.whitelist(methods=["POST"])
+def link_quotation_to_opportunity(quotation, opportunity=None):
+    quote = frappe.get_doc("Quotation", quotation)
+    quote.check_permission("write")
+    opportunity = opportunity or quote.get("opportunity")
+    if not opportunity:
+        return {"ok": False, "reason": "Select the Opportunity explicitly."}
+    opp = frappe.get_doc("Opportunity", opportunity)
+    opp.check_permission("read")
+    if quote.docstatus != 0:
+        frappe.throw("Only draft customer quotations can be linked.")
+    if quote.company != opp.company or quote.quotation_to != opp.opportunity_from or quote.party_name != opp.party_name:
+        frappe.throw("Quotation and Opportunity must have the same company and customer or lead.")
+    if quote.opportunity and quote.opportunity != opportunity:
+        frappe.throw("This quotation already belongs to another Opportunity.")
+    quote.opportunity = opportunity
+    quote.save()
+    from ipsol_rfq_manager.customer_counters import queue_context
+    queue_context("Opportunity", opportunity)
+    return {"ok": True, "opportunity": opportunity}
+
+__all__ = ["headers", "message", "set_read", "deal_context", "linked_filters", "sync_deal_emails", "link_quotation_to_opportunity"]

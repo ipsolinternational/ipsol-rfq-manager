@@ -28,6 +28,16 @@ def ensure_fields():
 
     ensure_costing_doctype()
     ensure_price_intelligence()
+    from ipsol_rfq_manager.procurement_schema import ensure_schema as ensure_procurement
+    from ipsol_rfq_manager.conversation_schema import ensure_schema as ensure_conversations
+    from ipsol_rfq_manager.operations_schema import ensure_schema as ensure_operations
+    from ipsol_rfq_manager.intelligence_schema import ensure_schema as ensure_intelligence
+    ensure_procurement()
+    ensure_conversations()
+    ensure_operations()
+    ensure_intelligence()
+    from ipsol_rfq_manager.workspace import ensure_workspace
+    ensure_workspace()
 
 def ensure_costing_doctype():
     import frappe

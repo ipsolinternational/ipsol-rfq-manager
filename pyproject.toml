@@ -4,8 +4,8 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "ipsol_rfq_manager"
-version = "0.2.0"
-description = "Controlled RFQ dispatch for ERPNext"
+version = "0.3.0"
+description = "Integrated procurement, conversations, costing and trade operations for ERPNext"
 requires-python = ">=3.10"
 dependencies = []
 authors = [{name = "IPSOL"}]
