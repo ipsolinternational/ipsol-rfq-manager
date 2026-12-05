@@ -64,7 +64,7 @@ LEGACY_FIELDS = {
     "Request for Quotation Supplier": {"ipsol_dispatch_state", "ipsol_communication", "ipsol_response_status"},
     "Email Queue": {"ipsol_retry_after", "ipsol_temporary_failures"},
 }
-COMPLETE_KEY = "ipsol_cleanup_a6c0f84_complete"
+COMPLETE_KEY = "ipsol_cleanup_a6c0f84_all_doctypes_complete"
 TARGET_COMMIT_UTC = datetime(2026, 12, 4, 4, 42, 18, tzinfo=timezone.utc)
 # These generic names may also have been created independently by older site
 # Client Scripts. Only remove one if its Custom Field record was created after
@@ -117,6 +117,7 @@ def _unclassified_ipsol_fields():
         {"doctype": row.dt, "fieldname": row.fieldname, "created": str(row.creation)}
         for row in rows if row.fieldname.startswith("ipsol_")
         and (row.dt, row.fieldname) not in planned | original
+        and _date_after_target(row)
     ]
 
 
@@ -139,6 +140,7 @@ def inventory():
         "fields": {dt: [r.fieldname for r in rows] for dt, rows in deletable.items()},
         "skipped_pre_target_shared_fields": {dt: [r.fieldname for r in rows] for dt, rows in older.items()},
         "unclassified_ipsol_fields_manual_review_only": _unclassified_ipsol_fields(),
+        "cleanup_version": "all-doctypes-a6c0f84-v2",
         "doctypes": doctypes,
         "workspace": "IPSOL Trading" if workspace == "IPSOL RFQ Manager" else None,
         "roles": [role for role in ("IPSOL Costing User", "IPSOL Costing Manager") if frappe.db.exists("Role", role)],
