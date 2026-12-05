@@ -4,11 +4,6 @@ FIELDS = ("ipsol_secondary_group_" + str(i) for i in range(1, 10))
 FIELDS = tuple(FIELDS)
 
 def validate(doc, method=None):
-    from ipsol_rfq_manager.intelligence_math import number
-    if doc.get("custom_supplier_rating") not in (None, ""):
-        rating = number(doc.custom_supplier_rating)
-        if rating is None or not 0 <= rating <= 5:
-            frappe.throw("Management Rating must be a finite number between 0 and 5.")
     groups = [doc.get("supplier_group")] + [doc.get(f) for f in FIELDS]
     groups = [g for g in groups if g]
     if len(groups) != len(set(groups)):
