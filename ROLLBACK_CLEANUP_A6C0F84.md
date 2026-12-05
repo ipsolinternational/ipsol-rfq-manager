@@ -113,3 +113,9 @@ present post-target fields. Both backup and cleanup flags remain required.
 
 Fourteen post-target custom DocTypes are separately listed by the preview;
 the original IPSOL Email Reservation and baseline Supplier/RFQ fields remain.
+
+The audit also reports other_recent_custom_fields_manual_review_only: every
+Custom Field created after a6c0f84 that is not on the known IPSOL allowlist,
+regardless of its DocType or fieldname. These are never automatically removed,
+because they may belong to FBR, another app or an independently developed
+business process. Review the live inventory before authorizing further cleanup.
