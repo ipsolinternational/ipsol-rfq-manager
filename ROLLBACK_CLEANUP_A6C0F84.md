@@ -70,3 +70,46 @@ Both flags default to off. The hook is idempotent: after successful execution
 it saves a one-time completion marker. If backup confirmation is missing it
 raises a clear error rather than deleting anything. All deletions use explicit
 allowlists, and custom DocTypes are removed only if owned by this app.
+
+## Field audit of all later app customizations
+
+Audited post-a6c0f84 source files: install.py, conversation_schema.py, conversation_layout.py,
+procurement_schema.py, operations_schema.py and intelligence_schema.py at commit 46d0690.
+
+| DocType | Later custom fields designated for cleanup |
+| --- | --- |
+| Opportunity | ipsol_sales_section; ipsol_next_follow_up; ipsol_sales_owner; ipsol_customer_target; ipsol_offer_stage; new conversation layout |
+| Quotation | Same sales management fields; ipsol_revision_of; ipsol_revision_reason; ipsol_costing; conversation layout |
+| Lead | ipsol_conversation_company; conversation layout; post-target customer RFQ field and counters |
+| Request for Quotation | Conversation layout only |
+| Supplier Quotation | ipsol_revises; ipsol_revision; ipsol_comparison_cost; ipsol_normalized_incoterm; ipsol_normalized_place; ipsol_price_entry_required; ipsol_prices_reviewed; ipsol_technical_compliance; custom_delivery_time; conversation layout; new counters |
+| Request for Quotation Item | ipsol_opportunity_item |
+| Supplier Quotation Item | ipsol_opportunity_item; ipsol_technical_compliance; ipsol_technical_deviation; ipsol_manufacturer; ipsol_origin; ipsol_alternative_for; ipsol_minimum_qty; ipsol_delivery_days; ipsol_volume_per_unit; ipsol_hs_code; ipsol_duty_pct |
+| Quotation Item; Sales Order Item | ipsol_opportunity_item |
+| Sales Order | ipsol_costing; ipsol_opportunity; ipsol_intercompany_deal; conversation layout; post-target counters and customer RFQ reference |
+| Purchase Order | ipsol_costing; ipsol_opportunity; ipsol_intercompany_deal; conversation layout; post-target counters |
+| Delivery Note; Sales Invoice | Conversation layout; post-target counters and customer RFQ reference |
+| Purchase Receipt; Purchase Invoice | Conversation layout; post-target counters |
+| Supplier | custom_supplier_rating (only if post-target) |
+| Company | ipsol_minimum_margin |
+| ToDo | ipsol_action_key |
+| Communication; Email Account | ipsol_company (not the older email linking and read flags) |
+
+Each of the 11 commercial DocTypes receives three later layout fields:
+ipsol_conversation_tab, ipsol_conversation_section, ipsol_conversation.
+Later counters on eight other DocTypes are custom_unread_emails, custom_emails_today,
+custom_supplier_unread, custom_last_email_received; customer RFQ reference
+fields are scheduled only on the customer-facing documents.
+
+Generic custom_ fields are deleted only if their creation timestamps postdate
+the exact a6c0f84 commit time (December 4, 2026, 04:42:18 UTC, converted
+to the ERPNext system timezone). Older records remain and appear in
+skipped_pre_target_shared_fields. Any unknown newer ipsol_ fields appear in
+unclassified_ipsol_fields_manual_review_only and require explicit review.
+
+After the first cleanup, the revised completion key
+ipsol_cleanup_a6c0f84_all_doctypes_complete allows a second audit of still
+present post-target fields. Both backup and cleanup flags remain required.
+
+Fourteen post-target custom DocTypes are separately listed by the preview;
+the original IPSOL Email Reservation and baseline Supplier/RFQ fields remain.
