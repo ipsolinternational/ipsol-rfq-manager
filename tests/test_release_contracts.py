@@ -27,6 +27,9 @@ class ReleaseContracts(unittest.TestCase):
             for name in ('ipsol_conversation_tab', 'ipsol_conversation', 'custom_unread_emails', 'custom_emails_today', 'custom_supplier_unread'):
                 self.assertIn(name, fields, (dt, name))
             self.assertIn('public/js/unified_conversations.js', hooks.doctype_js[dt])
+            self.assertIn('public/js/conversation_email_renderer.js', hooks.doctype_js[dt])
+            self.assertLess(hooks.doctype_js[dt].index('public/js/conversation_email_renderer.js'),
+                            hooks.doctype_js[dt].index('public/js/unified_conversations.js'))
             self.assertIn(dt, hooks.doctype_list_js)
 
     def test_costing_and_intercompany_roles_exclude_customer_sales_users(self):

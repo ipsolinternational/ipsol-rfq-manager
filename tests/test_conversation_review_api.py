@@ -164,6 +164,43 @@ class ConversationReviewAPITests(unittest.TestCase):
         self.assertIn("Please quote", inquiry["content"])
         self.assertNotIn("INTERNAL COSTING", inquiry["content"])
         self.assertIn("INTERNAL COSTING", result["content"])
+        self.assertEqual(inquiry["display_format"], "stored-email-html")
+        self.assertIn("Please quote", inquiry["display_html"])
+        self.assertNotIn("INTERNAL COSTING", inquiry["display_html"])
+        self.assertIn("INTERNAL COSTING", result["display_html"])
+
+    def test_display_markup_is_separate_from_safe_message_content(self):
+        raw = '<html><head><style>.brand{color:red}</style></head><body><p class="brand"><img src="/private/files/logo.png?fid=FILE">Offer</p></body></html>'
+        self.add(content=raw)
+        with patch.object(self.service, "sanitize_html", return_value="<p>Sanitized offer</p>"):
+            result = self.service.message("Opportunity", "OP1", "MAIL1")
+        self.assertEqual(result["display_html"], raw)
+        self.assertEqual(result["display_format"], "stored-email-html")
+        self.assertEqual(result["content"], "<p>Sanitized offer</p>")
+
+    def test_batch_display_retains_both_sent_and_received_formatting(self):
+        received = self.add(content='<div class="received" style="background:#123">Customer</div>')
+        sent = self.add("SENT", sent_or_received="Sent", sender="sales@ipsol-intl.com", recipients="customer@example.com", content='<table bgcolor="#fed"><tr><td>Offer</td></tr></table>')
+        result = self.service.messages("Opportunity", "OP1", [received.name, sent.name])
+        self.assertEqual([row["display_html"] for row in result["rows"]], [received.content, sent.content])
+
+    def test_display_source_is_not_prepared_for_unauthorized_message(self):
+        self.add(reference_name="OTHER_OPPORTUNITY", content='<style>.secret{color:red}</style><p>Other deal</p>')
+        with patch.object(self.service, "stored_email_html") as renderer, self.assertRaisesRegex(ValueError, "not part"):
+            self.service.message("Opportunity", "OP1", "MAIL1")
+        renderer.assert_not_called()
+
+    def test_composer_and_history_do_not_use_display_source(self):
+        mail = self.add(content='<style>.private{color:red}</style><p class="private">Original formatted body</p>')
+        with patch.object(self.service, "sanitize_html", return_value="<p>Safe quotation content</p>"), patch.object(self.service, "_all_headers", return_value=[mail]), patch.object(self.service, "stored_email_html") as display:
+            compose = self.service.compose_context("Opportunity", "OP1", communication=mail.name, mode="reply")
+            history = self.service.history("Opportunity", "OP1")
+        display.assert_not_called()
+        self.assertNotIn("display_html", compose)
+        self.assertIn("Safe quotation content", compose["selected_html"])
+        self.assertNotIn("Original formatted body", compose["selected_html"])
+        self.assertIn("Safe quotation content", history["html"])
+        self.assertNotIn("Original formatted body", history["html"])
 
     def test_reply_to_crm_forward_targets_customer_and_keeps_source(self):
         self.forward()
@@ -377,6 +414,8 @@ class UnmatchedRFQTests(unittest.TestCase):
         result = self.service.unmatched_messages("RFQ1", ["UNMATCHED"])
         self.assertEqual(result["rows"][0]["name"], "UNMATCHED")
         self.assertEqual(result["rows"][0]["section"], "unmatched")
+        self.assertEqual(result["rows"][0]["display_html"], mail.content)
+        self.assertEqual(result["rows"][0]["display_format"], "stored-email-html")
         self.assertEqual(result["rows"][0]["files"][0].name, "OFFER")
         mail.check_permission.assert_called_once_with("read")
         self.frappe.db.set_value.assert_not_called()

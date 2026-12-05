@@ -1,10 +1,12 @@
-# Deploy and activate 0.3.3
+# Deploy and activate 0.3.4
 
-Version **0.3.3** implements the approved conversation design on all 11 supported
-documents. Run migration after deploying the new source: the layout repair moves
+Version **0.3.4** adds original email formatting and pictures within the approved
+conversation design on all 11 supported documents. Rebuild assets and reload the
+browser so the new shared email renderer is loaded. Run migration after deploying
+the new source: the layout repair introduced in 0.3.3 moves
 the app panel into a dedicated final tab and gives it a separate full-width
 section. An asset rebuild or browser refresh alone cannot repair the installed
-field order. See [0.3.3 release notes](RELEASE_0_3_3.md).
+field order. See [0.3.4 release notes](RELEASE_0_3_4.md).
 
 ## 1. Stage the committed app
 
@@ -72,7 +74,15 @@ The frontend hides a recognized obsolete conversation-only tab when the new pane
 
 If the form still shows **Fast Customer Email Preview**, clear cache and start a fresh ERPNext session. That old preview script is no longer registered by the app; an old form bundle, an older deployed commit, or a remaining custom script may still be providing it. The presence of emails in that preview does not establish that the app conversation interface is active.
 
-Run **IPSOL Management Dashboard → Deployment Check** to inspect app version **0.3.3**, conversation activation and the dedicated tab/section/HTML layout. Missing or misplaced app layout fields require migration; an inactive conversation flag requires activation. A blank legacy tab is not evidence that Communication records have been deleted. Refer to [0.3.3 release notes](RELEASE_0_3_3.md).
+Run **IPSOL Management Dashboard → Deployment Check** to inspect app version **0.3.4**, conversation activation and the dedicated tab/section/HTML layout. Missing or misplaced app layout fields require migration; an inactive conversation flag requires activation. A blank legacy tab is not evidence that Communication records have been deleted. Refer to [0.3.4 release notes](RELEASE_0_3_4.md).
+
+For the 0.3.4 viewer, check a sent and a received email with a colored signature,
+quotation table and inline picture. Private File images keep their existing
+permission-controlled URLs. Confirm **Hide external email images** also hides
+external background pictures, and that **Show Full Thread** retains the email's
+styles. No new site setting or paid service is required. If Frappe had already
+removed HTML, styles or MIME pictures before storing an older message, the viewer
+cannot reconstruct that missing material; it preserves the available stored HTML.
 
 The check reports Frappe's effective Server Script execution setting. An individual Server Script may still be listed as enabled when execution is disabled at the framework level. Custom RFQ-number and IMAP-fetch scripts are separate from the conversation UI; review their code before retiring them. Conversation refresh reads stored emails and does not replace incoming Email Account polling.
 

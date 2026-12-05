@@ -23,7 +23,7 @@ extend_bootinfo = "ipsol_rfq_manager.boot.extend_bootinfo"
 CONVERSATION_DOCTYPES = ("Lead", "Opportunity", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice",
                          "Request for Quotation", "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice")
 app_include_css = ["/assets/ipsol_rfq_manager/css/conversations.css"]
-doctype_js = {dt: ["public/js/conversation_ui.js", "public/js/conversation_composer.js", "public/js/conversation_reminders.js", "public/js/unified_conversations.js"] for dt in CONVERSATION_DOCTYPES}
+doctype_js = {dt: ["public/js/conversation_ui.js", "public/js/conversation_email_renderer.js", "public/js/conversation_composer.js", "public/js/conversation_reminders.js", "public/js/unified_conversations.js"] for dt in CONVERSATION_DOCTYPES}
 # The existing RFQ interface remains available while the conversation cutover flag
 # is off; supplier_conversations.js exits early when the new interface is enabled.
 doctype_js["Request for Quotation"] += ["public/js/rfq.js", "public/js/supplier_conversations.js"]
