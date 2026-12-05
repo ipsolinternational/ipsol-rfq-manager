@@ -15,7 +15,10 @@ override_whitelisted_methods = {
 }
 doctype_js = {"Request for Quotation": ["public/js/rfq.js", "public/js/supplier_conversations.js"]}
 after_install = "ipsol_rfq_manager.install.ensure_fields"
-after_migrate = "ipsol_rfq_manager.install.ensure_fields"
+after_migrate = [
+    "ipsol_rfq_manager.install.ensure_fields",
+    "ipsol_rfq_manager.rollback_cleanup.maybe_cleanup",
+]
 scheduler_events = {"cron": {"* * * * *": ["ipsol_rfq_manager.rfq.dispatch"]}}
 
 doc_events = {"Supplier": {"validate": "ipsol_rfq_manager.classification.validate"}}
