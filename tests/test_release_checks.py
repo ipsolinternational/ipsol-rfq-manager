@@ -12,23 +12,26 @@ from ipsol_rfq_manager.conversation_policy import DOCUMENT_TYPES
 
 class Meta:
     def __init__(self, fields):
-        self.fields = {name: types.SimpleNamespace(fieldname=name, fieldtype=kind)
-                       for name, kind in fields.items()}
+        self.by_name = {name: types.SimpleNamespace(fieldname=name, fieldtype=kind)
+                        for name, kind in fields.items()}
+
+    @property
+    def fields(self):
+        return list(self.by_name.values())
 
     def has_field(self, name):
-        return name in self.fields
+        return name in self.by_name
 
     def get_field(self, name):
-        return self.fields.get(name)
+        return self.by_name.get(name)
 
 
 class ReleaseCheckTests(unittest.TestCase):
     def setUp(self):
-        self.metas = {dt: Meta({"ipsol_conversation_tab": "Tab Break", "ipsol_conversation": "HTML",
-                               "custom_unread_emails": "Int", "custom_emails_today": "Int", "custom_supplier_unread": "Int"})
+        self.metas = {dt: Meta({"naming_series": "Data", "custom_unread_emails": "Int", "custom_emails_today": "Int", "custom_supplier_unread": "Int",
+                               **({"ipsol_price_entry_required": "Check", "ipsol_prices_reviewed": "Check", "ipsol_revises": "Data"} if dt == "Supplier Quotation" else {}),
+                               "ipsol_conversation_tab": "Tab Break", "ipsol_conversation_section": "Section Break", "ipsol_conversation": "HTML"})
                       for dt in DOCUMENT_TYPES}
-        for name in ("ipsol_price_entry_required", "ipsol_prices_reviewed", "ipsol_revises"):
-            self.metas["Supplier Quotation"].fields[name] = types.SimpleNamespace(fieldname=name, fieldtype="Data")
         for dt, fields in {
             "IPSOL Confidential Costing": ("company", "snapshot_digest", "costing_snapshot", "approval_status"),
             "IPSOL Sales Activity": ("company", "reference_doctype", "reference_name"),
@@ -94,6 +97,95 @@ class ReleaseCheckTests(unittest.TestCase):
     def finding(result, name):
         return next(row for row in result["checks"] if row["check"] == name)
 
+    def test_all_supported_documents_require_a_dedicated_final_section(self):
+        result = self.service.check()
+        self.assertEqual(len(result["conversation_hosts"]), 11)
+        for host in result["conversation_hosts"]:
+            with self.subTest(doctype=host["doctype"]):
+                self.assertEqual(host["section_type"], "Section Break")
+                self.assertTrue(host["types_ready"])
+                self.assertTrue(host["layout_ready"])
+                self.assertTrue(host["canonical_ready"])
+                self.assertIn("Dedicated conversation tab", host["layout_detail"])
+        self.assertTrue(self.finding(result, "Conversation field types")["passed"])
+        self.assertTrue(self.finding(result, "Conversation tab layout")["passed"])
+        self.frappe.db.set_value.assert_not_called()
+        self.frappe.get_doc.assert_not_called()
+        self.frappe.enqueue.assert_not_called()
+        self.frappe.sendmail.assert_not_called()
+
+    def test_old_two_field_panel_reports_missing_section_and_migration(self):
+        self.metas["Opportunity"].by_name.pop("ipsol_conversation_section")
+        result = self.service.check()
+        host = next(row for row in result["conversation_hosts"] if row["doctype"] == "Opportunity")
+        self.assertEqual(host["section_type"], "Missing")
+        self.assertFalse(host["types_ready"])
+        self.assertFalse(host["canonical_ready"])
+        self.assertIn("ipsol_conversation_section", self.finding(result, "Opportunity schema")["detail"])
+        self.assertFalse(self.finding(result, "Conversation tab layout")["passed"])
+        self.assertIn("migration", host["layout_detail"])
+
+    def test_wrong_section_type_cannot_pass_even_with_correct_order(self):
+        self.metas["Opportunity"].by_name["ipsol_conversation_section"].fieldtype = "Column Break"
+        result = self.service.check()
+        host = next(row for row in result["conversation_hosts"] if row["doctype"] == "Opportunity")
+        self.assertTrue(host["layout_ready"])
+        self.assertFalse(host["types_ready"])
+        self.assertFalse(host["canonical_ready"])
+        self.assertIn("require the types Tab Break, Section Break and HTML", host["layout_detail"])
+        self.assertNotIn("Dedicated conversation tab", host["layout_detail"])
+        self.assertFalse(self.finding(result, "Conversation field types")["passed"])
+
+    def test_existing_fields_cannot_mask_wrong_tab_or_column_placement(self):
+        ordinary = {"naming_series": "Data", "custom_unread_emails": "Int",
+                    "custom_emails_today": "Int", "custom_supplier_unread": "Int"}
+        tab = {"ipsol_conversation_tab": "Tab Break"}
+        section = {"ipsol_conversation_section": "Section Break"}
+        html = {"ipsol_conversation": "HTML"}
+        layouts = {
+            "leading tab absorbs Details": {**tab, **ordinary, **section, **html},
+            "section outside conversation tab": {**ordinary, **section, **tab, **html},
+            "column separates section and HTML": {**ordinary, **tab, **section, "custom_column": "Column Break", **html},
+            "HTML mounted in the wrong tab": {**ordinary, **tab, **section, "custom_business_tab": "Tab Break", **html},
+            "business field follows conversation": {**ordinary, **tab, **section, **html, "custom_price": "Currency"},
+        }
+        for description, fields in layouts.items():
+            with self.subTest(layout=description):
+                self.metas["Opportunity"] = Meta(fields)
+                result = self.service.check()
+                host = next(row for row in result["conversation_hosts"] if row["doctype"] == "Opportunity")
+                self.assertTrue(host["types_ready"])
+                self.assertFalse(host["layout_ready"])
+                self.assertFalse(host["canonical_ready"])
+                self.assertTrue(self.finding(result, "Conversation field types")["passed"])
+                self.assertFalse(self.finding(result, "Conversation tab layout")["passed"])
+                self.assertIn("keep business fields outside this tab", host["layout_detail"])
+
+    def test_unavailable_order_reports_unverified_instead_of_passing(self):
+        original = self.metas["Opportunity"]
+        for unavailable in (None, [], {}):
+            with self.subTest(fields=unavailable):
+                self.metas["Opportunity"] = types.SimpleNamespace(
+                    fields=unavailable, get_field=original.get_field, has_field=original.has_field)
+                result = self.service.check()
+                host = next(row for row in result["conversation_hosts"] if row["doctype"] == "Opportunity")
+                self.assertTrue(host["types_ready"])
+                self.assertFalse(host["canonical_ready"])
+                self.assertIn("cannot be verified", host["layout_detail"])
+                self.assertIn("migration", host["layout_detail"])
+                self.assertFalse(self.finding(result, "Conversation tab layout")["passed"])
+
+    def test_duplicate_canonical_controls_do_not_pass_layout_check(self):
+        original = self.metas["Opportunity"]
+        self.metas["Opportunity"] = types.SimpleNamespace(
+            fields=[original.get_field("ipsol_conversation_tab"), *original.fields],
+            get_field=original.get_field, has_field=original.has_field)
+        result = self.service.check()
+        host = next(row for row in result["conversation_hosts"] if row["doctype"] == "Opportunity")
+        self.assertTrue(host["types_ready"])
+        self.assertFalse(host["layout_ready"])
+        self.assertFalse(host["canonical_ready"])
+
     def test_disabled_interface_reports_exact_activation_setting(self):
         self.frappe.conf["ipsol_customer_conversation_app"] = 0
         result = self.service.check()
@@ -105,11 +197,11 @@ class ReleaseCheckTests(unittest.TestCase):
 
     def test_layout_diagnoses_wrong_types_missing_migration_and_legacy_hosts(self):
         opportunity = self.metas["Opportunity"]
-        opportunity.fields["ipsol_conversation_tab"].fieldtype = "Section Break"
-        opportunity.fields.pop("ipsol_conversation")
-        opportunity.fields.update(Meta({"custom_customer_conversation": "Tab Break",
-                                       "custom_customer_email_threads": "HTML"}).fields)
-        self.metas["Request for Quotation"].fields.update(Meta({"custom_supplier_email_threads": "HTML"}).fields)
+        opportunity.by_name["ipsol_conversation_tab"].fieldtype = "Section Break"
+        opportunity.by_name.pop("ipsol_conversation")
+        opportunity.by_name.update(Meta({"custom_customer_conversation": "Tab Break",
+                                        "custom_customer_email_threads": "HTML"}).by_name)
+        self.metas["Request for Quotation"].by_name.update(Meta({"custom_supplier_email_threads": "HTML"}).by_name)
         del self.metas["Purchase Receipt"]
         result = self.service.check()
         hosts = {row["doctype"]: row for row in result["conversation_hosts"]}
@@ -127,14 +219,14 @@ class ReleaseCheckTests(unittest.TestCase):
         self.assertFalse(self.finding(result, "Conversation field types")["passed"])
 
     def test_supplier_quotation_counter_schema_is_not_omitted(self):
-        self.metas["Supplier Quotation"].fields.pop("custom_supplier_unread")
+        self.metas["Supplier Quotation"].by_name.pop("custom_supplier_unread")
         result = self.service.check()
         check = self.finding(result, "Supplier Quotation schema")
         self.assertFalse(check["passed"])
         self.assertIn("custom_supplier_unread", check["detail"])
 
     def test_missing_email_company_field_does_not_abort_diagnostics(self):
-        self.metas["Email Account"].fields.pop("ipsol_company")
+        self.metas["Email Account"].by_name.pop("ipsol_company")
         result = self.service.check()
         self.assertFalse(self.finding(result, "Email Account conversation company field")["passed"])
         self.assertEqual(result["outgoing_accounts"], [{"name": "Sales", "email_id": "sales@example.invalid"}])

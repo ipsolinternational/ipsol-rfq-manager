@@ -40,6 +40,8 @@ def ensure_fields():
     ensure_conversations()
     ensure_operations()
     ensure_intelligence()
+    from ipsol_rfq_manager.conversation_layout import ensure_conversation_layout
+    ensure_conversation_layout()
     from ipsol_rfq_manager.workspace import ensure_workspace
     ensure_workspace()
 

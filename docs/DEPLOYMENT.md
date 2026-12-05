@@ -1,4 +1,10 @@
-# Deploy and activate 0.3.2
+# Deploy and activate 0.3.3
+
+Version **0.3.3** implements the approved conversation design on all 11 supported
+documents. Run migration after deploying the new source: the layout repair moves
+the app panel into a dedicated final tab and gives it a separate full-width
+section. An asset rebuild or browser refresh alone cannot repair the installed
+field order. See [0.3.3 release notes](RELEASE_0_3_3.md).
 
 ## 1. Stage the committed app
 
@@ -60,11 +66,13 @@ The old RFQ conversation JavaScript remains in the repository as a cutover fallb
 
 ### Existing Customer Conversation tabs
 
-Earlier Client Scripts rendered into `custom_customer_email_threads` under an existing `custom_customer_conversation` tab. Version 0.3.0 added a separate app tab, so opening the old bookmarked tab could show an empty area after disabling the old Client Script. Version 0.3.1 supports the known legacy HTML host while preserving the existing fields and tab URL. Fresh sites continue to use the app fields.
+Earlier Client Scripts rendered into `custom_customer_email_threads` under an existing `custom_customer_conversation` tab. Version 0.3.1 could adopt a legacy host. Version **0.3.3** always renders inside its dedicated `ipsol_conversation_tab` → `ipsol_conversation_section` → `ipsol_conversation` block. Migration repairs its placement without renaming standard business fields or the implicit **Details** tab.
+
+The frontend hides a recognized obsolete conversation-only tab when the new panel is ready, and redirects a recognized legacy tab bookmark to the new panel. If a legacy tab contains other business fields, it remains visible with those fields intact. Unknown or conflicting fields are preserved and reported for review. A missing or malformed dedicated block produces a migration notice instead of using the Details area.
 
 If the form still shows **Fast Customer Email Preview**, clear cache and start a fresh ERPNext session. That old preview script is no longer registered by the app; an old form bundle, an older deployed commit, or a remaining custom script may still be providing it. The presence of emails in that preview does not establish that the app conversation interface is active.
 
-Run **IPSOL Management Dashboard → Deployment Check** to inspect the app version, conversation activation and host fields. A missing HTML field requires migration; an inactive conversation flag requires activation. A blank legacy tab is not evidence that Communication records have been deleted. Refer to [0.3.1 repair notes](RELEASE_0_3_1.md).
+Run **IPSOL Management Dashboard → Deployment Check** to inspect app version **0.3.3**, conversation activation and the dedicated tab/section/HTML layout. Missing or misplaced app layout fields require migration; an inactive conversation flag requires activation. A blank legacy tab is not evidence that Communication records have been deleted. Refer to [0.3.3 release notes](RELEASE_0_3_3.md).
 
 The check reports Frappe's effective Server Script execution setting. An individual Server Script may still be listed as enabled when execution is disabled at the framework level. Custom RFQ-number and IMAP-fetch scripts are separate from the conversation UI; review their code before retiring them. Conversation refresh reads stored emails and does not replace incoming Email Account polling.
 

@@ -75,7 +75,7 @@ def create_custom_fields(fields, update=True):
         for field in values:
             existing = custom.setdefault(dt, {}).get(field['fieldname'])
             if existing and not update: continue
-            custom[dt][field['fieldname']] = wrap(field)
+            custom[dt][field['fieldname']] = wrap({**(existing or {}), **field})
 
 
 sys.modules['frappe.custom.doctype.custom_field.custom_field'].create_custom_fields = create_custom_fields

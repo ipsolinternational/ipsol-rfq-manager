@@ -11,6 +11,7 @@ LEGACY_CONVERSATION_FIELDS = (
     "custom_customer_conversation", "custom_customer_email_threads",
     "custom_supplier_conversation", "custom_supplier_conversations", "custom_supplier_email_threads",
 )
+CONVERSATION_PANEL_FIELDS = ("ipsol_conversation_tab", "ipsol_conversation_section", "ipsol_conversation")
 
 
 def _field_type(meta, fieldname):
@@ -21,11 +22,30 @@ def _field_type(meta, fieldname):
 def _conversation_host(doctype, meta):
     """Describe installed fields without changing custom layouts or exposing data."""
     tab_type = _field_type(meta, "ipsol_conversation_tab")
+    section_type = _field_type(meta, "ipsol_conversation_section")
     html_type = _field_type(meta, "ipsol_conversation")
+    types_ready = (tab_type, section_type, html_type) == ("Tab Break", "Section Break", "HTML")
+    ordered = getattr(meta, "fields", None) if meta else None
+    layout_ready = False
+    if not meta:
+        layout_detail = "Document metadata is missing. Run the app migration."
+    elif not isinstance(ordered, (list, tuple)) or not ordered:
+        layout_detail = "Field order is unavailable; a separate conversation tab cannot be verified. Run the app migration and clear cache."
+    else:
+        names = [field.fieldname for field in ordered]
+        layout_ready = (len(names) > len(CONVERSATION_PANEL_FIELDS)
+            and names[-len(CONVERSATION_PANEL_FIELDS):] == list(CONVERSATION_PANEL_FIELDS)
+            and all(names.count(name) == 1 for name in CONVERSATION_PANEL_FIELDS))
+        layout_detail = ("Dedicated conversation tab, one section and HTML follow the existing document fields."
+            if types_ready and layout_ready else
+            "Conversation fields must end the form in this order: ipsol_conversation_tab, ipsol_conversation_section, ipsol_conversation. Run the app migration, clear cache and reload ERPNext; keep business fields outside this tab.")
+        if not types_ready:
+            layout_detail = "Conversation fields require the types Tab Break, Section Break and HTML respectively. " + layout_detail
     legacy = [{"fieldname": name, "fieldtype": _field_type(meta, name)}
               for name in LEGACY_CONVERSATION_FIELDS if meta and meta.has_field(name)]
-    return {"doctype": doctype, "tab_type": tab_type, "html_type": html_type,
-            "canonical_ready": tab_type == "Tab Break" and html_type == "HTML", "legacy_fields": legacy}
+    return {"doctype": doctype, "tab_type": tab_type, "section_type": section_type, "html_type": html_type,
+            "types_ready": types_ready, "layout_ready": layout_ready, "layout_detail": layout_detail,
+            "canonical_ready": types_ready and layout_ready, "legacy_fields": legacy}
 
 
 @frappe.whitelist()
@@ -40,7 +60,7 @@ def check():
            "Enabled. Reload the browser after changing this setting." if flags["ipsol_customer_conversation_app"] else
            "Set ipsol_customer_conversation_app = 1 in site configuration, clear cache, then reload the browser to activate the app conversation interface.")
     schema = {
-        **{dt: ["ipsol_conversation_tab", "ipsol_conversation", "custom_unread_emails", "custom_emails_today", "custom_supplier_unread"] for dt in DOCUMENT_TYPES},
+        **{dt: [*CONVERSATION_PANEL_FIELDS, "custom_unread_emails", "custom_emails_today", "custom_supplier_unread"] for dt in DOCUMENT_TYPES},
         "IPSOL Confidential Costing": ["company", "snapshot_digest", "costing_snapshot", "approval_status"],
         "IPSOL Sales Activity": ["company", "reference_doctype", "reference_name"],
         "IPSOL Shipment": ["company", "items", "documents"],
@@ -56,10 +76,14 @@ def check():
         record(dt + " schema", not missing, "Missing: " + ", ".join(missing) if missing else "Installed")
         if dt in DOCUMENT_TYPES:
             conversation_hosts.append(_conversation_host(dt, meta))
-    invalid_hosts = [row["doctype"] for row in conversation_hosts if not row["canonical_ready"]]
-    record("Conversation field types", not invalid_hosts,
-           "App fields must be Tab Break and HTML. Review the conversation layout table and run migration: " + ", ".join(invalid_hosts)
-           if invalid_hosts else "App Tab Break and HTML fields are installed for all supported document types. Review legacy fields below if an old tab is empty.")
+    invalid_types = [row["doctype"] for row in conversation_hosts if not row["types_ready"]]
+    record("Conversation field types", not invalid_types,
+           "The app requires Tab Break, Section Break and HTML fields. Run the app migration, clear cache and reload ERPNext: " + ", ".join(invalid_types)
+           if invalid_types else "App Tab Break, Section Break and HTML fields are installed for all supported document types.")
+    invalid_layouts = [row["doctype"] for row in conversation_hosts if not row["canonical_ready"]]
+    record("Conversation tab layout", not invalid_layouts,
+           "A separate full-width conversation tab is not ready. Run the app migration, clear cache and reload ERPNext; review the layout details below: " + ", ".join(invalid_layouts)
+           if invalid_layouts else "Each conversation tab is a separate final Tab Break / Section Break / HTML block; business fields remain outside it.")
     for path in (
         "erpnext.buying.doctype.request_for_quotation.request_for_quotation.make_supplier_quotation_from_rfq",
         "erpnext.selling.doctype.quotation.quotation.make_sales_order",

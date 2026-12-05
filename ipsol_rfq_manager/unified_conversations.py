@@ -5,6 +5,9 @@ supplier), so removing an email here never deletes or reassigns the source email
 """
 from collections import defaultdict
 from hashlib import sha256
+from html import escape
+import json
+import re
 
 import frappe
 from frappe.utils import cint, getdate, today, sanitize_html
@@ -12,11 +15,12 @@ from frappe.utils import cint, getdate, today, sanitize_html
 from ipsol_rfq_manager.conversation_policy import (
     CUSTOMER_TYPES, SUPPLIER_TYPES, DOCUMENT_TYPES, addresses, company_domain,
     is_internal, opposite_addresses, reference_matches, reply_recipients, scope_key,
+    conversation_section, forwarded_customer,
 )
 
 MAX_DOCUMENTS = 1000
 MAX_MESSAGES = 5000
-HEADER_FIELDS = ["name", "subject", "sender", "recipients", "cc", "communication_date", "creation", "sent_or_received", "has_attachment", "reference_doctype", "reference_name", "email_account", "custom_customer_read", "custom_rfq_read", "custom_rfq_supplier", "custom_deal_opportunity", "ipsol_company"]
+HEADER_FIELDS = ["name", "subject", "sender", "sender_full_name", "recipients", "cc", "communication_date", "creation", "sent_or_received", "has_attachment", "reference_doctype", "reference_name", "email_account", "message_id", "in_reply_to", "custom_customer_read", "custom_rfq_read", "custom_rfq_supplier", "custom_deal_opportunity", "ipsol_company"]
 # Explicit transaction relationships; customer/supplier histories never cross sides.
 CHILD_LINKS = {
     "Sales Order": {"prevdoc_docname": "Quotation"},
@@ -289,17 +293,26 @@ def _counts(rows, side):
 
 
 @frappe.whitelist()
-def headers(doctype, name, supplier=None, start=0, page_length=40, include_excluded=0):
+def headers(doctype, name, supplier=None, start=0, page_length=40, include_excluded=0, section=None):
     ctx = context(doctype, name, supplier)
     rows = _all_headers(ctx, bool(cint(include_excluded)))
+    sections = defaultdict(int)
+    for row in rows:
+        row["section"], row["role_label"] = conversation_section(row, ctx["side"])
+        sections[row["section"]] += 1
+    counts = _counts(rows, ctx["side"])
+    if section:
+        if section not in ("customer", "internal", "other", "supplier"):
+            frappe.throw("Select a valid conversation section.")
+        rows = [row for row in rows if row["section"] == section]
     start, size = max(0, cint(start)), min(100, max(1, cint(page_length)))
-    return {"rows": rows[start:start + size], "has_more": len(rows) > start + size, "total": len(rows), "counts": _counts(rows, ctx["side"]), "side": ctx["side"], "company": ctx["company"], "supplier": ctx["supplier"], "can_write": frappe.has_permission(doctype, "write", doc=ctx["doc"]), "linked_documents": [{"doctype": dt, "name": n} for dt, n in sorted(ctx["docs"])]}
+    return {"rows": rows[start:start + size], "has_more": len(rows) > start + size, "total": len(rows), "counts": counts, "sections": dict(sections), "side": ctx["side"], "company": ctx["company"], "supplier": ctx["supplier"], "customer_rfq": _reference(ctx), "opportunity": ctx["root"][1] if ctx["root"][0] == "Opportunity" else None, "can_write": frappe.has_permission(doctype, "write", doc=ctx["doc"]), "can_email": frappe.has_permission(doctype, "email", doc=ctx["doc"]), "linked_documents": [{"doctype": dt, "name": n} for dt, n in sorted(ctx["docs"])]}
 
 
-def _get_message(ctx, communication, allow_excluded=False):
+def _get_message(ctx, communication, allow_excluded=False, links=None):
     doc = frappe.get_doc("Communication", communication)
     doc.check_permission("read")
-    links = _links(ctx)
+    links = _links(ctx) if links is None else links
     excluded = links.get(communication) and links[communication].state == "Excluded"
     if doc.communication_medium != "Email" or not (_belongs(ctx, doc, links) or (allow_excluded and excluded)):
         frappe.throw("Email is not part of this conversation.")
@@ -310,8 +323,52 @@ def _get_message(ctx, communication, allow_excluded=False):
 def message(doctype, name, communication, supplier=None):
     ctx = context(doctype, name, supplier)
     doc = _get_message(ctx, communication)
-    files = frappe.get_list("File", filters={"attached_to_doctype": "Communication", "attached_to_name": communication}, fields=["name", "file_name", "file_url", "is_private"], limit_page_length=0)
-    return {**{f: doc.get(f) for f in HEADER_FIELDS}, "content": sanitize_html(doc.content or ""), "files": files}
+    return _message_payload(ctx, doc, _files([doc]).get(doc.name, []))
+
+
+def _names(value, limit):
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            frappe.throw("Select valid email records.")
+    if not isinstance(value, list) or not value or len(value) > limit or any(not isinstance(name, str) or not name.strip() for name in value):
+        frappe.throw("Select between 1 and {0} email records.".format(limit))
+    return list(dict.fromkeys(value))
+
+
+def _email_html(content):
+    content = str(content or "")
+    if not re.search(r"<(?:p|div|br|table|span|blockquote|a|b|strong|ul|ol|img|html)\b", content, re.I):
+        content = "<p>" + escape(content).replace("\n", "<br>") + "</p>"
+    return sanitize_html(content)
+
+
+def _files(documents):
+    result = defaultdict(list)
+    if not documents:
+        return result
+    files = frappe.get_list("File", filters={"attached_to_doctype": "Communication", "attached_to_name": ["in", [doc.name for doc in documents]]}, fields=["name", "file_name", "file_url", "is_private", "attached_to_name"], limit_page_length=0)
+    for file in files:
+        result[file.attached_to_name].append(file)
+    return result
+
+
+def _message_payload(ctx, doc, files):
+    section, label = conversation_section(doc, ctx["side"])
+    extracted = forwarded_customer(doc) if ctx["side"] == "customer" else None
+    return {**{f: doc.get(f) for f in HEADER_FIELDS}, "content": _email_html(doc.content), "files": files, "section": section, "role_label": label, "extracted_customer": extracted}
+
+
+@frappe.whitelist()
+def messages(doctype, name, communications, supplier=None):
+    """Fetch an authorized page's bodies with one File lookup, never all RFQ mail."""
+    names = _names(communications, 20)
+    ctx = context(doctype, name, supplier)
+    links = _links(ctx)
+    documents = [_get_message(ctx, communication, links=links) for communication in names]
+    files = _files(documents)
+    return {"rows": [_message_payload(ctx, doc, files.get(doc.name, [])) for doc in documents]}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -327,6 +384,27 @@ def set_read(doctype, name, communication, supplier=None, read=1):
     from ipsol_rfq_manager.customer_counters import queue_context
     queue_context(doctype, name, ctx["supplier"])
     return {"read": bool(cint(read))}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_read_many(doctype, name, communications, supplier=None, read=1):
+    names = _names(communications, 100)
+    ctx = context(doctype, name, supplier)
+    ctx["doc"].check_permission("write")
+    links = _links(ctx)
+    # Authorize the entire request before writing even one read flag.
+    documents = [_get_message(ctx, communication, links=links) for communication in names]
+    if any(doc.sent_or_received != "Received" for doc in documents):
+        frappe.throw("Only incoming emails have an unread status.")
+    field = "custom_customer_read" if ctx["side"] == "customer" else "custom_rfq_read"
+    value = 1 if cint(read) else 0
+    changed = [doc.name for doc in documents if cint(doc.get(field)) != value]
+    for communication in changed:
+        frappe.db.set_value("Communication", communication, field, value, update_modified=False)
+    if changed:
+        from ipsol_rfq_manager.customer_counters import queue_context
+        queue_context(doctype, name, ctx["supplier"])
+    return {"read": bool(value), "updated": len(changed), "communications": changed}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -477,7 +555,8 @@ def _supplier_tiles(rfq, include_message_ids=False):
                 by_supplier[supplier][message.name] = message
     result = []
     for supplier, row in suppliers.items():
-        item = {"supplier": supplier, "status": row.get("ipsol_response_status") or "Awaiting Reply", "email": row.email_id, "counts": _counts(list(by_supplier[supplier].values()), "supplier"), "quotations": [quote for quote in quotes if quote.supplier == supplier]}
+        supplier_messages = list(by_supplier[supplier].values())
+        item = {"supplier": supplier, "status": row.get("ipsol_response_status") or "Awaiting Reply", "email": row.email_id, "counts": _counts(supplier_messages, "supplier"), "reply_count": sum(message.sent_or_received == "Received" and not is_internal(message.sender) for message in supplier_messages), "total": len(supplier_messages), "quotations": [quote for quote in quotes if quote.supplier == supplier]}
         if include_message_ids:
             item["unread_names"] = [message.name for message in by_supplier[supplier].values() if message.sent_or_received == "Received" and not is_internal(message.sender) and not cint(message.get("custom_rfq_read"))]
         result.append(item)
@@ -489,46 +568,269 @@ def supplier_tiles(rfq):
     return _supplier_tiles(rfq)
 
 
+def _unmatched_rows(rfq):
+    """Review only unassigned email already attached to this permitted RFQ.
+
+    Unmatched is not an inbox-wide discovery route. Hidden supplier threads and
+    deliberate scoped exclusions must not be surfaced through this extra view.
+    """
+    doc = frappe.get_doc("Request for Quotation", rfq)
+    doc.check_permission("read")
+    suppliers = {row.supplier: row for row in doc.suppliers if row.supplier}
+    visible = {row.name for row in frappe.get_list("Supplier", filters={"name": ["in", list(suppliers)]}, fields=["name"], limit_page_length=0)} if suppliers else set()
+    ctx = {"doc": doc, "company": doc.company, "side": "supplier"}
+    if not visible:
+        return ctx, []
+    fields = [field for field in HEADER_FIELDS if field in ("name", "creation") or frappe.get_meta("Communication").has_field(field)]
+    rows = frappe.get_list("Communication", filters={"reference_doctype": "Request for Quotation", "reference_name": rfq, "communication_medium": "Email"}, fields=fields, order_by="communication_date desc, creation desc, name desc", limit_page_length=MAX_MESSAGES + 1)
+    _check_size(rows, "RFQ emails", MAX_MESSAGES)
+    known, assigned, blocked = defaultdict(set), set(), set()
+    for supplier, row in suppliers.items():
+        for email in addresses(row.email_id):
+            known[email].add(supplier)
+        if row.get("ipsol_communication"):
+            assigned.add(row.ipsol_communication)
+            if supplier not in visible:
+                blocked.add(str(row.ipsol_communication).strip("<>").lower())
+    scopes = {scope_key("Request for Quotation", rfq, supplier): supplier for supplier in suppliers}
+    if frappe.db.exists("DocType", "IPSOL Conversation Link"):
+        # Private link metadata is used only to suppress records from this view.
+        # Both Included and Excluded are explicit staff decisions.
+        links = frappe.get_all("IPSOL Conversation Link", filters={"scope_key": ["in", list(scopes)]}, fields=["scope_key", "communication"], limit_page_length=0)
+        for link in links:
+            assigned.add(link.communication)
+            if scopes.get(link.scope_key) not in visible:
+                blocked.add(str(link.communication).strip("<>").lower())
+    accounts = {}
+    account_has_company = frappe.get_meta("Email Account").has_field("ipsol_company")
+    candidates = []
+    for row in rows:
+        if str(row.name).strip("<>").lower() in blocked:
+            if row.get("message_id"):
+                blocked.add(str(row.message_id).strip("<>").lower())
+            continue
+        participants = addresses(row.sender, row.recipients, row.cc)
+        participant_suppliers = set().union(*(known[email] for email in participants)) if participants else set()
+        other_company = bool(row.get("ipsol_company") and row.ipsol_company != doc.company)
+        if row.get("email_account") and account_has_company:
+            if row.email_account not in accounts:
+                accounts[row.email_account] = frappe.db.get_value("Email Account", row.email_account, "ipsol_company")
+            other_company = other_company or bool(accounts[row.email_account] and accounts[row.email_account] != doc.company)
+        hidden_party = bool(participant_suppliers - visible) or bool(row.get("custom_rfq_supplier") and row.custom_rfq_supplier not in visible)
+        if other_company or hidden_party:
+            blocked.update(str(key).strip("<>").lower() for key in (row.name, row.get("message_id")) if key)
+            continue
+        if row.get("custom_rfq_supplier") or row.name in assigned or not _company_matches(ctx, row):
+            continue
+        matched = set().union(*(known[email] for email in opposite_addresses(row))) if opposite_addresses(row) else set()
+        if len(matched) == 1:
+            continue
+        row["section"], row["role_label"] = "unmatched", "Unmatched Supplier Email"
+        row["match_reason"] = "Matches multiple suppliers; review the correct supplier." if matched else "No supplier matched; review before linking."
+        candidates.append(row)
+    # Reply chains must not expose a hidden supplier merely because the newest
+    # response arrived from an unfamiliar address.
+    while True:
+        kept, changed = [], False
+        for row in candidates:
+            if str(row.get("in_reply_to") or "").strip("<>").lower() in blocked:
+                blocked.update(str(key).strip("<>").lower() for key in (row.name, row.get("message_id")) if key)
+                changed = True
+            else:
+                kept.append(row)
+        candidates = kept
+        if not changed:
+            break
+    return ctx, candidates
+
+
+@frappe.whitelist()
+def unmatched_headers(rfq, start=0, page_length=20):
+    ctx, rows = _unmatched_rows(rfq)
+    start, size = max(0, cint(start)), min(100, max(1, cint(page_length)))
+    return {"rows": rows[start:start + size], "total": len(rows), "has_more": len(rows) > start + size, "counts": _counts(rows, "supplier"), "company": ctx["company"], "can_write": frappe.has_permission("Request for Quotation", "write", doc=ctx["doc"])}
+
+
+@frappe.whitelist()
+def unmatched_messages(rfq, communications):
+    names = _names(communications, 20)
+    ctx, rows = _unmatched_rows(rfq)
+    permitted = {row.name: row for row in rows}
+    if any(name not in permitted for name in names):
+        frappe.throw("An email is no longer in the unmatched RFQ conversation. Refresh and review it again.")
+    documents = []
+    for name in names:
+        doc = frappe.get_doc("Communication", name)
+        doc.check_permission("read")
+        if doc.communication_medium != "Email" or any(doc.get(field) != permitted[name].get(field) for field in ("reference_doctype", "reference_name", "custom_rfq_supplier", "ipsol_company", "email_account", "sender", "recipients", "cc", "in_reply_to")):
+            frappe.throw("An email's assignment changed. Refresh the unmatched conversation.")
+        documents.append(doc)
+    files = _files(documents)
+    payload = []
+    for doc in documents:
+        item = _message_payload(ctx, doc, files.get(doc.name, []))
+        item.update(section="unmatched", role_label="Unmatched Supplier Email", match_reason=permitted[doc.name]["match_reason"])
+        payload.append(item)
+    return {"rows": payload}
+
+
+def _reference(ctx):
+    source = ctx["docs"].get(ctx["root"], ctx["doc"])
+    candidates = ("custom_internal_rfq_no",) if ctx["side"] == "supplier" else ("custom_customer_rfq_number", "custom_customer_rfq_no", "customer_rfq_number", "custom_rfq_no")
+    for document in (source, ctx["doc"]):
+        for field in candidates:
+            if document.get(field):
+                return str(document.get(field)).strip()
+    return ctx["root"][1] if ctx["side"] == "supplier" else ""
+
+
+def _subject(ctx, subject, prefix=""):
+    base = re.sub(r"^(?:(?:re|fw|fwd):\s*)+", "", (subject or ctx["doc"].name).strip(), flags=re.I)
+    reference = _reference(ctx)
+    if reference and not re.search(r"(?<!\w)" + re.escape(reference) + r"(?!\w)", base, re.I):
+        base += " [RFQ # {0}]".format(reference)
+    return prefix + base
+
+
+def _sender_accounts(ctx):
+    """Expose only account signatures available to this user and company.
+
+    User Email is the same account assignment source as frappe.email.inbox's
+    boot payload. Querying only the current user's child rows does not grant
+    access to other users' mailboxes or Email Account secrets.
+    """
+    assignments = frappe.get_all("User Email", filters={"parent": frappe.session.user, "enable_outgoing": 1}, fields=["email_account", "email_id"], limit_page_length=0)
+    account_names = {row.email_account for row in assignments if row.email_account}
+    permitted = addresses(*(row.email_id for row in assignments))
+    if not account_names or not permitted:
+        frappe.throw("Assign an outgoing Email Account for this company to your user.")
+    meta = frappe.get_meta("Email Account")
+    fields = ["name", "email_id"] + [field for field in ("ipsol_company", "signature") if meta.has_field(field)]
+    # Distinct Email Account records can share an address in Frappe. Restrict
+    # signatures by the assigned account identity as well as its email address.
+    accounts = frappe.get_all("Email Account", filters={"name": ["in", sorted(account_names)], "enable_outgoing": 1, "email_id": ["in", sorted(permitted)]}, fields=fields, limit_page_length=0)
+    domain = company_domain(ctx["company"])
+    return [row for row in accounts if row.get("email_id") and (row.get("ipsol_company") == ctx["company"] if row.get("ipsol_company") else domain and row.email_id.lower().rsplit("@", 1)[-1] == domain)]
+
+
+def _history_entry(ctx, doc):
+    if ctx["side"] == "supplier" or conversation_section(doc)[0] == "customer":
+        return doc
+    # Preserve the customer inquiry inside a CRM forward, but omit our team's
+    # introductory remarks and other internal-only emails from quoted history.
+    return forwarded_customer(doc)
+
+
+def _history_html(entry):
+    return "<section><hr><p><b>{0}</b><br><b>From:</b> {1}<br><b>To:</b> {2}<br><b>CC:</b> {3}<br><b>Date:</b> {4}</p>{5}</section>".format(
+        escape(str(entry.get("subject") or "")), escape(str(entry.get("sender") or "")),
+        escape(str(entry.get("recipients") or "")), escape(str(entry.get("cc") or "")),
+        escape(str(entry.get("communication_date") or entry.get("creation") or "")), _email_html(entry.get("content")),
+    )
+
+
+def _history(ctx):
+    rows = _all_headers(ctx)
+    if len(rows) > 200:
+        frappe.throw("This conversation has more than 200 emails. Quote selected messages instead.")
+    links = _links(ctx)
+    documents = [_get_message(ctx, row.name, links=links) for row in rows]
+    parts, included, seen = [], [], set()
+    for doc in documents:
+        entry = _history_entry(ctx, doc)
+        if not entry:
+            continue
+        # An original inquiry may have reached CRM through more than one staff
+        # forward. Quote one copy of the same extracted inquiry.
+        if entry.get("source_communication"):
+            key = (entry.get("sender"), entry.get("subject"), entry.get("communication_date"), entry.get("content"))
+            if key in seen:
+                continue
+            seen.add(key)
+        else:
+            included.append(doc)
+        parts.append(_history_html(entry))
+    files = _files(included)
+    return {"html": "".join(parts), "count": len(parts), "files": [file for items in files.values() for file in items]}
+
+
+@frappe.whitelist()
+def history(doctype, name, supplier=None):
+    """Load full history only when staff explicitly opt to quote the conversation."""
+    ctx = context(doctype, name, supplier)
+    ctx["doc"].check_permission("email")
+    return _history(ctx)
+
+
 @frappe.whitelist()
 def compose_context(doctype, name, supplier=None, communication=None, mode="new"):
     ctx = context(doctype, name, supplier)
     ctx["doc"].check_permission("email")
     if mode not in ("new", "reply", "all", "forward", "conversation"):
         frappe.throw("Unsupported email action.")
-    domain = company_domain(ctx["company"])
-    accounts = frappe.get_all("Email Account", filters={"enable_outgoing": 1}, fields=["name", "email_id", "ipsol_company"], limit_page_length=0)
-    company_senders = [row.email_id for row in accounts if (row.ipsol_company == ctx["company"] if row.ipsol_company else domain and row.email_id.lower().rsplit("@", 1)[-1] == domain)]
+    accounts = _sender_accounts(ctx)
+    company_senders = sorted({row.email_id.lower() for row in accounts})
     if not company_senders:
         frappe.throw("Configure an outgoing Email Account for this document's company.")
-    output = {"senders": company_senders, "recipients": ", ".join(sorted(ctx["addresses"])), "cc": "", "subject": "{0}: {1}{2}".format(doctype, name, " — " + ctx["supplier"] if ctx["supplier"] else ""), "message": "", "attachments": []}
+    recipients = {address for address in ctx["addresses"] if not is_internal(address) and address not in company_senders}
+    output = {"senders": company_senders, "signatures": {row.email_id.lower(): _email_html(row.get("signature")) if row.get("signature") else "" for row in accounts}, "default_sender": company_senders[0] if len(company_senders) == 1 else "", "recipients": ", ".join(sorted(recipients)), "cc": "", "subject": _subject(ctx, "{0}: {1}{2}".format(doctype, name, " — " + ctx["supplier"] if ctx["supplier"] else "")), "message": "", "attachments": [], "selected_files": [], "selected_html": "", "communication": None, "extracted_customer": None}
     if mode == "new":
+        if ctx["side"] == "customer":
+            rows = _all_headers(ctx)
+            candidate = next((row for row in rows if conversation_section(row)[0] == "customer" and row.sent_or_received == "Received"), None)
+            if candidate:
+                output["recipients"], output["cc"] = reply_recipients(candidate, company_senders)
+                output["recipient_source"] = candidate.name
+                output["subject"] = _subject(ctx, candidate.subject)
+            else:
+                # A newly created Opportunity may consist solely of a forwarded
+                # inquiry. Examine only a bounded visible page for that case.
+                links = _links(ctx)
+                for row in rows[:20]:
+                    if conversation_section(row)[0] != "internal":
+                        continue
+                    extracted = forwarded_customer(_get_message(ctx, row.name, links=links))
+                    if extracted:
+                        output["recipients"], output["cc"] = reply_recipients(extracted, company_senders)
+                        output["recipient_source"] = row.name
+                        output["subject"] = _subject(ctx, extracted["subject"])
+                        break
         return output
     if mode == "conversation":
-        headers_list = _all_headers(ctx)
-        if len(headers_list) > 200:
-            frappe.throw("This conversation has more than 200 emails. Forward individual threads instead.")
-        documents = [_get_message(ctx, row.name) for row in reversed(headers_list)]
-    else:
-        if not communication:
-            frappe.throw("Select an email first.")
-        documents = [_get_message(ctx, communication)]
-    if not documents:
-        frappe.throw("No emails to forward.")
-    latest = documents[-1]
+        quoted = _history(ctx)
+        if not quoted["count"]:
+            frappe.throw("No customer or supplier emails are available to forward.")
+        output.update(recipients="", message=quoted["html"], selected_html=quoted["html"], attachments=quoted["files"], selected_files=quoted["files"], history_count=quoted["count"], subject=_subject(ctx, name, "Fwd: "))
+        return output
+    if not communication:
+        frappe.throw("Select an email first.")
+    latest = _get_message(ctx, communication)
+    extracted = forwarded_customer(latest) if ctx["side"] == "customer" else None
+    selected = extracted or latest
+    if mode in ("reply", "all") and ctx["side"] == "customer" and conversation_section(latest)[0] != "customer" and not extracted:
+        frappe.throw("Select a customer email or a forwarded customer inquiry before replying.")
+    output["communication"] = latest.name
+    output["extracted_customer"] = extracted
+    output["selected_html"] = _history_html(selected)
+    output["selected_files"] = _files([latest]).get(latest.name, [])
     if mode in ("reply", "all"):
-        output["recipients"], output["cc"] = reply_recipients(latest, company_senders, mode == "all")
-        output["subject"] = latest.subject if (latest.subject or "").lower().startswith("re:") else "Re: " + (latest.subject or "")
-        output["last_email"] = {"name": latest.name, "content": sanitize_html(latest.content or ""), "sender": latest.sender, "recipients": latest.recipients, "cc": latest.cc, "communication_date": str(latest.communication_date or latest.creation)}
+        output["recipients"], output["cc"] = reply_recipients(selected, company_senders, mode == "all")
+        if ctx["supplier"]:
+            others = set()
+            for document in ctx["docs"].values():
+                if document.doctype == "Request for Quotation":
+                    others.update(address for row in document.suppliers if row.supplier != ctx["supplier"] for address in addresses(row.email_id))
+            output["recipients"] = ", ".join(sorted(addresses(output["recipients"]) - others))
+            output["cc"] = ", ".join(sorted(addresses(output["cc"]) - others))
+        output["subject"] = _subject(ctx, selected.get("subject"), "Re: ")
+        output["last_email"] = {"name": latest.name, "content": _email_html(selected.get("content")), "sender": selected.get("sender"), "recipients": selected.get("recipients"), "cc": selected.get("cc"), "communication_date": str(selected.get("communication_date") or latest.creation)}
     else:
         output["recipients"] = ""
-        output["subject"] = "Fwd: " + (latest.subject or name)
-        body, attachments = [], {}
-        for doc in documents:
-            body.append("<hr><p><b>{0}</b><br>{1}<br>{2}</p>{3}".format(frappe.utils.escape_html(doc.subject or ""), frappe.utils.escape_html(doc.sender or ""), frappe.utils.escape_html(str(doc.communication_date or doc.creation)), sanitize_html(doc.content or "")))
-            for file in frappe.get_list("File", filters={"attached_to_doctype": "Communication", "attached_to_name": doc.name}, fields=["name", "file_name", "file_url", "is_private"], limit_page_length=0):
-                attachments[file.name] = file
-        output["message"] = "".join(body)
-        output["attachments"] = list(attachments.values())
+        output["subject"] = _subject(ctx, selected.get("subject"), "Fwd: ")
+        output["message"] = output["selected_html"]
+        # Files on an internal forward may include internal working documents.
+        # They remain visible for review, but are not attached automatically.
+        output["attachments"] = [] if extracted else output["selected_files"]
     return output
 
 
