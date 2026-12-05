@@ -5,10 +5,10 @@ customer RFQ references, or pre-existing manual conversation scripts.
 Requires a verified Frappe Cloud database/files backup before activation.
 """
 import json
-from collections import defaultdict
+from datetime import datetime, timezone
 
 import frappe
-from frappe.utils import cint, now_datetime
+from frappe.utils import cint, get_datetime, now_datetime, convert_utc_to_system_timezone
 
 NEW_FIELDS = {
     "Opportunity": ["ipsol_sales_section", "ipsol_next_follow_up", "ipsol_sales_owner", "ipsol_customer_target", "ipsol_offer_stage"],
@@ -61,19 +61,63 @@ LEGACY_FIELDS = {
     "Email Queue": {"ipsol_retry_after", "ipsol_temporary_failures"},
 }
 COMPLETE_KEY = "ipsol_cleanup_a6c0f84_complete"
+TARGET_COMMIT_UTC = datetime(2026, 12, 4, 4, 42, 18, tzinfo=timezone.utc)
+# These generic names may also have been created independently by older site
+# Client Scripts. Only remove one if its Custom Field record was created after
+# the target commit; never infer origin from the name alone.
+SHARED_FIELD_NAMES = {
+    "custom_unread_emails", "custom_emails_today", "custom_supplier_unread",
+    "custom_last_email_received", "custom_customer_rfq_number",
+    "custom_delivery_time", "custom_supplier_rating",
+}
 
 
-def _custom_fields():
-    output = {}
+def _date_after_target(row):
+    """Frappe stores Custom Field.creation in the site's system timezone."""
+    if not row.creation:
+        return False
+    cutoff = convert_utc_to_system_timezone(TARGET_COMMIT_UTC).replace(tzinfo=None)
+    created = get_datetime(row.creation)
+    if created.tzinfo is not None:
+        created = created.replace(tzinfo=None)
+    return created > cutoff
+
+
+def _field_inventory():
+    output, older = {}, {}
     for dt, names in NEW_FIELDS.items():
         allowed = sorted(set(names) - LEGACY_FIELDS.get(dt, set()))
         rows = frappe.get_all(
             "Custom Field", filters={"dt": dt, "fieldname": ["in", allowed]},
-            fields=["name", "fieldname", "insert_after"], limit_page_length=0,
+            fields=["name", "fieldname", "insert_after", "creation"],
+            limit_page_length=0,
         )
-        if rows:
-            output[dt] = rows
-    return output
+        eligible = [r for r in rows if r.fieldname not in SHARED_FIELD_NAMES or _date_after_target(r)]
+        old = [r for r in rows if r.fieldname in SHARED_FIELD_NAMES and not _date_after_target(r)]
+        if eligible:
+            output[dt] = eligible
+        if old:
+            older[dt] = old
+    return output, older
+
+
+def _unclassified_ipsol_fields():
+    """Extra names are review-only; never delete unknown fields automatically."""
+    planned = {(dt, name) for dt, names in NEW_FIELDS.items() for name in names}
+    original = {(dt, name) for dt, names in LEGACY_FIELDS.items() for name in names}
+    rows = frappe.get_all(
+        "Custom Field", filters={"fieldname": ["like", "ipsol_%"]},
+        fields=["dt", "fieldname", "creation"], limit_page_length=0,
+    )
+    return [
+        {"doctype": row.dt, "fieldname": row.fieldname, "created": str(row.creation)}
+        for row in rows if row.fieldname.startswith("ipsol_")
+        and (row.dt, row.fieldname) not in planned | original
+    ]
+
+
+def _custom_fields():
+    return _field_inventory()[0]
 
 
 def inventory():
@@ -86,8 +130,11 @@ def inventory():
             records = None if single else (frappe.db.count(dt) if frappe.db.table_exists(dt) else "table missing")
             doctypes.append({"name": dt, "records": records})
     workspace = frappe.db.get_value("Workspace", "IPSOL Trading", "module")
+    deletable, older = _field_inventory()
     return {
-        "fields": {dt: [r.fieldname for r in rows] for dt, rows in _custom_fields().items()},
+        "fields": {dt: [r.fieldname for r in rows] for dt, rows in deletable.items()},
+        "skipped_pre_target_shared_fields": {dt: [r.fieldname for r in rows] for dt, rows in older.items()},
+        "unclassified_ipsol_fields_manual_review_only": _unclassified_ipsol_fields(),
         "doctypes": doctypes,
         "workspace": "IPSOL Trading" if workspace == "IPSOL RFQ Manager" else None,
         "roles": [role for role in ("IPSOL Costing User", "IPSOL Costing Manager") if frappe.db.exists("Role", role)],
