@@ -1,0 +1,163 @@
+"""Opt-in one-time removal of schema introduced after commit a6c0f84.
+
+Never delete original 0.2.0 fields, native ERPNext records, FBR data,
+customer RFQ references, or pre-existing manual conversation scripts.
+Requires a verified Frappe Cloud database/files backup before activation.
+"""
+import json
+from collections import defaultdict
+
+import frappe
+from frappe.utils import cint, now_datetime
+
+NEW_FIELDS = {
+    "Opportunity": ["ipsol_sales_section", "ipsol_next_follow_up", "ipsol_sales_owner", "ipsol_customer_target", "ipsol_offer_stage"],
+    "Quotation": ["ipsol_sales_section", "ipsol_next_follow_up", "ipsol_sales_owner", "ipsol_customer_target", "ipsol_offer_stage", "ipsol_revision_of", "ipsol_revision_reason", "ipsol_costing"],
+    "Lead": ["ipsol_conversation_company"],
+    "Supplier Quotation": ["ipsol_revises", "ipsol_revision", "ipsol_comparison_cost", "ipsol_normalized_incoterm", "ipsol_normalized_place", "ipsol_price_entry_required", "ipsol_prices_reviewed", "ipsol_technical_compliance", "custom_delivery_time"],
+    "Supplier Quotation Item": ["ipsol_opportunity_item", "ipsol_technical_compliance", "ipsol_technical_deviation", "ipsol_manufacturer", "ipsol_origin", "ipsol_alternative_for", "ipsol_minimum_qty", "ipsol_delivery_days", "ipsol_volume_per_unit", "ipsol_hs_code", "ipsol_duty_pct"],
+    "Request for Quotation Item": ["ipsol_opportunity_item"],
+    "Quotation Item": ["ipsol_opportunity_item"],
+    "Sales Order Item": ["ipsol_opportunity_item"],
+    "Sales Order": ["ipsol_costing", "ipsol_opportunity", "ipsol_intercompany_deal"],
+    "Purchase Order": ["ipsol_costing", "ipsol_opportunity", "ipsol_intercompany_deal"],
+    "Company": ["ipsol_minimum_margin"],
+    "ToDo": ["ipsol_action_key"],
+    "Email Account": ["ipsol_company"],
+    "Communication": ["ipsol_company"],
+    "Supplier": ["custom_supplier_rating"],
+}
+DOCUMENT_TYPES = (
+    "Lead", "Opportunity", "Quotation", "Sales Order", "Delivery Note",
+    "Sales Invoice", "Request for Quotation", "Supplier Quotation",
+    "Purchase Order", "Purchase Receipt", "Purchase Invoice",
+)
+for dt in DOCUMENT_TYPES:
+    NEW_FIELDS.setdefault(dt, []).extend(
+        ["ipsol_conversation_tab", "ipsol_conversation_section", "ipsol_conversation"]
+    )
+# Those additional document counters were introduced in 0.3.x, not in 0.2.0.
+# Existing Opportunity/Quotation/RFQ read/counter fields are intentionally kept.
+for dt in ("Lead", "Sales Order", "Delivery Note", "Sales Invoice",
+           "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice"):
+    NEW_FIELDS[dt].extend([
+        "custom_unread_emails", "custom_emails_today", "custom_supplier_unread",
+        "custom_last_email_received", "custom_customer_rfq_number",
+    ])
+POST_TARGET_DOCTYPES = (
+    "IPSOL Conversation Link", "IPSOL Supplier Price Intelligence",
+    "IPSOL Supplier Intelligence", "IPSOL Management Dashboard",
+    "IPSOL Sales Activity", "IPSOL Shipment",
+    "IPSOL Shipment Document", "IPSOL Shipment Item",
+    "IPSOL Intercompany Deal", "IPSOL Daily Summary Log",
+    "IPSOL Supplier Certificate", "IPSOL Supplier Capability",
+    "IPSOL Actual Cost", "IPSOL Confidential Costing",
+)
+# Confirmed to exist at a6c0f84: never remove these app fields or its DocType.
+LEGACY_FIELDS = {
+    "Supplier": {"ipsol_classification_section", "ipsol_verification", "ipsol_product_notes"}
+                | {"ipsol_secondary_group_" + str(n) for n in range(1, 10)},
+    "Request for Quotation Supplier": {"ipsol_dispatch_state", "ipsol_communication", "ipsol_response_status"},
+    "Email Queue": {"ipsol_retry_after", "ipsol_temporary_failures"},
+}
+COMPLETE_KEY = "ipsol_cleanup_a6c0f84_complete"
+
+
+def _custom_fields():
+    output = {}
+    for dt, names in NEW_FIELDS.items():
+        allowed = sorted(set(names) - LEGACY_FIELDS.get(dt, set()))
+        rows = frappe.get_all(
+            "Custom Field", filters={"dt": dt, "fieldname": ["in", allowed]},
+            fields=["name", "fieldname", "insert_after"], limit_page_length=0,
+        )
+        if rows:
+            output[dt] = rows
+    return output
+
+
+def inventory():
+    """Read-only preview of fields, owned DocTypes, and record counts."""
+    doctypes = []
+    for dt in POST_TARGET_DOCTYPES:
+        info = frappe.db.get_value("DocType", dt, ["custom", "module"], as_dict=True)
+        if info and cint(info.custom) and info.module == "IPSOL RFQ Manager":
+            records = None if cint(frappe.get_meta(dt).issingle) else frappe.db.count(dt)
+            doctypes.append({"name": dt, "records": records})
+    workspace = frappe.db.get_value("Workspace", "IPSOL Trading", "module")
+    return {
+        "fields": {dt: [r.fieldname for r in rows] for dt, rows in _custom_fields().items()},
+        "doctypes": doctypes,
+        "workspace": "IPSOL Trading" if workspace == "IPSOL RFQ Manager" else None,
+        "roles": [role for role in ("IPSOL Costing User", "IPSOL Costing Manager") if frappe.db.exists("Role", role)],
+        "retained": ["IPSOL Email Reservation", "Supplier classification", "RFQ dispatch", "old supplier conversation HTML", "original customer RFQ number", "old Communication email read/link fields", "FBR invoicing"],
+    }
+
+
+@frappe.whitelist()
+def preview():
+    if "System Manager" not in frappe.get_roles(frappe.session.user):
+        frappe.throw("System Manager role required", frappe.PermissionError)
+    return inventory()
+
+
+def _fix_layout_anchors(dt, removed):
+    # Custom Fields added AFTER an app tab must no longer point to a removed tab.
+    previous = None
+    preceding = {}
+    for field in frappe.get_meta(dt).fields:
+        if field.fieldname in removed:
+            preceding[field.fieldname] = previous
+        elif field.fieldname:
+            previous = field.fieldname
+    rows = frappe.get_all("Custom Field", filters={"dt": dt},
+                          fields=["name", "fieldname", "insert_after"], limit_page_length=0)
+    for row in rows:
+        if row.fieldname not in removed and row.insert_after in removed:
+            frappe.db.set_value("Custom Field", row.name, "insert_after",
+                                preceding.get(row.insert_after), update_modified=False)
+    setters = frappe.get_all("Property Setter", filters={"doc_type": dt, "property": "field_order"},
+                             fields=["name", "value"], limit_page_length=0)
+    for setter in setters:
+        try:
+            order = json.loads(setter.value)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(order, list) and any(name in removed for name in order):
+            frappe.db.set_value("Property Setter", setter.name, "value",
+                                json.dumps([name for name in order if name not in removed]),
+                                update_modified=False)
+
+
+def maybe_cleanup():
+    """Run only after explicit site owner backup confirmation and site update."""
+    if not cint(frappe.conf.get("ipsol_cleanup_after_a6c0f84") or 0):
+        return
+    if frappe.db.get_default(COMPLETE_KEY):
+        return
+    if not cint(frappe.conf.get("ipsol_cleanup_backup_confirmed") or 0):
+        frappe.throw("A verified database/files backup is required before deleting 0.3.x metadata.")
+    before = inventory()
+    frappe.logger("ipsol_rollback").warning("Beginning requested cleanup %s", frappe.as_json(before))
+    if before["workspace"]:
+        frappe.delete_doc("Workspace", "IPSOL Trading", ignore_permissions=True, force=True)
+    for dt, rows in _custom_fields().items():
+        removed = {row.fieldname for row in rows}
+        _fix_layout_anchors(dt, removed)
+        for row in rows:
+            frappe.delete_doc("Custom Field", row.name, ignore_permissions=True, force=True)
+        frappe.clear_cache(doctype=dt)
+    # Delete only custom DocTypes owned by this app, never user/customer/vendor data.
+    for dt in POST_TARGET_DOCTYPES:
+        info = frappe.db.get_value("DocType", dt, ["custom", "module"], as_dict=True)
+        if not info:
+            continue
+        if not cint(info.custom) or info.module != "IPSOL RFQ Manager":
+            frappe.throw("Refusing to remove an unowned DocType: " + dt)
+        frappe.delete_doc("DocType", dt, ignore_permissions=True, force=True)
+    # A role assigned to a user is not removed, to avoid modifying permissions.
+    for role in ("IPSOL Costing User", "IPSOL Costing Manager"):
+        if frappe.db.exists("Role", role) and not frappe.db.exists("Has Role", {"role": role}):
+            frappe.delete_doc("Role", role, ignore_permissions=True, force=True)
+    frappe.db.set_default(COMPLETE_KEY, str(now_datetime()))
+    frappe.logger("ipsol_rollback").warning("Finished requested a6c0f84 metadata cleanup")
