@@ -1,4 +1,4 @@
-# IPSOL RFQ Manager 0.3.2
+# IPSOL RFQ Manager 0.3.3
 
 An integrated ERPNext v16 workflow for IPSOL / NIKEON: customer enquiry → supplier conversations and RFQs → supplier offer entry → comparison and private costing → customer quotation → orders → shipment and profitability review.
 
@@ -8,6 +8,8 @@ Version **0.3.1** repairs incompatible legacy read-status values before schema m
 
 Version **0.3.2** fixes the empty Administrator company-permission predicate that prevented Opportunity Control Center from loading shipments and could affect sales activities and intercompany records. Existing company and linked-document restrictions remain enforced. See the [permission-query repair notes](docs/RELEASE_0_3_2.md).
 
+Version **0.3.3** implements the customer-approved conversation design across all 11 sales and purchasing documents. Standard **Details** and business fields are preserved; conversations use a dedicated full-width tab. Supplier rows expand into rich email cards, and customer mail retains Customer, Internal Team and Other sections. The shared composer includes editable signatures, attachments and selected/full-thread controls. See the [approved conversation release notes](docs/RELEASE_0_3_3.md).
+
 **Validation status:** offline calculations, policy boundaries, migration structure and asset registration are tested. Native APIs and field names were checked against ERPNext **16.61.0** (`d770a3a62e21113b61c0c9fb932ad5ee236b74ef`) and Frappe **16.62.0** (`3a3434b95006c233d69641258436151c1b7a244c`). Live database migration, browser operation, PDF rendering, account routing, and full ERPNext integration must pass on the target staging site. Do not describe this as a production-validated release solely because CI is green.
 
 ## Start here
@@ -16,6 +18,7 @@ Version **0.3.2** fixes the empty Administrator company-permission predicate tha
 - [100-feature implementation map](docs/FEATURE_MATRIX.md)
 - [Sales, shipment and intercompany guide](docs/OPERATIONS.md)
 - [Architecture and directories](docs/ARCHITECTURE.md)
+- [Approved conversation interface release notes](docs/RELEASE_0_3_3.md)
 - [Permission-query repair release notes](docs/RELEASE_0_3_2.md)
 - [Migration and conversation repair release notes](docs/RELEASE_0_3_1.md)
 - [Integrated workflow release notes](docs/RELEASE_0_3_0.md)
@@ -40,7 +43,7 @@ After migration, open the **IPSOL Trading** Desk workspace. It links the existin
 
 Customer Conversation appears on **Lead, Opportunity, Quotation, Sales Order, Delivery Note and Sales Invoice**. Supplier Conversation appears on **RFQ, Supplier Quotation, Purchase Order, Purchase Receipt and Purchase Invoice**.
 
-The new UI uses application APIs, shared relationship history, paged headers, on-demand message bodies, attachments, Reply/Reply All/Forward, company-scoped sender selection, candidate linking, scoped exclusions and synchronized team counters. It is enabled with `ipsol_customer_conversation_app=1`; existing sites retain their cutover control. Company-less Leads need a Conversation Company before reference matching. Ambiguous references remain for review rather than being silently assigned.
+The new UI uses application APIs, shared relationship history, paged headers, batched message bodies, attachments, Reply/Reply All/Forward, company-scoped sender selection, candidate linking, scoped exclusions and synchronized team counters. It is enabled with `ipsol_customer_conversation_app=1`; existing sites retain their cutover control. Company-less Leads need a Conversation Company before reference matching. Ambiguous references remain for review rather than being silently assigned. RFQ includes explicit unmatched-email review and no-reply reminder selection; reminders are separately addressed and queue only after Send.
 
 Marking a supplier **Quotation Received** reuses or creates a draft Supplier Quotation and copies accessible, explicitly scoped supplier attachments. Native price-list defaults are cleared on creation only. Staff enter prices, review them and submit. Purchase/supplier attachments are not copied into customer quotations.
 

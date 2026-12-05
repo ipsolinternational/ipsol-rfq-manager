@@ -1,5 +1,39 @@
 # Validation record
 
+## 0.3.3 — approved conversation design across 11 documents
+
+Recorded 5 December 2026 after the user approved the 20-screen design review.
+
+| Check | Observed result |
+| --- | --- |
+| Offline Python suite | **198 tests passed** |
+| Conversation mounting, actions, pagination and reminder interface suite | **21 tests passed** |
+| Actual-DOM composer/reminder harness with all API calls mocked | **5 checks passed** |
+| Design preview harness using actual app JS/CSS | **20 states across all 11 DocTypes**, no JavaScript errors/unmocked requests, one panel per form |
+| Syntax checks | All **18** app JavaScript files passed; changed Python modules compile |
+| `git diff --check` | Passed |
+| Ruff and isolated MariaDB migration/permission checks | Run by the release commit's GitHub Actions workflow; inspect its result |
+| Full ERPNext migration, real browser and outbound delivery | Not run in the offline environment; verify after site update |
+
+The new tests cover the pinned Frappe field-order behaviour, all 11 dedicated
+layouts, customized order repair, legacy field preservation, message/read
+batch permissions, extracted-inquiry reply identity, unmatched/ambiguous email
+scope, sender Account identity, stale pagination results, unread badge updates
+and partial reminder failures. Deployment diagnostics now reject missing,
+misplaced or duplicated tab/section/HTML controls instead of accepting an old
+two-control layout.
+
+The preview uses synthetic records inside a representative ERPNext shell. Native
+tab labels/order were read from ERPNext 16.61.0 JSON metadata. Visual approval is
+not evidence of a live-site migration or complete ERPNext integration test.
+The approved HTML/PDF review pack remains a record of the design; it is not a
+deployable replacement for the application assets and migration.
+
+The release also restricts signatures to the exact Email Account records
+assigned to the current user, preventing a different account with the same
+address from supplying its signature. The company and standard email permission
+checks remain in effect.
+
 ## 0.3.2 — operational permission-query repair
 
 Recorded 4 December 2026 before publishing the repair.
