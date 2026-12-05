@@ -42,8 +42,12 @@ for dt in ("Lead", "Sales Order", "Delivery Note", "Sales Invoice",
            "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice"):
     NEW_FIELDS[dt].extend([
         "custom_unread_emails", "custom_emails_today", "custom_supplier_unread",
-        "custom_last_email_received", "custom_customer_rfq_number",
+        "custom_last_email_received",
     ])
+# The v0.3.x customer RFQ reference was provisioned only on sales
+# documents. Never remove a same-named field from purchase documents.
+for dt in ("Lead", "Sales Order", "Delivery Note", "Sales Invoice"):
+    NEW_FIELDS[dt].append("custom_customer_rfq_number")
 POST_TARGET_DOCTYPES = (
     "IPSOL Conversation Link", "IPSOL Supplier Price Intelligence",
     "IPSOL Supplier Intelligence", "IPSOL Management Dashboard",
