@@ -82,7 +82,8 @@ def inventory():
     for dt in POST_TARGET_DOCTYPES:
         info = frappe.db.get_value("DocType", dt, ["custom", "module"], as_dict=True)
         if info and cint(info.custom) and info.module == "IPSOL RFQ Manager":
-            records = None if cint(frappe.get_meta(dt).issingle) else frappe.db.count(dt)
+            single = bool(cint(frappe.get_meta(dt).issingle))
+            records = None if single else (frappe.db.count(dt) if frappe.db.table_exists(dt) else "table missing")
             doctypes.append({"name": dt, "records": records})
     workspace = frappe.db.get_value("Workspace", "IPSOL Trading", "module")
     return {
