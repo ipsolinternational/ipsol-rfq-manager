@@ -121,6 +121,23 @@ def _unclassified_ipsol_fields():
     ]
 
 
+def _other_recent_custom_fields():
+    """Report every other newer Custom Field, regardless of name or DocType.
+
+    Creation date alone does not establish this app as the owner, so this list
+    is review-only. It may include unrelated FBR or manually created fields.
+    """
+    known = {(dt, field) for dt, names in NEW_FIELDS.items() for field in names}
+    known.update((dt, field) for dt, names in LEGACY_FIELDS.items() for field in names)
+    rows = frappe.get_all("Custom Field", fields=["dt", "fieldname", "creation"],
+                          limit_page_length=0)
+    return [
+        {"doctype": row.dt, "fieldname": row.fieldname, "created": str(row.creation)}
+        for row in rows
+        if (row.dt, row.fieldname) not in known and _date_after_target(row)
+    ]
+
+
 def _custom_fields():
     return _field_inventory()[0]
 
@@ -140,6 +157,7 @@ def inventory():
         "fields": {dt: [r.fieldname for r in rows] for dt, rows in deletable.items()},
         "skipped_pre_target_shared_fields": {dt: [r.fieldname for r in rows] for dt, rows in older.items()},
         "unclassified_ipsol_fields_manual_review_only": _unclassified_ipsol_fields(),
+        "other_recent_custom_fields_manual_review_only": _other_recent_custom_fields(),
         "cleanup_version": "all-doctypes-a6c0f84-v2",
         "doctypes": doctypes,
         "workspace": "IPSOL Trading" if workspace == "IPSOL RFQ Manager" else None,
