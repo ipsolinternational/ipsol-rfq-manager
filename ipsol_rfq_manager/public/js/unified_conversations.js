@@ -18,6 +18,7 @@
     let active = null;
     function dispose(removePanel = false) {
         if (!active) return;
+        window.ipsol_email_renderer?.disposeAll(active.panel[0]);
         clearInterval(active.timer);
         frappe.realtime.off("ipsol_conversation_changed", active.realtime);
         active.tab?.tab_link?.off(".ipsolConversation");
@@ -68,7 +69,7 @@
             if (adminUser()) notice(frm, __("The app conversation interface is disabled. Set ipsol_customer_conversation_app to 1 in site configuration, clear the site cache, and reload ERPNext."));
             return;
         }
-        if (!host || !ui || !window.ipsol_conversation_composer) {
+        if (!host || !ui || !window.ipsol_conversation_composer || !window.ipsol_email_renderer) {
             if (active?.frm === frm) dispose(true);
             notice(frm, adminUser() ? __("The dedicated conversation tab is not ready. Complete the app migration, clear the site cache and reload ERPNext. Your Details fields are preserved.") : __("The conversation interface is unavailable. Ask your administrator to complete the app update."));
             return;
@@ -105,7 +106,8 @@
         const visible = () => !state.destroyed && window.cur_frm === frm && frm.doc.name === state.name && panel.is(":visible") && !document.hidden;
         const canRefresh = () => visible() && !frm.is_dirty() && !state.busy && !state.customerLoading && !$(".modal:visible").length && state.customerOffset <= 20
             && ![...state.groups.values()].some(group => group.busy || group.hydrating || group.offset > 20)
-            && !window.getSelection?.().toString() && !panel.find("input:focus,textarea:focus,select:focus,[contenteditable]:focus").length;
+            && !window.getSelection?.().toString() && !window.ipsol_email_renderer.hasSelection(panel[0])
+            && !panel.find("input:focus,textarea:focus,select:focus,[contenteditable]:focus").length;
         const heading = $("<div class='ipsol-conversation-heading'>").appendTo(panel), headingText = $("<div>").appendTo(heading);
         $("<h4>").text(__(isRFQ ? "Supplier Conversations" : isCustomer ? "Customer Conversation" : "Supplier Conversation")).appendTo(headingText);
         const summary = $("<div class='ipsol-muted'>").text(__("Newest to oldest · Refreshes every 30 seconds while this tab is open")).appendTo(headingText);
@@ -171,7 +173,7 @@
             const [rows, unmatched] = await Promise.all([call("supplier_tiles", {rfq: state.name}), call("unmatched_headers", {rfq: state.name, page_length: 20})]);
             if (state.destroyed) return;
             const open = new Set([...state.groups].filter(([, group]) => group.element[0].open).map(([key]) => key));
-            state.tiles = rows; state.groups.clear(); threads.empty();
+            state.tiles = rows; state.groups.clear(); window.ipsol_email_renderer.disposeAll(threads[0]); threads.empty();
             rows.sort((a, b) => (b.counts.unread || 0) - (a.counts.unread || 0) || String(b.counts.last_received || "").localeCompare(String(a.counts.last_received || "")) || a.supplier.localeCompare(b.supplier));
             for (const row of rows) {
                 const group = thread(row.supplier, row.supplier);
@@ -208,7 +210,7 @@
                 if (group.loaded && !reset && !group.hasMore) return;
                 const result = reset && group.prefetched ? group.prefetched : await call("unmatched_headers", {rfq: state.name, start: reset ? 0 : group.offset, page_length: 20});
                 if (state.destroyed || state.groups.get(group.key) !== group) return;
-                if (reset) {group.list.empty(); group.rows = []; group.offset = 0;}
+                if (reset) {window.ipsol_email_renderer.disposeAll(group.list[0]); group.list.empty(); group.rows = []; group.offset = 0;}
                 group.prefetched = null; group.loaded = true; group.canWrite = result.can_write;
                 for (const row of result.rows) {group.rows.push(row); renderMessage(row, group);}
                 group.offset += result.rows.length; group.hasMore = result.has_more; group.more.toggle(result.has_more);
@@ -236,7 +238,7 @@
                 const result = await call("headers", args(group.key, {start: reset ? 0 : group.offset, page_length: 20, include_excluded: state.excluded ? 1 : 0}));
                 if (state.destroyed || generation !== group.generation || state.groups.get(group.key) !== group) return;
                 group.canWrite = result.can_write; group.side = result.side; group.loaded = true;
-                if (reset) {group.list.empty(); group.rows = []; group.offset = 0;}
+                if (reset) {window.ipsol_email_renderer.disposeAll(group.list[0]); group.list.empty(); group.rows = []; group.offset = 0;}
                 for (const row of result.rows) {group.rows.push(row); state.rows.set(row.name, row); renderMessage(row, group);}
                 group.offset += result.rows.length; group.more.toggle(result.has_more);
                 if (!group.rows.length) $("<p class='ipsol-empty'>").text(__("No messages yet. Compose an email or use Search more to find an existing reply.")).appendTo(group.list);
@@ -253,7 +255,7 @@
                 state.context = result;
                 if (reset) {
                     const open = new Set([...state.groups].filter(([, group]) => group.element[0].open).map(([key]) => key)), initial = !state.groups.size;
-                    state.groups.clear(); threads.empty(); state.rows.clear(); state.customerOffset = 0;
+                    state.groups.clear(); window.ipsol_email_renderer.disposeAll(threads[0]); threads.empty(); state.rows.clear(); state.customerOffset = 0;
                     if (isCustomer) {
                         thread("customer", __("Customer Email Thread (Inquiry, Clarifications & Quotation)"), {section: true, open: initial || open.has("customer")});
                         thread("internal", __("Internal Team Email Thread (Forwards to CRM & Team)"), {section: true, open: open.has("internal")});
@@ -383,11 +385,21 @@
             if (!card.length || card.data("loaded")) return;
             card.data("loaded", true);
             const body = card.find(".ipsol-mail-body").removeClass("ipsol-email-loading"), footer = card.find(".ipsol-mail-footer");
-            const preference = state.displayPrefs.get(row.name) || {remote: false, full: isCustomer};
+            const preference = state.displayPrefs.get(row.name) || {remote: true, full: isCustomer};
             let remote = preference.remote, full = preference.full;
-            const renderBody = () => {const split = ui.splitBody(detail.content || "", remote); body.html((full ? split.fullHTML : split.latestHTML) || "<em>No message content.</em>"); return split;};
-            if (renderBody().hasQuoted) {const toggle = button(footer, full ? "Show Latest Only" : "Show Full Thread", () => {full = !full; state.displayPrefs.set(row.name, {full, remote}); renderBody(); toggle.text(__(full ? "Show Latest Only" : "Show Full Thread"));});}
-            if (/<img\b|cid:/i.test(detail.content || "")) {const images = button(footer, remote ? "Hide external email images" : "Show external email images", () => {remote = !remote; state.displayPrefs.set(row.name, {full, remote}); renderBody(); images.text(__(remote ? "Hide external email images" : "Show external email images"));});}
+            let imageControl;
+            body.addClass("ipsol-mail-formatted");
+            const renderBody = () => {
+                const result = window.ipsol_email_renderer.render(body[0], detail.display_html || detail.content || "<em>No message content.</em>", {
+                    externalImages: remote, full, files: detail.files || [], title: row.subject || __("Formatted email")
+                });
+                imageControl?.toggle(result.hasExternalImages);
+                return result;
+            };
+            const presentation = renderBody();
+            if (presentation.hasQuoted) {const toggle = button(footer, full ? "Show Latest Only" : "Show Full Thread", () => {full = !full; state.displayPrefs.set(row.name, {full, remote}); renderBody(); toggle.text(__(full ? "Show Latest Only" : "Show Full Thread"));});}
+            imageControl = button(footer, remote ? "Hide external email images" : "Show external email images", () => {remote = !remote; state.displayPrefs.set(row.name, {full, remote}); renderBody(); imageControl.text(__(remote ? "Hide external email images" : "Show external email images"));});
+            imageControl.toggle(presentation.hasExternalImages);
             const files = card.find(".ipsol-mail-files");
             for (const file of detail.files || []) $("<a target='_blank' rel='noopener noreferrer'>").attr("href", ui.fileURL(file.file_url) || frappe.utils.get_form_link("File", file.name)).text("📎 " + (file.file_name || file.name)).appendTo(files);
             files.toggle((detail.files || []).length > 0);

@@ -8,7 +8,7 @@ const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const sourceDir = path.join(__dirname, "../../ipsol_rfq_manager/public/js");
-const sources = ["conversation_ui.js", "conversation_composer.js", "conversation_reminders.js", "unified_conversations.js"]
+const sources = ["conversation_ui.js", "conversation_email_renderer.js", "conversation_composer.js", "conversation_reminders.js", "unified_conversations.js"]
     .map(name => ({name, source: fs.readFileSync(path.join(sourceDir, name), "utf8")}));
 
 class Element {
@@ -121,7 +121,7 @@ function harness({enabled = true, roles = ["System Manager"], response} = {}) {
         if (typeof value === "string") return new Query(descendants(root).filter(element => matches(element, value)));
         return new Query([]);
     }
-    const handlers = new Map(), timers = new Map(), realtime = new Set(), routeHandlers = [], calls = [], dialogs = [], messages = [];
+    const handlers = new Map(), timers = new Map(), realtime = new Set(), routeHandlers = [], calls = [], dialogs = [], messages = [], renderedEmails = [];
     let nextTimer = 0;
     const emptyHeaders = {rows: [], counts: {unread: 0, today: 0}, has_more: false, side: "customer", can_write: true};
     class Dialog {
@@ -163,6 +163,17 @@ function harness({enabled = true, roles = ["System Manager"], response} = {}) {
         },
     };
     runtime.window.frappe = runtime.frappe;
+    // The iframe renderer has its own real-DOM suite. This boundary lets these
+    // tests focus on controller permissions, document identity and lifecycle.
+    runtime.window.ipsol_email_renderer = {
+        render(container, raw, options) {
+            renderedEmails.push({container, raw, options});
+            $(container).text("Formatted email frame");
+            return {hasQuoted: false, hasExternalImages: false};
+        },
+        disposeAll() {},
+        hasSelection() {return false;},
+    };
     vm.createContext(runtime);
     const evaluate = () => {for (const {name, source} of sources) vm.runInContext(source, runtime, {filename: name});};
     evaluate();
@@ -227,7 +238,7 @@ function harness({enabled = true, roles = ["System Manager"], response} = {}) {
         for (const handler of handlers.get(value.frm.doctype)) handler.refresh(value.frm);
         await flush();
     };
-    return {runtime, $, root, handlers, timers, realtime, routeHandlers, calls, dialogs, messages, evaluate, form, refresh, flush, emptyHeaders};
+    return {runtime, $, root, handlers, timers, realtime, routeHandlers, calls, dialogs, messages, renderedEmails, evaluate, form, refresh, flush, emptyHeaders};
 }
 
 test("canonical host owns conversations; standard Details wording and business fields remain intact", async () => {
@@ -563,4 +574,61 @@ test("supplier unread badge updates immediately after successful read confirmati
     assert.equal(group.find(".ipsol-unread").length, 0);
     assert.match(page.wrapper.find(".ipsol-conversation-heading").text(), /0 unread/);
     assert.equal(env.calls.filter(call => call.method.endsWith(".supplier_tiles")).length, 1, "badge updates without a second supplier list fetch");
+});
+
+test("every conversation sends preserved email HTML only to the isolated renderer", async () => {
+    const doctypes = ["Lead", "Opportunity", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice", "Request for Quotation", "Supplier Quotation", "Purchase Order", "Purchase Receipt", "Purchase Invoice"];
+    const display = "<html><head><style>.brand{color:navy}</style></head><body><p class='brand'>Original design</p></body></html>";
+    for (const doctype of doctypes) {
+        const row = {name: "STYLED-EMAIL", subject: "Branded quotation", section: "customer", sender: "partner@example.com", recipients: "sales@ipsol-intl.com", sent_or_received: "Received", custom_customer_read: 1, custom_rfq_read: 1};
+        const env = harness({response(options) {
+            if (options.method.endsWith(".supplier_tiles")) return {message: [{supplier: "Vendor", email: row.sender, status: "Quotation Received", reply_count: 1, total: 1, counts: {unread: 0, today: 0}, quotations: []}]};
+            if (options.method.endsWith(".unmatched_headers")) return {message: {...env.emptyHeaders, total: 0}};
+            if (options.method.endsWith(".headers")) return {message: {...env.emptyHeaders, rows: [row]}};
+            if (options.method.endsWith(".messages")) return {message: {rows: [{...row, content: "Sanitized outgoing-safe version", display_html: display, files: []}]}};
+            throw new Error("Unexpected call: " + options.method);
+        }});
+        const page = env.form({doctype}); page.frm.doc.supplier = "Vendor";
+        await env.refresh(page);
+        if (doctype === "Request for Quotation") {
+            const group = page.wrapper.find('[data-conversation="Vendor"]');
+            group.prop("open", true); await group.trigger("toggle"); await env.flush();
+        }
+        assert.equal(env.renderedEmails.length, 1, doctype);
+        assert.equal(env.renderedEmails[0].raw, display, doctype);
+        assert.equal(env.renderedEmails[0].options.externalImages, true, doctype);
+        assert.equal(page.wrapper.find(".ipsol-mail-body").text(), "Formatted email frame", "Raw email HTML must never be inserted into the form DOM");
+    }
+});
+
+test("a missing email renderer produces the existing asset-update notice", async () => {
+    const env = harness(), page = env.form();
+    delete env.runtime.window.ipsol_email_renderer;
+    await env.refresh(page);
+    assert.equal(env.calls.length, 0);
+    assert.match(page.wrapper.text(), /Complete the app migration, clear the site cache and reload ERPNext/);
+    assert.equal(page.details.label, "Details");
+});
+
+test("external images appearing only in quoted history still have a hide control", async () => {
+    const row = {name: "QUOTED-PICTURE", subject: "Re: Offer", sender: "vendor@example.com", recipients: "proc@ngt-fzco.ae", sent_or_received: "Received", custom_rfq_read: 1};
+    const env = harness({response(options) {
+        if (options.method.endsWith(".headers")) return {message: {...env.emptyHeaders, rows: [row], side: "supplier"}};
+        if (options.method.endsWith(".messages")) return {message: {rows: [{...row, content: "New reply", display_html: '<p>New reply</p><blockquote><img src="https://vendor.example/logo.png"></blockquote>', files: []}]}};
+        throw new Error("Unexpected call: " + options.method);
+    }});
+    env.runtime.window.ipsol_email_renderer.render = (container, raw, options) => {
+        env.renderedEmails.push({raw, options});
+        return {hasQuoted: true, hasExternalImages: options.full};
+    };
+    const page = env.form({doctype: "Supplier Quotation"}); page.frm.doc.supplier = "Vendor";
+    await env.refresh(page);
+    const byLabel = label => env.$(page.wrapper.find("button").elements.find(element => element.text() === label));
+    assert.equal(env.renderedEmails[0].options.full, false);
+    assert.equal(byLabel("Hide external email images").is(":visible"), false);
+    await byLabel("Show Full Thread").trigger("click");
+    assert.equal(byLabel("Hide external email images").is(":visible"), true);
+    await byLabel("Hide external email images").trigger("click");
+    assert.equal(env.renderedEmails.at(-1).options.externalImages, false);
+    assert.equal(byLabel("Show external email images").is(":visible"), true);
 });

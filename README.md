@@ -1,4 +1,4 @@
-# IPSOL RFQ Manager 0.3.3
+# IPSOL RFQ Manager 0.3.4
 
 An integrated ERPNext v16 workflow for IPSOL / NIKEON: customer enquiry → supplier conversations and RFQs → supplier offer entry → comparison and private costing → customer quotation → orders → shipment and profitability review.
 
@@ -9,6 +9,8 @@ Version **0.3.1** repairs incompatible legacy read-status values before schema m
 Version **0.3.2** fixes the empty Administrator company-permission predicate that prevented Opportunity Control Center from loading shipments and could affect sales activities and intercompany records. Existing company and linked-document restrictions remain enforced. See the [permission-query repair notes](docs/RELEASE_0_3_2.md).
 
 Version **0.3.3** implements the customer-approved conversation design across all 11 sales and purchasing documents. Standard **Details** and business fields are preserved; conversations use a dedicated full-width tab. Supplier rows expand into rich email cards, and customer mail retains Customer, Internal Team and Other sections. The shared composer includes editable signatures, attachments and selected/full-thread controls. See the [approved conversation release notes](docs/RELEASE_0_3_3.md).
+
+Version **0.3.4** preserves the available original email design in every conversation: embedded styles, colors, fonts, tables, logos and pictures. Sent and received messages use an isolated email viewer within the approved cards. Attached pictures display automatically; external pictures are shown by default with a per-message hide/show control. Existing Details tabs, conversation actions and outgoing-message sanitization are preserved. See the [formatted email release notes](docs/RELEASE_0_3_4.md).
 
 **Validation status:** offline calculations, policy boundaries, migration structure and asset registration are tested. Native APIs and field names were checked against ERPNext **16.61.0** (`d770a3a62e21113b61c0c9fb932ad5ee236b74ef`) and Frappe **16.62.0** (`3a3434b95006c233d69641258436151c1b7a244c`). Live database migration, browser operation, PDF rendering, account routing, and full ERPNext integration must pass on the target staging site. Do not describe this as a production-validated release solely because CI is green.
 

@@ -17,6 +17,7 @@ from ipsol_rfq_manager.conversation_policy import (
     is_internal, opposite_addresses, reference_matches, reply_recipients, scope_key,
     conversation_section, forwarded_customer,
 )
+from ipsol_rfq_manager.conversation_display import DISPLAY_FORMAT, stored_email_html
 
 MAX_DOCUMENTS = 1000
 MAX_MESSAGES = 5000
@@ -357,7 +358,11 @@ def _files(documents):
 def _message_payload(ctx, doc, files):
     section, label = conversation_section(doc, ctx["side"])
     extracted = forwarded_customer(doc) if ctx["side"] == "customer" else None
-    return {**{f: doc.get(f) for f in HEADER_FIELDS}, "content": _email_html(doc.content), "files": files, "section": section, "role_label": label, "extracted_customer": extracted}
+    if extracted:
+        # The original internal message has its own card. Its introduction must
+        # never be copied into the extracted external customer's display body.
+        extracted.update(display_html=stored_email_html(extracted["content"]), display_format=DISPLAY_FORMAT)
+    return {**{f: doc.get(f) for f in HEADER_FIELDS}, "content": _email_html(doc.content), "display_html": stored_email_html(doc.content), "display_format": DISPLAY_FORMAT, "files": files, "section": section, "role_label": label, "extracted_customer": extracted}
 
 
 @frappe.whitelist()

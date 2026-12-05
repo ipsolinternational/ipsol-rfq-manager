@@ -1,5 +1,39 @@
 # Validation record
 
+## 0.3.4 — original email design and pictures
+
+Recorded 5 December 2026 for the shared sent/received email renderer.
+
+| Check | Observed result |
+| --- | --- |
+| Offline Python suite | **208 tests passed** |
+| Conversation controller tests | **24 tests passed**, including preserved HTML routing on all 11 documents |
+| Renderer tests using actual DOM/CSS parsing | **23 tests passed** |
+| Actual app JS with rich synthetic email fixtures | All **11 DocTypes** passed; no JavaScript errors or unmocked API warnings |
+| Python compilation and all app JavaScript syntax | Passed |
+| `git diff --check` | Passed |
+| Ruff and isolated MariaDB migration/permission checks | Run by the release's GitHub Actions workflow; inspect its result |
+| Real ERPNext browser, sandbox/CSP enforcement and email delivery | Not executed in this offline environment |
+
+The renderer tests exercise embedded styles/classes, font/color/table design,
+body backgrounds, linked private images with `fid`, raster data pictures,
+external-image controls across HTML and CSS, safe link handling and full/latest
+thread styling. They inspect the generated sandbox/CSP and active-content
+filtering. A mocked resource interceptor verifies that parsing raw HTML does not
+activate its image/frame/style requests. Tests cover iframe replacement/disposal
+and selection detection so automatic refresh does not interrupt selected text.
+
+The backend tests verify stored presentation is preserved only in the checked
+display response, with existing composer/history sanitization unchanged and
+internal notes excluded from an extracted customer inquiry. There is no filename
+guessing for unresolved MIME CIDs. Upstream-sanitized or missing source material
+cannot be recreated.
+
+The local environment has jsdom and a static document renderer, but no usable
+Chromium executable. Synthetic visual previews show the actual generated email
+HTML rendered as an isolated document; they are not live ERPNext screenshots or
+proof of browser security enforcement. Deployment acceptance remains necessary.
+
 ## 0.3.3 — approved conversation design across 11 documents
 
 Recorded 5 December 2026 after the user approved the 20-screen design review.

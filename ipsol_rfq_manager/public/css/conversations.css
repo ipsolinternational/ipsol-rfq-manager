@@ -41,6 +41,8 @@
 .ipsol-conversations .ipsol-mail-meta table {margin-top:7px;border-collapse:collapse;}
 .ipsol-conversations .ipsol-mail-meta td {padding:3px 9px 3px 0;vertical-align:top;}
 .ipsol-conversations .ipsol-mail-body {padding:13px 15px;overflow-wrap:anywhere;font-size:13px;line-height:1.55;overflow-x:auto;color:var(--text-color,#243247);}
+.ipsol-conversations .ipsol-mail-body.ipsol-mail-formatted {padding:0;background:#fff;overflow:hidden;}
+.ipsol-conversations .ipsol-email-frame {display:block;width:100%;border:0;background:#fff;min-height:100px;color-scheme:light;}
 .ipsol-conversations .ipsol-mail-body img, .ipsol-conversation-composer .ipsol-history-preview img {max-width:100%;height:auto;}
 .ipsol-conversations .ipsol-mail-body table {max-width:100%;}
 .ipsol-conversations .ipsol-mail-body blockquote {margin:12px 0 0;padding-left:14px;border-left:2px solid #d8e0ea;}
@@ -62,5 +64,6 @@
  .ipsol-conversations .ipsol-thread-title {flex-basis:calc(100% - 28px);}
  .ipsol-conversations .ipsol-thread-status {max-width:100%;margin-left:22px;flex-direction:row;align-items:center;text-align:left;flex-wrap:wrap;}
  .ipsol-conversations .ipsol-mail-header,.ipsol-conversations .ipsol-mail-body {padding:11px;}
+ .ipsol-conversations .ipsol-mail-body.ipsol-mail-formatted {padding:0;}
  .ipsol-conversations .ipsol-thread-body {padding:8px;}
 }
