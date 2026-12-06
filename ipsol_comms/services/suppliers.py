@@ -16,6 +16,8 @@ RESPONSE_STATUSES = (
 def validate_supplier(doc, method=None):
     groups = [doc.get("supplier_group")] + [r.supplier_group for r in doc.get("custom_ipsol_additional_groups") or []]
     groups = [v for v in groups if v]
+    if len(groups) > 11:
+        frappe.throw("Maximum one primary plus ten additional Supplier Groups.")
     if len(groups) != len(set(groups)):
         frappe.throw("Primary and additional supplier groups must not contain duplicates.")
     for value in groups:
@@ -28,13 +30,20 @@ def fetch_suppliers(rfq, groups, countries=None, business_type=None, verificatio
     doc = safe_scope("Request for Quotation", rfq, "write")
     groups = frappe.parse_json(groups)
     countries = frappe.parse_json(countries or "[]")
-    if not isinstance(groups, list) or not 1 <= len(groups) <= 10 or any(not isinstance(g, str) for g in groups):
-        frappe.throw("Select 1 to 10 Supplier Groups.")
-    if not isinstance(countries, list) or len(countries) > 20:
-        frappe.throw("Choose up to 20 countries.")
+    if (not isinstance(groups, list) or not 1 <= len(groups) <= 11 or
+            any(not isinstance(g, str) or not g.strip() for g in groups) or
+            len(groups) != len(set(groups))):
+        frappe.throw("Select up to 11 unique Supplier Groups (primary plus 10 additional).")
+    if (not isinstance(countries, list) or len(countries) > 10 or
+            any(not isinstance(c, str) or not c.strip() for c in countries) or
+            len(countries) != len(set(countries))):
+        frappe.throw("Choose up to 10 unique countries.")
     for group in groups:
         if not frappe.db.exists("Supplier Group", group):
             frappe.throw("Invalid Supplier Group: " + group)
+    for country in countries:
+        if not frappe.db.exists("Country", country):
+            frappe.throw("Invalid Country: " + country)
     filters = {"disabled": 0, "prevent_rfqs": 0}
     if countries:
         filters["country"] = ["in", countries]
@@ -79,8 +88,8 @@ def set_classification(rfq, supplier, groups, verification=None, business_type=N
     doc = frappe.get_doc("Supplier", supplier)
     doc.check_permission("write")
     values = frappe.parse_json(groups)
-    if not isinstance(values, list) or not 1 <= len(values) <= 10 or len(values) != len(set(values)):
-        frappe.throw("Select 1 to 10 unique supplier groups.")
+    if not isinstance(values, list) or not 1 <= len(values) <= 11 or len(values) != len(set(values)):
+        frappe.throw("Select one primary Supplier Group and up to 10 unique additional groups.")
     if not (reason or "").strip():
         frappe.throw("Explain why this supplier classification is changing.")
     before = [doc.supplier_group] + [r.supplier_group for r in doc.get("custom_ipsol_additional_groups") or []]

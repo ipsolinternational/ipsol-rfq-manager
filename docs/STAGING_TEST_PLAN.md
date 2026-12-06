@@ -70,3 +70,15 @@ Staging results, logs and screenshots reviewed by owner. Only after approval ena
 - [ ] Verify RFQ Email Dispatch Status displays delivery rows, pending/sent/errors and disabled-sending warning.
 - [ ] Set response status manually with no incoming supplier email: zero-reply reminder still eligible unless manually held; any actual reply stops it.
 - [ ] Count failed and rejected app SMTP attempts against the hourly reservation window; no retry storm.
+
+## H. v0.2 regression — conversation integrity and tile usability
+
+- [ ] Customer RFQ number subject-only, body-only, internal staff forward, original customer email and Message-ID reply children all auto-link after background indexing.
+- [ ] RFQ identifier in subject, body and replies auto-indexes the correct supplier; an ambiguous address/reference remains Review and does not leak into another supplier or company.
+- [ ] Unlink one email in Opportunity and one in RFQ, wait for scheduled backfill, and confirm neither returns until explicitly restored; original Communication remains in ERPNext.
+- [ ] Supplier tiles sort newest received replies first, show all 500 without Show More, and filter by supplier/email and response status.
+- [ ] Verify Supplier Quotation number in collapsed tile header, response status top-right, unread bottom-right; clicking opens the correct draft.
+- [ ] After an incoming reply, the active list-view counters update; standard ERPNext status is unchanged. Check shared-team list unread semantics and per-user tile unread separately.
+- [ ] Manual zero-reply reminder for one and all suppliers: initial email must be Sent, no received replies, no more than two total; 24-hour spacing between manually triggered stages; application quota enforced.
+- [ ] Company sender: IPSOL proc@ipsol-intl.com, NIKEON proc@ngt-fzco.ae, with correct Email Account/company mapping. Cross-company sender choices are rejected.
+- [ ] Supplier has primary + ten additional Supplier Groups. Fetch 11 selected groups, Poland + Italy, 10-country maximum, no duplicated suppliers.

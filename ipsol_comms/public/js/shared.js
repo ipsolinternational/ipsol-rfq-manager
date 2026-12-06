@@ -1,4 +1,4 @@
-/* IPSOL Communications v0.1 — app asset, not a Client Script. */
+/* IPSOL Communications v0.2 — app asset, not a Client Script. */
 (function () {
     "use strict";
     if (window.ipsolComms) return;
@@ -18,6 +18,62 @@
     const unique = (arr) => [...new Set(arr.filter(Boolean))];
     const listOptions = (doctype) => (q) => frappe.db.get_link_options(doctype, q);
     const state = new Map();
+
+    // Start company-scoped historical matching whenever a document is opened.
+    // Matching runs on the server's background worker; users should never need
+    // to manually search a reference or press an import button.
+    function autoSync(frm, doctype) {
+        const name = frm.doc.name;
+        const key = `${doctype}:${name}`;
+        const last = state.get(key) || 0;
+        if (Date.now() - last < 300000) return;
+        state.set(key, Date.now());
+        call("matching.request_backfill", {doctype, name}).then(() => {
+            [4500, 13000].forEach(delay => setTimeout(() => {
+                if (window.cur_frm !== frm || frm.doc.name !== name || frm.is_dirty()) return;
+                // Keep an actively read email open; otherwise refresh counters
+                // after background matching has indexed older correspondence.
+                const field = doctype === "Opportunity" ? "custom_customer_email_threads" : "custom_supplier_email_threads";
+                const root = frm.fields_dict[field]?.$wrapper;
+                if (!root || root.find(".ipsol-tile[open] .ipsol-email-frame").length) return;
+                if (doctype === "Opportunity") renderCustomer(frm);
+                else renderRFQ(frm);
+            }, delay));
+        }).catch(() => { /* Conversation still loads using already-linked emails. */ });
+    }
+
+    // One realtime listener per Desk browser tab. New matched emails update
+    // dashboards and supplier ordering automatically without a page reload.
+    // Never discard an email a user currently has expanded and is reading.
+    if (frappe.realtime?.on) {
+        let refreshTimer = null;
+        frappe.realtime.on("ipsol_comms_counter_update", (event) => {
+            const frm=window.cur_frm;
+            if (!frm || frm.is_new() || frm.is_dirty() || event?.doctype!==frm.doc.doctype) return;
+            if (!(["Opportunity","Request for Quotation"].includes(frm.doc.doctype))) return;
+            if (refreshTimer) clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(() => {
+                refreshTimer=null;
+                const field=frm.doc.doctype==="Opportunity" ?
+                    "custom_customer_email_threads" : "custom_supplier_email_threads";
+                const root=frm.fields_dict[field]?.$wrapper;
+                if (!root) return;
+                if (root.find(".ipsol-tile[open] .ipsol-email-frame").length) {
+                    let notice=root.children(".ipsol-update-notice");
+                    if (!notice.length) notice=$("<div class='ipsol-update-notice ipsol-info'>")
+                        .prependTo(root);
+                    notice.empty().append($("<span>").text(__("A conversation update is available.")))
+                        .append(btn("Refresh conversations", () => {
+                            if (frm.doc.doctype==="Opportunity") renderCustomer(frm);
+                            else renderRFQ(frm);
+                        }));
+                    return;
+                }
+                if (frm.doc.doctype==="Opportunity") renderCustomer(frm);
+                else renderRFQ(frm);
+            }, 1800);
+        });
+    }
 
     function frameWithHTML(container, html) {
         // No scripts or browser interaction in untrusted messages. Source remains
@@ -160,11 +216,12 @@
         dlg.fields_dict.sender.refresh();
     }
 
-    async function messageList(frm, scope, supplier, holder, section=null) {
-        const rows = await call("conversations.headers", {doctype:scope, name:frm.doc.name,
+    async function messageList(frm, scope, supplier, holder, section=null, prefetched=null) {
+        const rows = prefetched || await call("conversations.headers", {doctype:scope, name:frm.doc.name,
             supplier, section, start:0, page_length:40});
         holder.empty();
-        async function addRows(data) {
+        async function addRows(data, openNewest=false) {
+            let first = null;
             for (const m of data) {
                 const card = $("<div class='ipsol-email'>").appendTo(holder);
                 const top = $("<div class='ipsol-top'>").appendTo(card);
@@ -172,11 +229,30 @@
                     .append($("<div class='ipsol-muted'>").text(`${m.subject || "(No subject)"} · ${m.communication_date || m.creation || ""}`))
                     .appendTo(top);
                 if (m.unread) $("<span class='ipsol-unread'>").text(__("NEW")).appendTo(top);
+                if (m.forwarded_copy) $("<span class='ipsol-info'>").text(
+                    __("Customer inquiry forwarded by our team; reply address must be checked")
+                ).appendTo(card);
                 const actions = $("<div class='ipsol-actions'>").appendTo(card);
-                btn("Read formatted email", () => showMessage(frm,scope,supplier,m,body)).appendTo(actions);
-                btn("Reply", () => compose(frm,scope,supplier,m,"reply")).appendTo(actions);
-                btn("Reply All", () => compose(frm,scope,supplier,m,"replyall")).appendTo(actions);
+                btn("Show / Hide Formatted Email", () => showMessage(frm,scope,supplier,m,body)).appendTo(actions);
+                // A forwarded CRM email is FROM an internal employee. Avoid
+                // replying to that employee while pretending it is customer.
+                if (!m.forwarded_copy) {
+                    btn("Reply", () => compose(frm,scope,supplier,m,"reply")).appendTo(actions);
+                    btn("Reply All", () => compose(frm,scope,supplier,m,"replyall")).appendTo(actions);
+                }
                 btn("Forward", () => compose(frm,scope,supplier,m,"forward")).appendTo(actions);
+                btn("Unlink Email", () => {
+                    frappe.confirm(__("Remove this email from this conversation? The original email will remain in ERPNext and you can restore it later."),
+                        async () => {
+                            try {
+                                await call("conversations.manual_link", {doctype:scope,
+                                    name:frm.doc.name,communication:m.name,action:"Excluded",
+                                    reason:"Removed by employee after review"});
+                                alert("Email unlinked; original Communication preserved.");
+                                reload(frm,scope);
+                            } catch(err) { frappe.msgprint(__("Could not unlink the email.")); }
+                        });
+                }).appendTo(actions);
                 btn(m.action_status === "Needs Reply" ? "Mark Answered" : "Needs Reply", async () => {
                     const status = m.action_status === "Needs Reply" ? "Replied" : "Needs Reply";
                     await call("conversations.set_team_action", {doctype:scope, name:frm.doc.name,
@@ -184,9 +260,13 @@
                     m.action_status = status; alert("Team action status updated");
                 }).appendTo(actions);
                 const body = $("<div>").appendTo(card);
+                if (!first) first = {m, body};
             }
+            // Clicking the supplier/customer tile immediately opens the newest
+            // formatted email; no second "Read" click and no manual reference.
+            if (openNewest && first) await showMessage(frm,scope,supplier,first.m,first.body);
         }
-        await addRows(rows.rows || []);
+        await addRows(rows.rows || [], true);
         if (rows.next !== null && rows.next !== undefined) {
             let next = rows.next;
             const loadBtn = btn("Load older emails", async () => {
@@ -197,7 +277,9 @@
                 if (next == null) loadBtn.remove();
             }, "btn-default btn-sm").appendTo(holder);
         }
-        if (!rows.total) $("<p class='ipsol-muted'>").text(__("No linked emails. Search or link a message for review.")).appendTo(holder);
+        if (!rows.total) $("<p class='ipsol-muted'>").text(
+            __("No linked emails yet. Reference and email-thread matching is running in the background.")
+        ).appendTo(holder);
     }
 
     async function classifySupplier(frm, supplier) {
@@ -208,7 +290,7 @@
             fields:[
                 {fieldtype:"Link",fieldname:"primary",label:__("Primary Supplier Group"),
                  options:"Supplier Group",reqd:1,default:current[0]},
-                {fieldtype:"MultiSelectList",fieldname:"additional",label:__("Additional Supplier Groups"),
+                {fieldtype:"MultiSelectList",fieldname:"additional",label:__("Additional Supplier Groups — max 10"),
                  get_data:listOptions("Supplier Group"),default:current.slice(1)},
                 {fieldtype:"Select",fieldname:"verification",label:__("Verification"),
                  options:"Unverified\nVerified\nPreferred\nBlocked",default:data.verification||"Unverified"},
@@ -219,6 +301,7 @@
             ],primary_action_label:__("Save Classification"),
             primary_action:async(v)=>{
                 const groups=unique([v.primary,...(v.additional||[]).map(x=>typeof x==="object"?x.value:x)]);
+                if (groups.length > 11) { frappe.msgprint(__("Maximum 10 additional supplier groups.")); return; }
                 try { await call("suppliers.set_classification", {rfq:frm.doc.name,supplier,groups:JSON.stringify(groups),
                     verification:v.verification,business_type:v.business_type,notes:v.notes,reason:v.reason});
                     dlg.hide();alert("Supplier classification saved"); }
@@ -257,8 +340,56 @@
         return root;
     }
 
+    async function restoreUnlinked(frm, scope) {
+        let entries;
+        try { entries = await call("conversations.excluded_headers", {doctype:scope, name:frm.doc.name}); }
+        catch (e) { frappe.msgprint(__("Cannot list unlinked emails.")); return; }
+        const dlg = new frappe.ui.Dialog({title:__("Restore Unlinked Emails"),size:"large",
+            fields:[{fieldtype:"HTML",fieldname:"entries"}]});
+        dlg.show();
+        const area=dlg.fields_dict.entries.$wrapper.empty();
+        if(!entries.length) { area.text(__("No manually unlinked emails on this document.")); return; }
+        for (const entry of entries) {
+            const line=$("<div class='ipsol-email'>").appendTo(area);
+            $("<strong>").text(entry.subject||"(No subject)").appendTo(line);
+            $("<div class='ipsol-muted'>").text(`${entry.sender||""} · ${entry.communication_date||""}`).appendTo(line);
+            btn("Restore Email", ()=> {
+                const doRestore=async (supplier=null)=> {
+                    try {
+                        await call("conversations.manual_link",{doctype:scope,name:frm.doc.name,
+                            communication:entry.name,action:"Included",supplier,
+                            reason:"Restored by employee after review"});
+                        dlg.hide();alert("Email restored to conversation");reload(frm,scope);
+                    } catch (e) { frappe.msgprint(__("Could not restore the email.")); }
+                };
+                if(scope==="Request for Quotation" && !entry.is_internal) {
+                    frappe.prompt([{fieldtype:"Link",fieldname:"supplier",label:__("Supplier on this RFQ"),
+                        options:"Supplier",reqd:1}],v=>doRestore(v.supplier),
+                        __("Restore Supplier Email"),__("Restore"));
+                } else doRestore();
+            }).appendTo(line);
+        }
+    }
+
+    async function manualReminder(frm,supplier=null) {
+        const target=supplier?__("this supplier"):__("all eligible zero-reply suppliers");
+        frappe.confirm(__("Queue the next available reminder for {0}? Only suppliers with no received replies are eligible, and no supplier can receive more than two reminders.",[target]),
+            async ()=>{
+                try {
+                    const result=await call("dispatch.queue_manual_reminders",{
+                        rfq:frm.doc.name,supplier:supplier||null
+                    });
+                    const paused=result.sending_enabled ? "" : " Sending is currently paused in IPSOL Comms Settings.";
+                    frappe.msgprint(__("Queued {0} reminder(s); {1} suppliers skipped.{2}",[
+                        result.queued,(result.skipped||[]).length,paused]));
+                    renderRFQ(frm);
+                }catch(e){frappe.msgprint(__("Unable to queue reminders. Review the initial-send status and company email configuration."));}
+            });
+    }
+
     async function renderCustomer(frm) {
         const root=shell(frm,"custom_customer_email_threads"); if (!root) return;
+        autoSync(frm,"Opportunity");
         const ticket=frm.doc.name;
         root.empty().append($("<p class='ipsol-muted'>").text(__("Loading customer conversations...")));
         try {
@@ -270,20 +401,29 @@
             const actions=$("<div class='ipsol-actions'>").appendTo(top);
             btn("Compose",()=>compose(frm,"Opportunity",null,null,"new"),"btn-primary btn-sm").appendTo(actions);
             btn("Refresh",()=>renderCustomer(frm),"btn-default btn-sm").appendTo(actions);
-            btn("Search & Link",()=>searchAndLink(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
+            btn("Review unmatched emails",()=>searchAndLink(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
+            btn("Link Email (Manual)",()=>searchAndLink(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
+            btn("Restore Unlinked",()=>restoreUnlinked(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
             const kpis=$("<div class='ipsol-kpis'>").appendTo(root);
             kpi(kpis,summary.customer_received,"Customer replies");
             kpi(kpis,summary.unread,"My unread");
             kpi(kpis,summary.needs_reply,"Needs team reply");
             kpi(kpis,summary.internal,"Internal emails");
+            kpi(kpis,summary.forwarded_customer||0,"Forwarded customer inquiries");
             const box=$("<div class='ipsol-info'>").appendTo(root);
-            box.text(__("Customer replies, internal forwards and unrelated supplier messages remain separately identified. Company and RFQ matching are enforced server-side."));
+            box.text(__("Emails are matched automatically by Customer RFQ number and reply thread. Internal CRM forwards remain in Internal Team Emails; the forwarded original also appears in Customer Threads with a clear label."));
+            const internalPreload = call("conversations.headers", {doctype:"Opportunity",name:ticket,
+                section:"internal",start:0,page_length:40}).catch(()=>null);
             for (const [section,caption] of [["customer","Customer Email Threads"],["internal","Internal Team Email Threads"]]) {
                 const tile=$("<details class='ipsol-tile'>").prop("open",section==="customer").appendTo(root);
                 $("<summary>").append($("<strong>").text(__(caption))).appendTo(tile);
                 const list=$("<div class='ipsol-detail'>").appendTo(tile);
                 let loaded=false;
-                const load=async()=>{if(loaded)return;loaded=true;await messageList(frm,"Opportunity",null,list,section);};
+                const load=async()=>{
+                    if(loaded)return;loaded=true;
+                    await messageList(frm,"Opportunity",null,list,section,
+                        section==="internal" ? await internalPreload : null);
+                };
                 tile.on("toggle",()=>{if(tile.prop("open"))load();});
                 if(section==="customer")await load();
             }
@@ -320,6 +460,7 @@
 
     async function renderRFQ(frm) {
         const root=shell(frm,"custom_supplier_email_threads"); if(!root)return;
+        autoSync(frm,"Request for Quotation");
         const ticket=frm.doc.name;
         root.empty().append($("<p class='ipsol-muted'>").text(__("Loading supplier conversation summaries...")));
         try {
@@ -334,8 +475,11 @@
             const actions=$("<div class='ipsol-actions'>").appendTo(top);
             btn("Refresh",()=>renderRFQ(frm),"btn-default btn-sm").appendTo(actions);
             btn("Email Dispatch Status",()=>dispatchMonitor(frm),"btn-default btn-sm").appendTo(actions);
-            btn("Search & Link",()=>searchAndLink(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
+            btn("Review unmatched emails",()=>searchAndLink(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
+            btn("Link Email (Manual)",()=>searchAndLink(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
             btn("Possible Replies",()=>possibleReplies(frm),"btn-default btn-sm").appendTo(actions);
+            btn("Restore Unlinked",()=>restoreUnlinked(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
+            btn("Send Reminders to Zero-Reply Suppliers",()=>manualReminder(frm),"btn-default btn-sm").appendTo(actions);
             const kpis=$("<div class='ipsol-kpis'>").appendTo(root);
             kpi(kpis,summary.counts.suppliers,"Suppliers on RFQ");
             kpi(kpis,summary.counts.responded,"Suppliers replied");
@@ -348,58 +492,111 @@
             kpi(kpis,deliveries.counts.Error||0,"Sending errors");
             const info=$("<div class='ipsol-info'>").appendTo(root);
             info.text(__("Zero-reply suppliers receive only Day 3 / Day 7 reminders, maximum two. Sending quota: 120 RFQ recipient attempts/hour and 180 app-controlled domain attempts/hour."));
-            if(!summary.tiles.length){$("<p>").text(__("No suppliers selected. Use Fetch Suppliers before submitting.")) .appendTo(root);return;}
+            if(!summary.tiles.length){$("<p>").text(__("No suppliers selected. Use Fetch Suppliers before submitting.")) .appendTo(root);}
             const tiles = summary.tiles || [];
-            let visible = 0;
-            const renderBatch = () => {
-                const batch = tiles.slice(visible, visible + 40);
-                visible += batch.length;
-                batch.forEach(s => renderOne(s));
-                moreBtn.toggle(visible < tiles.length);
-            };
-            function renderOne(s){
-                const tile=$("<details class='ipsol-tile'>").appendTo(root);
-                const head=$("<summary>").appendTo(tile);
-                const line=$("<div class='ipsol-top'>").appendTo(head);
-                $("<div>").append($("<strong>").text(s.supplier))
-                    .append($("<div class='ipsol-muted'>").text(
-                        `${s.replies} supplier reply(s) · ${s.total} total email(s) · ${s.email||""}`)).appendTo(line);
-                if(s.unread)$("<span class='ipsol-unread'>").text(s.unread+" new").appendTo(line);
-                $("<div class='ipsol-muted'>").text(`Status: ${s.status} · Supplier quotations: ${(s.quotations||[]).length}`)
-                    .appendTo(head);
-                const detail=$("<div class='ipsol-detail'>").appendTo(tile);
-                const actions=$("<div class='ipsol-actions'>").appendTo(detail);
-                btn("Compose",()=>compose(frm,"Request for Quotation",s.supplier,null,"new"),"btn-primary btn-xs").appendTo(actions);
-                btn("Response Status",()=>changeSupplierStatus(frm,s.supplier,s.status)).appendTo(actions);
-                btn("Manage Classification",()=>classifySupplier(frm,s.supplier)).appendTo(actions);
-                btn("Supplier Quotations",()=>{
-                    const d=new frappe.ui.Dialog({title:__("Supplier Quotations: ")+s.supplier,
-                        fields:[{fieldtype:"HTML",fieldname:"items"}]});d.show();
-                    const area=d.fields_dict.items.$wrapper.empty();
-                    if(!(s.quotations||[]).length)area.text(__("No quotation yet. Mark Quotation Received to create a draft."));
-                    (s.quotations||[]).forEach(q=>{
-                        $("<div class='ipsol-email'>").append($("<a>")
-                            .attr("href",`/app/supplier-quotation/${encodeURIComponent(q.name)}`)
-                            .text(q.name+(q.docstatus===0?" (Draft)":" (Submitted)"))).appendTo(area);
-                    });
-                }).appendTo(actions);
-                if((s.quotations||[]).length){
-                    s.quotations.forEach(q=>{
-                        const link=$("<a class='btn btn-default btn-xs'>").text(q.name);
-                        link.attr("href",`/app/supplier-quotation/${encodeURIComponent(q.name)}`).appendTo(actions);
-                    });
+            // Preload headers for the most active supplier tiles in the
+            // background, not 500 complete email bodies at page load.
+            const prefetched = new Map();
+            for (const s of tiles.slice(0, 6)) {
+                prefetched.set(s.supplier, call("conversations.headers", {
+                    doctype:"Request for Quotation",name:ticket,supplier:s.supplier,
+                    start:0,page_length:40
+                }).catch(()=>null));
+            }
+            const internalTile=$('<details class="ipsol-tile">').appendTo(root);
+            $("<summary>").append($("<strong>").text(__("Internal RFQ Team Discussion")))
+                .appendTo(internalTile);
+            const internalBody=$("<div class='ipsol-detail'>").appendTo(internalTile);
+            const internalPreload=call("conversations.headers", {doctype:"Request for Quotation",
+                name:ticket,section:"internal",start:0,page_length:40}).catch(()=>null);
+            let internalLoaded=false;
+            internalTile.on("toggle",async()=>{
+                if (!internalTile.prop("open") || internalLoaded) return;
+                internalLoaded=true;
+                await messageList(frm,"Request for Quotation",null,internalBody,"internal",
+                    await internalPreload);
+            });
+            // All supplier headers are available immediately. Only mail headers
+            // for recently active tiles are prefetched; email bodies remain lazy.
+            const searchRow=$("<div class='ipsol-filters'>").appendTo(root);
+            const search=$("<input type='search' class='form-control input-sm' placeholder='Search supplier or email...'>")
+                .attr("aria-label",__("Search supplier conversation tiles")).appendTo(searchRow);
+            const filter=$("<select class='form-control input-sm' aria-label='Filter supplier response status'>")
+                .appendTo(searchRow);
+            const choices=["All statuses",...unique(tiles.map(x=>x.status||"Awaiting Reply"))];
+            choices.forEach(v=>$("<option>").val(v).text(v).appendTo(filter));
+            const matchesLabel=$("<span class='ipsol-muted'>").appendTo(searchRow);
+            const supplierList=$("<div class='ipsol-supplier-list'>").appendTo(root);
+            const entries=[];
+            const applyFilters=()=>{
+                const query=text(search.val()).trim().toLowerCase();
+                const status=text(filter.val());
+                let count=0;
+                for(const entry of entries){
+                    const match=(!query||entry.key.includes(query)) &&
+                        (status==="All statuses"||entry.status===status);
+                    entry.tile.toggle(match);
+                    if(match)count++;
                 }
+                matchesLabel.text(`${count} of ${entries.length} supplier tile(s)`);
+            };
+            search.on("input",applyFilters);
+            filter.on("change",applyFilters);
+            for(const s of tiles) {
+                const tile=$("<details class='ipsol-tile'>").appendTo(supplierList);
+                entries.push({tile,status:s.status||"Awaiting Reply",
+                    key:`${s.supplier||""} ${s.email||""} ${s.status||""} ${(s.quotations||[]).map(q=>q.name).join(" ")}`.toLowerCase()});
+                const head=$("<summary>").appendTo(tile);
+                const header=$("<div class='ipsol-supplier-header'>").appendTo(head);
+                const left=$("<div class='ipsol-supplier-header-main'>").appendTo(header);
+                $("<strong>").text(s.supplier).appendTo(left);
+                $("<div class='ipsol-muted'>").text(
+                    `${s.replies} supplier reply(s) · ${s.total} total email(s) · ${s.email||""}`
+                ).appendTo(left);
+                // A draft quotation number must be visible without opening tile.
+                const quotationLine=$("<div class='ipsol-quotation-refs'>").appendTo(left);
+                for (const q of (s.quotations||[])) {
+                    $("<a>").attr("href",frappe.utils.get_form_link("Supplier Quotation",q.name))
+                        .text(`${q.name} (${q.docstatus===0?"Draft":"Submitted"})`)
+                        .on("click",ev=>ev.stopPropagation()).appendTo(quotationLine);
+                }
+                const meta=$("<div class='ipsol-supplier-status-corner'>").appendTo(header);
+                $("<span class='ipsol-response-label'>").text(s.status||"Awaiting Reply").appendTo(meta);
+                $("<span class='ipsol-muted'>").text(s.last_reply?`Last reply: ${s.last_reply}`:"No supplier reply")
+                    .appendTo(meta);
+                $("<span class='ipsol-new-count'>").text(`${s.unread||0} new / unread`)
+                    .toggleClass("ipsol-has-unread",Boolean(s.unread)).appendTo(meta);
+                const detail=$("<div class='ipsol-detail'>").appendTo(tile);
+                const buttons=$("<div class='ipsol-actions'>").appendTo(detail);
+                btn("Compose",()=>compose(frm,"Request for Quotation",s.supplier,null,"new"),"btn-primary btn-xs")
+                    .appendTo(buttons);
+                btn("Response Status",()=>changeSupplierStatus(frm,s.supplier,s.status)).appendTo(buttons);
+                btn("Manage Classification",()=>classifySupplier(frm,s.supplier)).appendTo(buttons);
+                if(!s.replies) btn("Send Reminder Now",()=>manualReminder(frm,s.supplier)).appendTo(buttons);
+                btn("Supplier Quotations",()=>{
+                    const dlg=new frappe.ui.Dialog({title:__("Supplier Quotations: ")+s.supplier,
+                        fields:[{fieldtype:"HTML",fieldname:"items"}]});dlg.show();
+                    const area=dlg.fields_dict.items.$wrapper.empty();
+                    if(!(s.quotations||[]).length)area.text(__("No quotation yet. Mark Quotation Received to create a draft."));
+                    for(const q of s.quotations||[]) {
+                        $("<div class='ipsol-email'>").append($("<a>")
+                            .attr("href",frappe.utils.get_form_link("Supplier Quotation",q.name))
+                            .text(`${q.name} (${q.docstatus===0?"Draft":"Submitted"})`)).appendTo(area);
+                    }
+                }).appendTo(buttons);
                 const messages=$("<div>").appendTo(detail);
                 let loaded=false;
                 tile.on("toggle",async()=>{
-                    if(!tile.prop("open") || loaded)return;
+                    if(!tile.prop("open")||loaded)return;
                     loaded=true;
-                    messages.text(__("Loading email headers..."));
-                    await messageList(frm,"Request for Quotation",s.supplier,messages);
+                    messages.text(__("Opening conversation..."));
+                    try {
+                        await messageList(frm,"Request for Quotation",s.supplier,messages,null,
+                            prefetched.has(s.supplier) ? await prefetched.get(s.supplier) : null);
+                    }catch(err){ loaded=false;messages.text(__("Cannot open conversation; retry by closing and reopening tile.")); }
                 });
             }
-            const moreBtn = btn("Show more suppliers", renderBatch, "btn-default btn-sm").appendTo(root);
-            renderBatch();
+            applyFilters();
         }catch(err){root.empty().text(__("Unable to load supplier conversations. Check company permissions and app logs."));}
     }
 
@@ -486,5 +683,5 @@
     }
 
     window.ipsolComms={renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
-        classifySupplier,searchAndLink,alert,call,esc};
+        classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc};
 })();

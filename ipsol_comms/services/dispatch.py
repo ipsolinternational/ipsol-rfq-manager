@@ -13,7 +13,7 @@ from frappe.utils import add_days, add_to_date, now_datetime, validate_email_add
 from frappe.utils.html_utils import sanitize_html
 from frappe.core.doctype.communication.email import make
 
-from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, resolve_sender, safe_scope
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, resolve_sender, safe_scope, required_company_rfq_sender, default_rfq_account
 from ipsol_comms.services.policy import allow_attempt, domain_of, reminder_due, permanent_smtp_reject
 from ipsol_comms.services.matching import ensure_link
 
@@ -23,7 +23,15 @@ def settings():
 
 
 def _sender_for_rfq(doc):
+    """Use the verified IPSOL or NIKEON procurement mailbox for every RFQ."""
+    required = required_company_rfq_sender(doc.company)
     account = doc.get("custom_ipsol_sender_account")
+    if required:
+        valid_account = default_rfq_account(doc.company)  # validates enabled + mapped
+        if account and account != valid_account:
+            frappe.throw("RFQs must use the Email Account for " + required +
+                         ". Select the NIKEON procurement account and save.")
+        return required
     if not account:
         frappe.throw("Set RFQ Outgoing Email Account before submitting a supplier RFQ.")
     email = frappe.db.get_value("Email Account", account, "email_id")
@@ -31,6 +39,15 @@ def _sender_for_rfq(doc):
         frappe.throw("Selected RFQ Email Account has no email address.")
     resolve_sender(doc.company, email)
     return email.lower()
+
+
+@frappe.whitelist()
+def default_sender_account(company):
+    """Provide the RFQ form with the company's authorized procurement account."""
+    if not company or not frappe.has_permission("Company", doc=company, ptype="read"):
+        frappe.throw("Company access required", frappe.PermissionError)
+    name = default_rfq_account(company)
+    return {"account": name, "email": required_company_rfq_sender(company)} if name else None
 
 
 def _rfq_subject(doc):
@@ -349,10 +366,93 @@ def schedule_reminders():
                     "<p>Best regards,<br>Procurement Team</p>")
             _new_delivery(source=item.rfq, reference_doctype="Request for Quotation",
                 reference_name=item.rfq, company=item.company, supplier=item.supplier,
-                stage=stage, sender=item.from_email, to=item.to_email,
+                stage=stage, sender=_sender_for_rfq(rfq), to=item.to_email,
                 subject="Re: " + subject.removeprefix("Re: "), html=body,
                 reply_to=item.communication)
     frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
+
+
+
+def _reminder_template(rfq):
+    reference = str(rfq.get("custom_internal_rfq_no") or rfq.name)
+    return ("<p>Dear Supplier,</p><p>We are following up on RFQ "
+            + frappe.utils.escape_html(reference)
+            + ". Please share your quotation or confirmation at your earliest convenience.</p>"
+              "<p>Best regards,<br>Procurement Team</p>")
+
+
+@frappe.whitelist(methods=["POST"])
+def queue_manual_reminders(rfq, supplier=None):
+    """Queue at most one *next* reminder for each zero-reply invited supplier.
+
+    Manual reminders consume the same two stages and hourly quotas as scheduled
+    reminders. A pending/error stage is not silently retried. No email is sent
+    by the request; background sending remains subject to dispatch_enabled.
+    """
+    doc = safe_scope("Request for Quotation", rfq, "write")
+    if doc.docstatus != 1:
+        frappe.throw("Submit the RFQ before sending supplier reminders.")
+    if supplier and supplier not in {x.supplier for x in doc.suppliers}:
+        frappe.throw("Supplier does not belong to this RFQ.")
+    sender = _sender_for_rfq(doc)
+    allowed = {x.supplier for x in doc.suppliers if x.supplier and x.send_email}
+    suppliers = [supplier] if supplier else sorted(allowed)
+    created, skipped = [], []
+    for supplier_name in suppliers:
+        if supplier_name not in allowed:
+            skipped.append({"supplier": supplier_name, "reason": "RFQ email not enabled"})
+            continue
+        initial_rows = frappe.get_all("IPSOL Email Delivery", filters={
+            "rfq": rfq, "supplier": supplier_name, "stage": "Initial", "state": "Sent"},
+            fields=["to_email", "sent_at", "communication", "from_email"], limit_page_length=1)
+        if not initial_rows or not initial_rows[0].sent_at:
+            skipped.append({"supplier": supplier_name, "reason": "Initial RFQ email not confirmed sent"})
+            continue
+        initial = initial_rows[0]
+        row = next(x for x in doc.suppliers if x.supplier == supplier_name)
+        if row.get("custom_ipsol_hold_reminders"):
+            skipped.append({"supplier": supplier_name, "reason": "Reminders manually held"})
+            continue
+        if _has_supplier_reply(rfq, supplier_name, initial.to_email, initial.sent_at):
+            skipped.append({"supplier": supplier_name, "reason": "Supplier already replied"})
+            continue
+        master = frappe.get_doc("Supplier", supplier_name)
+        if (master.disabled or master.get("custom_ipsol_do_not_contact") or
+                master.get("custom_ipsol_email_health") == "Permanent Reject" or
+                master.get("custom_ipsol_verification") == "Blocked"):
+            skipped.append({"supplier": supplier_name, "reason": "Supplier blocked or email rejected"})
+            continue
+        prior = frappe.get_all("IPSOL Email Delivery", filters={
+            "rfq": rfq, "supplier": supplier_name, "stage": ["in", ["Reminder 1", "Reminder 2"]]},
+            fields=["stage", "state", "sent_at", "reserved_at"], limit_page_length=5)
+        already = {x.stage: x for x in prior}
+        if "Reminder 2" in already:
+            skipped.append({"supplier": supplier_name, "reason": "Maximum two reminders reached or queued"})
+            continue
+        if "Reminder 1" not in already:
+            stage, reply_to = "Reminder 1", initial.communication
+        else:
+            if already["Reminder 1"].state != "Sent":
+                skipped.append({"supplier": supplier_name, "reason": "Previous reminder not sent successfully"})
+                continue
+            # Avoid accidental rapid-fire reminders even for manual actions.
+            if already["Reminder 1"].sent_at and now_datetime() < add_days(already["Reminder 1"].sent_at, 1):
+                skipped.append({"supplier": supplier_name, "reason": "Previous reminder sent within 24 hours"})
+                continue
+            previous = frappe.db.get_value("IPSOL Email Delivery", {
+                "rfq": rfq, "supplier": supplier_name, "stage": "Reminder 1"}, "communication")
+            stage, reply_to = "Reminder 2", previous or initial.communication
+        new = _new_delivery(source=rfq, reference_doctype="Request for Quotation",
+            reference_name=rfq, company=doc.company, supplier=supplier_name,
+            stage=stage, sender=sender, to=initial.to_email,
+            subject="Re: " + _rfq_subject(doc).removeprefix("Re: "),
+            html=_reminder_template(doc), reply_to=reply_to)
+        created.append({"supplier": supplier_name, "stage": stage, "delivery": new.name})
+    if created:
+        doc.add_comment("Comment", "Manual zero-reply reminders queued: " + str(len(created)))
+        frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
+    return {"queued": len(created), "created": created, "skipped": skipped,
+            "sending_enabled": bool(settings().dispatch_enabled)}
 
 
 @frappe.whitelist()
@@ -374,6 +474,10 @@ def send_conversation(doctype, name, sender, to, subject, body_html,
                       cc=None, reply_to_communication=None, attachments=None, supplier=None):
     doc = safe_scope(doctype, name, "email")
     company = doc.get("company")
+    if doctype == "Request for Quotation":
+        required = required_company_rfq_sender(company)
+        if required and str(sender or "").strip().lower() != required:
+            frappe.throw("RFQ replies/forwards must be sent from " + required)
     resolve_sender(company, sender)
     tos = addr_list(to)
     ccs = addr_list(cc)

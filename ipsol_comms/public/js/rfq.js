@@ -1,5 +1,25 @@
+async function ipsolDefaultRfqSender(frm) {
+    if (!frm.doc.company || frm.doc.docstatus !== 0 || frm.__ipsolSenderCheck) return;
+    // Only fill an empty field; never silently replace a saved choice.
+    if (frm.doc.custom_ipsol_sender_account) return;
+    frm.__ipsolSenderCheck = true;
+    try {
+        const result = await frappe.call({
+            method: "ipsol_comms.services.dispatch.default_sender_account",
+            args: {company: frm.doc.company}
+        });
+        if (result.message?.account && !frm.doc.custom_ipsol_sender_account)
+            await frm.set_value("custom_ipsol_sender_account", result.message.account);
+    } catch(e) {
+        // A missing NIKEON outgoing account is reported again on submit;
+        // never silently switch companies or use a default ERPNext sender.
+    } finally {frm.__ipsolSenderCheck = false;}
+}
+
 frappe.ui.form.on("Request for Quotation", {
+    company(frm) {ipsolDefaultRfqSender(frm);},
     refresh(frm) {
+        ipsolDefaultRfqSender(frm);
         if (!window.ipsolComms) return;
         frm.add_custom_button(__("Fetch Suppliers (Multiple Groups)"), () => ipsolFetchSuppliers(frm), __("IPSOL Procurement"));
         if (!frm.is_new()) {
@@ -19,9 +39,10 @@ function ipsolFetchSuppliers(frm) {
     if (frm.doc.docstatus !== 0) { frappe.msgprint(__("Supplier selection is available on draft RFQs.")); return; }
     const dlg = new frappe.ui.Dialog({title:__("Find Suppliers by Multiple Product Groups"),size:"large",
         fields:[
-            {fieldtype:"MultiSelectList",fieldname:"groups",label:__("Supplier Groups"),reqd:1,
+            {fieldtype:"HTML",fieldname:"scope_hint",options:"<p class='text-muted'>Select up to 11 product groups (1 primary + 10 additional) and up to 10 countries, such as Poland and Italy. Suppliers matching any selected group and country are included, without duplicates.</p>"},
+            {fieldtype:"MultiSelectList",fieldname:"groups",label:__("Supplier Groups — max 11"),reqd:1,
                 get_data:q=>frappe.db.get_link_options("Supplier Group",q)},
-            {fieldtype:"MultiSelectList",fieldname:"countries",label:__("Countries"),
+            {fieldtype:"MultiSelectList",fieldname:"countries",label:__("Countries — max 10"),
                 get_data:q=>frappe.db.get_link_options("Country",q)},
             {fieldtype:"Select",fieldname:"business_type",label:__("Business Classification"),
                 options:"\nManufacturer\nTrader\nStockist\nManufacturer & Trader"},
@@ -30,6 +51,12 @@ function ipsolFetchSuppliers(frm) {
         ],primary_action_label:__("Fetch and Add Suppliers"),primary_action:async(v)=>{
             const groups=(v.groups||[]).map(x=>typeof x==="object"?x.value:x);
             const countries=(v.countries||[]).map(x=>typeof x==="object"?x.value:x);
+            if(!groups.length || groups.length>11 || new Set(groups).size!==groups.length){
+                frappe.msgprint(__("Select between 1 and 11 unique supplier groups."));return;
+            }
+            if(countries.length>10 || new Set(countries).size!==countries.length){
+                frappe.msgprint(__("Select no more than 10 unique countries."));return;
+            }
             try{
                 const data=await window.ipsolComms.call("suppliers.fetch_suppliers",{rfq:frm.doc.name,
                     groups:JSON.stringify(groups),countries:JSON.stringify(countries),

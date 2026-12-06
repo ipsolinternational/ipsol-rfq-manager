@@ -1,8 +1,21 @@
 # IPSOL / NIKEON Communications — Frappe ERPNext v16 app
 
-**Version:** 0.1.0 (staging candidate; NOT deployed and NOT production-approved)
+**Version:** 0.2.0 (staging candidate; NOT production-approved)
 
 This is a newly authored Frappe app. It does **not** restore the retired RFQ Manager package. Its Python import name is `ipsol_comms`.
+
+## v0.2 conversation and supplier workflow changes
+
+- Automatically search already imported Communications by exact **Customer RFQ #** and **RFQ number** in subject and body, native document links, existing link fields and reply-thread Message-ID. A background backfill runs when the document opens and when the RFQ/Opportunity reference or supplier list changes. Company and supplier identity checks prevent cross-company/cross-supplier false links. Ambiguous matches stay in Review, rather than silently attaching the wrong email.
+- Separate internal-only IPSOL/NIKEON messages from customer correspondence; label the initial staff-forwarded customer inquiry without pretending the staff sender is the customer. Show the latest formatted email as soon as the conversation tile is opened. Header prefetching is bounded so large RFQs remain responsive.
+- **Link / Unlink / Restore Email** in Opportunity and RFQ. Unlinking keeps the original Communication and records a document-level exclusion that automatic backfill cannot override; users can explicitly restore it.
+- Supplier tiles: **all** suppliers in a scrollable list (no Show More), supplier/email search and response-status filter, most recent received replies first, response status top right, Supplier Quotation numbers in the collapsed header and new/unread count at the bottom right.
+- **Send Reminder Now** for one zero-reply supplier or all eligible suppliers. Manual and automatic reminders share the same two stages, 120/180 hourly limits, and zero-reply eligibility; the initial RFQ must have been sent, and an already replied supplier is never eligible. Automatic schedule remains Day 3 / Day 7.
+- Required outgoing RFQ sender for **NIKEON**: `proc@ngt-fzco.ae`. Required outgoing RFQ sender for **IPSOL**: `proc@ipsol-intl.com`. Company-mapped, outgoing-enabled Email Accounts are required; the app never guesses a different account.
+- Supplier master supports **one primary + up to ten additional Supplier Groups**. RFQ selector supports **up to 11 selected groups** and **up to 10 countries**, e.g. Pipe Fittings + Valves in Poland + Italy.
+- Opportunity/RFQ list counters update on Communication matches and read/unlink events via debounced realtime refresh, with visible custom counter columns. Standard ERPNext status indicators remain untouched. The stored list unread count is a shared team counter; conversation panels also show individual-user unread counts.
+
+**IMPORTANT:** v0.2 passed offline tests only. The application has not been verified in a running Frappe Cloud bench with customer/supplier Email Accounts. Do not enable controlled dispatch until the portal-account, reminder and quota tests on staging pass.
 
 ## Functional scope
 

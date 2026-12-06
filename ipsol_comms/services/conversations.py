@@ -6,8 +6,8 @@ import frappe
 from frappe.utils import now_datetime
 from frappe.utils.html_utils import sanitize_html
 
-from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope
-from ipsol_comms.services.matching import ensure_link, recount
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender
+from ipsol_comms.services.matching import ensure_link, recount, _internal_message
 
 
 @frappe.whitelist()
@@ -15,8 +15,15 @@ def context(doctype, name):
     doc = safe_scope(doctype, name)
     company = doc.get("company")
     accounts = outgoing_accounts(company)
+    preferred = required_company_rfq_sender(company) if doctype == "Request for Quotation" else None
+    if preferred:
+        # Only the mapped procurement account is offered for company RFQs.
+        accounts = [account for account in accounts
+                    if account.email_id and account.email_id.lower() == preferred]
     return {"company": company, "accounts": [{"name": a.name, "email": a.email_id,
-        "signature": a.signature or ""} for a in accounts], "doctype": doctype, "name": name}
+        "signature": a.signature or ""} for a in accounts], "doctype": doctype,
+        "preferred_sender": preferred, "name": name}
+
 
 
 def _links(doctype, name, supplier=None, state="Included"):
@@ -31,9 +38,16 @@ def _links(doctype, name, supplier=None, state="Included"):
 def _base_headers(doctype, name, supplier, start, page_length, section=None):
     links = _links(doctype, name, supplier)
     if section == "internal":
-        links = [x for x in links if x.is_internal]
+        # RFQ emails between our team, with no uniquely identified supplier,
+        # are kept in a separate internal conversation instead of disappearing.
+        links = [x for x in links if x.is_internal and
+                 (doctype == "Opportunity" or not x.supplier)]
     elif section == "customer":
-        links = [x for x in links if not x.is_internal]
+        # The original customer message embedded inside the first internal
+        # CRM forward is displayed in Customer Threads as a clearly labelled
+        # forwarded copy. The actual internal forward also remains in Internal.
+        links = [x for x in links if not x.is_internal or
+                 (x.is_internal and "forwarded customer inquiry" in (x.match_reason or ""))]
     by_comm = {r.communication: r for r in links}
     ids = list(by_comm)
     if not ids:
@@ -51,6 +65,7 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
         link = by_comm[item.name]
         item.update({"supplier": link.supplier, "action_status": link.action_status,
                      "is_internal": link.is_internal, "match_reason": link.match_reason,
+                     "forwarded_copy": bool(link.is_internal and "forwarded customer inquiry" in (link.match_reason or "")),
                      "unread": bool(item.sent_or_received == "Received" and not link.is_internal and item.name not in seen)})
         result.append(item)
     return result, len(ids)
@@ -138,30 +153,72 @@ def manual_link(doctype, name, communication, action, supplier=None, reason=None
     doc = safe_scope(doctype, name, "write")
     if action not in ("Included", "Excluded", "Review"):
         frappe.throw("Invalid link action")
-    if doctype == "Request for Quotation" and supplier not in [r.supplier for r in doc.suppliers]:
+    if (doctype == "Request for Quotation" and supplier is not None and
+            supplier not in [r.supplier for r in doc.suppliers]):
         frappe.throw("Choose a supplier from this RFQ")
     comm = frappe.get_doc("Communication", communication)
     if comm.communication_medium != "Email" or email_company(comm) != doc.get("company"):
         frappe.throw("Cannot link an email from another company", frappe.PermissionError)
+    internal = _internal_message(comm)
+    if action == "Included" and doctype == "Request for Quotation" and not supplier and not internal:
+        frappe.throw("Choose a supplier for this external RFQ email")
+    explanation = (reason or "manual review").strip()[:200]
+    # A manual exclusion records a scope-wide tombstone, so subsequent subject
+    # searches, new supplier identity evidence and scheduled backfills cannot
+    # silently relink the unwanted message under another supplier.
+    guard_key = key_for(communication, doctype, name, "-")
+    if action == "Included":
+        guard = frappe.db.exists("IPSOL Conversation Link", {
+            "name": guard_key, "state": "Excluded", "match_reason": ["like", "Manual Unlink:%"]})
+        if guard:
+            frappe.db.set_value("IPSOL Conversation Link", guard,
+                {"state": "Review", "match_reason": "Manually restored; superseded exclusion"})
     # Supersede old guesses without deleting audit records. A message may belong
     # to only one supplier tile within an RFQ at a time.
     previous = frappe.get_all("IPSOL Conversation Link", filters={
         "scope_doctype": doctype, "scope_name": name, "communication": communication,
         "state": ["in", ["Included", "Review"]]},
         fields=["name", "supplier"], limit_page_length=100)
-    target_key = key_for(communication, doctype, name, supplier or "-")
+    target_key = key_for(communication, doctype, name, "-" if action == "Excluded" else supplier or "-")
     for old in previous:
         if old.name != target_key:
             frappe.db.set_value("IPSOL Conversation Link", old.name, "state", "Excluded")
+    if action == "Excluded":
+        explanation = "Manual Unlink: " + explanation
+        supplier = None
     link = ensure_link(communication, doctype, name, doc.company, supplier,
-                       reason or "manual review", action, is_internal(comm.sender),
+                       explanation, action, internal,
                        received=comm.sent_or_received == "Received")
-    changes = {"state": action, "match_reason": reason or "manual review"}
-    if action == "Included" and comm.sent_or_received == "Received" and not is_internal(comm.sender):
+    changes = {"state": action, "match_reason": explanation, "is_internal": int(internal)}
+    if action == "Included" and comm.sent_or_received == "Received" and not internal:
         changes["action_status"] = "Needs Reply"
     link.db_set(changes)
+    from frappe.utils import escape_html
+    doc.add_comment("Comment", escape_html(
+        f"Conversation email {communication}: {action}; {explanation}; supplier: {supplier or '-'}"))
     recount(doctype, name)
     return {"state": action, "link": link.name}
+
+
+@frappe.whitelist()
+def excluded_headers(doctype, name):
+    """User-reversible manual exclusions; never delete Communication records."""
+    doc = safe_scope(doctype, name)
+    rows = frappe.get_all("IPSOL Conversation Link", filters={
+        "scope_doctype": doctype, "scope_name": name,
+        "state": "Excluded", "supplier": ["is", "not set"],
+        "match_reason": ["like", "Manual Unlink:%"]},
+        fields=["communication", "match_reason", "is_internal"], limit_page_length=100)
+    if not rows:
+        return []
+    names = [r.communication for r in rows]
+    messages = frappe.get_list("Communication", filters={"name": ["in", names],
+        "communication_medium": "Email"},
+        fields=["name", "sender", "subject", "communication_date", "email_account", "company"],
+        limit_page_length=100)
+    flagged = {row.communication: bool(row.is_internal) for row in rows}
+    return [{**dict(row), "is_internal": flagged.get(row.name, False)}
+            for row in messages if email_company(row) == doc.company]
 
 
 @frappe.whitelist()
@@ -218,14 +275,16 @@ def supplier_tiles(rfq):
         messages = [by_name[x.communication] for x in links_for if x.communication in by_name]
         replies = [m for m in messages if m.sent_or_received == "Received" and not is_internal(m.sender)]
         unread = [m for m in replies if m.name not in seen]
-        last = max((str(m.communication_date or m.creation) for m in replies), default=None)
+        last = max((str(m.communication_date or m.creation) for m in replies), default="")
         tiles.append({"supplier": row.supplier, "email": row.email_id,
             "status": row.get("custom_ipsol_response_status") or "Awaiting Reply",
             "replies": len(replies), "total": len(messages), "unread": len(unread),
             "needs_reply": sum(x.action_status == "Needs Reply" for x in links_for),
             "last_reply": last, "quotations": by_supplier_q.get(row.supplier, []),
             "deliveries": by_supplier_d.get(row.supplier, [])})
-    tiles.sort(key=lambda x: (x["unread"] > 0, x["replies"] > 0, x["last_reply"] or ""), reverse=True)
+    # Most recent *received* supplier email first; zero-reply suppliers follow.
+    # Sort stability keeps equal timestamps predictable for large RFQs.
+    tiles.sort(key=lambda x: (x["last_reply"], x["unread"] > 0), reverse=True)
     review_count = frappe.db.count("IPSOL Conversation Link", {"scope_doctype": "Request for Quotation",
         "scope_name": rfq, "state": "Review"})
     return {"tiles": tiles, "counts": {
@@ -252,6 +311,7 @@ def customer_summary(opportunity):
         "unread": len(external - seen),
         "needs_reply": sum(x.action_status == "Needs Reply" for x in links if x.communication in external),
         "internal": sum(x.is_internal for x in links),
+        "forwarded_customer": sum(x.is_internal and "forwarded customer inquiry" in (x.match_reason or "") for x in links),
         "review": frappe.db.count("IPSOL Conversation Link", {"scope_doctype": "Opportunity",
             "scope_name": opportunity, "state": "Review"})}
 

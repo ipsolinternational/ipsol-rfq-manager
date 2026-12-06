@@ -58,8 +58,17 @@ FIELD_SPECS = {
 }
 
 
+# Only the small email-count Custom Fields are exposed as list columns. ERPNext's
+# standard Status indicator is never changed or replaced.
+LIST_COLUMNS = {
+    "Opportunity": {"custom_unread_emails", "custom_emails_today"},
+    "Request for Quotation": {"custom_unread_emails", "custom_emails_today",
+                             "custom_ipsol_responded_suppliers"},
+}
+
+
 def ensure_fields():
-    """Install missing fields only. Refuse conflicting types, never mutate old data."""
+    """Install missing fields and expose agreed email columns; never alter types."""
     for doctype, specs in FIELD_SPECS.items():
         meta = frappe.get_meta(doctype, cached=False)
         for name, label, kind, options, after in specs:
@@ -70,9 +79,15 @@ def ensure_fields():
                         f"IPSOL Comms will not overwrite {doctype}.{name}: existing type "
                         f"{existing.fieldtype} differs from required type {kind}."
                     )
-                # Only validate options for our fields; legacy fields remain untouched.
+                # Only validate options for our fields; legacy field types and
+                # options remain untouched. Explicitly requested list visibility
+                # is the sole small metadata update to reused fields.
                 if name.startswith("custom_ipsol_") and kind in ("Link", "Table") and existing.options != options:
                     frappe.throw(f"IPSOL Comms field {doctype}.{name} has incompatible options")
+                if name in LIST_COLUMNS.get(doctype, set()) and not existing.in_list_view:
+                    custom = frappe.db.get_value("Custom Field", {"dt": doctype, "fieldname": name}, "name")
+                    if custom:
+                        frappe.db.set_value("Custom Field", custom, "in_list_view", 1)
                 continue
             data = {
                 "doctype": "Custom Field", "dt": doctype, "fieldname": name,
@@ -80,6 +95,8 @@ def ensure_fields():
             }
             if options:
                 data["options"] = options
+            if name in LIST_COLUMNS.get(doctype, set()):
+                data["in_list_view"] = 1
             if name == "custom_ipsol_cst_status":
                 data["default"] = "Not Started"
             if name == "custom_ipsol_verification":

@@ -4,7 +4,11 @@ import hashlib
 import re
 from email.utils import getaddresses
 
+from ipsol_comms.services.reference_rules import reference_present
+
 import frappe
+
+from ipsol_comms.services.sender_policy import required_rfq_sender
 
 INTERNAL_DOMAINS = ("ipsol-intl.com", "ngt-fzco.ae")
 
@@ -26,9 +30,7 @@ def key_for(*parts):
 
 def token_match(text, token):
     token = (token or "").strip()
-    if len(token) < 4:
-        return False
-    return bool(re.search(r"(?<![\w])" + re.escape(token) + r"(?![\w])", text or "", flags=re.I))
+    return reference_present(text, token)
 
 
 def safe_scope(doctype, name, permission="read"):
@@ -70,5 +72,40 @@ def email_company(comm):
     if comm.get("company"):
         return comm.company
     if comm.get("reference_doctype") in ("Opportunity", "Request for Quotation"):
-        return frappe.db.get_value(comm.reference_doctype, comm.reference_name, "company")
-    return None
+        result = frappe.db.get_value(comm.reference_doctype, comm.reference_name, "company")
+        if result:
+            return result
+    # Legacy Communications may predate the Email Account.company field. Resolve
+    # only through a UNIQUE configured company mailbox actually participating in
+    # this message; never guess solely from a text reference or external domain.
+    addresses = set(addr_list(comm.get("sender")) + addr_list(comm.get("recipients"))
+                    + addr_list(comm.get("cc")))
+    if not addresses:
+        return None
+    accounts = frappe.get_all("Email Account", filters={"company": ["is", "set"]},
+        fields=["email_id", "company"], limit_page_length=200)
+    companies = {row.company for row in accounts
+                 if row.email_id and row.email_id.strip().lower() in addresses}
+    return next(iter(companies)) if len(companies) == 1 else None
+
+
+def required_company_rfq_sender(company):
+    """Get required RFQ sender, if configured for IPSOL/NIKEON company."""
+    if not company:
+        return None
+    abbreviation = frappe.db.get_value("Company", company, "abbr")
+    return required_rfq_sender(company, abbreviation)
+
+
+# Retained for callers from the initial staging version.
+def nikeon_rfq_sender(company):
+    return required_company_rfq_sender(company)
+
+
+def default_rfq_account(company):
+    """Resolve the mandatory procurement Email Account without fallback."""
+    email = required_company_rfq_sender(company)
+    if not email:
+        return None
+    row = resolve_sender(company, email)
+    return row.name
