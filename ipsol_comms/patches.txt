@@ -1,0 +1,1 @@
+# No destructive patches. Schema is add-only through after_install/after_migrate.

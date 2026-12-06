@@ -1,0 +1,43 @@
+import ast
+import json
+from pathlib import Path
+
+ROOT = Path(__file__).parents[2]
+
+
+def test_required_doctypes_and_field_mappings():
+    root = ROOT / "ipsol_comms" / "ipsol_comms" / "doctype"
+    names = {json.loads(p.read_text())["name"] for p in root.rglob("*.json")}
+    assert names == {"IPSOL Comms Settings", "IPSOL Supplier Group Row", "IPSOL Conversation Link",
+                     "IPSOL Email Seen", "IPSOL Email Delivery"}
+    setup = ast.parse((ROOT / "ipsol_comms" / "setup.py").read_text())
+    text = (ROOT / "ipsol_comms" / "setup.py").read_text()
+    for legacy in ("custom_customer_rfq_number", "custom_customer_email_threads",
+                   "custom_supplier_email_threads", "custom_unread_emails", "custom_emails_today",
+                   "custom_rfq_supplier", "custom_deal_opportunity"):
+        assert legacy in text
+    assert "if existing:" in text and "existing.fieldtype != kind" in text
+    assert "delete_doc" not in text
+
+
+def test_portal_user_creation_never_called():
+    source = (ROOT / "ipsol_comms" / "rfq_extension.py").read_text()
+    assert "def send_to_supplier(self):" in source
+    tree = ast.parse(source)
+    method = next(node for node in tree.body if isinstance(node, ast.ClassDef) for node in node.body
+                  if isinstance(node, ast.FunctionDef) and node.name == "send_to_supplier")
+    assert not any(isinstance(x, ast.Call) and isinstance(x.func, ast.Attribute) and
+                   x.func.attr == "send_to_supplier" for x in ast.walk(method))
+    assert 'queue_rfq(self.name)' in source
+    delivery = (ROOT / "ipsol_comms" / "services" / "dispatch.py").read_text()
+    assert 'make(doctype=delivery.reference_doctype' in delivery
+    assert 'def schedule_reminders():' in delivery
+    assert 'def _has_supplier_reply(' in delivery
+
+
+def test_required_screens_and_vendor_actions():
+    js = (ROOT / "ipsol_comms" / "public" / "js" / "shared.js").read_text()
+    for action in ("Manage Classification", "Response Status", "Supplier Quotations",
+                   "Reply All", "Forward", "Show external images", "Quotation"):
+        assert action in js or action in (ROOT / "ipsol_comms" / "services" / "suppliers.py").read_text()
+    assert 'sandbox' in js and 'srcdoc' in js

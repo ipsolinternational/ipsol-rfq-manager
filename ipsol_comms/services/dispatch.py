@@ -1,0 +1,403 @@
+"""Portal-free RFQ dispatch, shared app quota and zero-reply reminders.
+
+Limits apply to *app-controlled queue submissions*, not all native ERPNext mail.
+An SMTP 'Sent' event means accepted by the outgoing SMTP server; it does not
+prove recipient delivery. Never send a duplicate when Email Queue state is unclear.
+"""
+
+import json
+import re
+
+import frappe
+from frappe.utils import add_days, add_to_date, now_datetime, validate_email_address
+from frappe.utils.html_utils import sanitize_html
+from frappe.core.doctype.communication.email import make
+
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, resolve_sender, safe_scope
+from ipsol_comms.services.policy import allow_attempt, domain_of, reminder_due, permanent_smtp_reject
+from ipsol_comms.services.matching import ensure_link
+
+
+def settings():
+    return frappe.get_single("IPSOL Comms Settings")
+
+
+def _sender_for_rfq(doc):
+    account = doc.get("custom_ipsol_sender_account")
+    if not account:
+        frappe.throw("Set RFQ Outgoing Email Account before submitting a supplier RFQ.")
+    email = frappe.db.get_value("Email Account", account, "email_id")
+    if not email:
+        frappe.throw("Selected RFQ Email Account has no email address.")
+    resolve_sender(doc.company, email)
+    return email.lower()
+
+
+def _rfq_subject(doc):
+    ref = str(doc.get("custom_internal_rfq_no") or doc.name)
+    subject = str(doc.get("subject") or "Request for Quotation").strip()
+    if ref.lower() not in subject.lower():
+        subject = f"RFQ #{ref} - {subject}"
+    return subject[:220]
+
+
+def _body_html(doc, supplier):
+    content = (doc.get("mfs_html") if doc.get("use_html") else doc.get("message_for_supplier")) or ""
+    # Whitelist template context: do not expose other suppliers, internal notes,
+    # or procurement contacts to a recipient's Jinja email template.
+    args = {
+        "name": doc.name, "company": doc.company,
+        "transaction_date": doc.transaction_date,
+        "items": [{"item_code": row.item_code, "item_name": row.item_name,
+                   "description": row.description, "qty": row.qty, "uom": row.uom}
+                  for row in doc.items],
+        "supplier": supplier.supplier,
+        "supplier_name": supplier.supplier_name,
+    }
+    # The RFQ template must not use portal links / password variables.
+    args["portal_link"] = ""
+    args["update_password_link"] = ""
+    rendered = frappe.render_template(content, args, restrict_globals=True)
+    return sanitize_html(rendered)
+
+
+def _attach_list(doc, supplier=None):
+    attachments = []
+    if doc.get("send_attached_files"):
+        files = frappe.get_all("File", filters={"attached_to_doctype": "Request for Quotation",
+            "attached_to_name": doc.name}, pluck="name", limit_page_length=100)
+        attachments.extend(files)
+    if doc.get("send_document_print"):
+        # Match ERPNext's supplier-specific print view; do not persist .vendor change.
+        document = frappe.get_doc("Request for Quotation", doc.name)
+        document.vendor = supplier.supplier if supplier else None
+        try:
+            attachments.append(frappe.attach_print("Request for Quotation", document.name,
+                doc=document, print_format=document.meta.default_print_format or "Standard"))
+        except Exception:
+            frappe.log_error("IPSOL RFQ: supplier-specific print failed", frappe.get_traceback())
+            raise
+    return attachments
+
+
+def _new_delivery(*, source, reference_doctype, reference_name, company, supplier, stage, sender,
+                  to, subject, html, reply_to=None, cc=None):
+    key = key_for("ipsol-comms", reference_doctype, reference_name, supplier, stage,
+                  "" if stage != "Direct" else frappe.generate_hash(length=20))
+    if frappe.db.exists("IPSOL Email Delivery", key):
+        return frappe.get_doc("IPSOL Email Delivery", key)
+    doc = frappe.get_doc({
+        "doctype": "IPSOL Email Delivery", "unique_key": key,
+        "reference_doctype": reference_doctype, "reference_name": reference_name,
+        "rfq": source or None, "company": company, "supplier": supplier or None, "stage": stage,
+        "from_email": sender, "to_email": to, "cc": cc or "", "subject": subject,
+        "body_html": html, "reply_to_communication": reply_to or None,
+        "state": "Pending", "attempt_count": 0,
+    })
+    doc.insert(ignore_permissions=True)
+    return doc
+
+
+def queue_rfq(rfq):
+    """Called inside RFQ on_submit; no native supplier portal sending is invoked."""
+    doc = frappe.get_doc("Request for Quotation", rfq)
+    if doc.docstatus != 1:
+        frappe.throw("Submit the RFQ before sending.")
+    recipients = [row for row in doc.suppliers if row.send_email and row.email_id]
+    if not recipients:
+        return 0
+    sender = _sender_for_rfq(doc)  # fail submit rather than silently use wrong account
+    seen = set()
+    created = 0
+    for row in recipients:
+        if row.supplier in seen:
+            frappe.throw("Supplier selected more than once on RFQ: " + row.supplier)
+        seen.add(row.supplier)
+        supplier = frappe.get_doc("Supplier", row.supplier)
+        if supplier.disabled or supplier.get("custom_ipsol_do_not_contact") or supplier.get("custom_ipsol_verification") == "Blocked":
+            frappe.throw("Blocked supplier on RFQ: " + row.supplier)
+        if supplier.get("custom_ipsol_email_health") == "Permanent Reject":
+            frappe.throw("Supplier email permanently rejected: " + row.supplier)
+        dest = (row.email_id or "").strip().lower()
+        validate_email_address(dest, throw=True)
+        email = _new_delivery(source=doc.name, reference_doctype=doc.doctype,
+            reference_name=doc.name, company=doc.company, supplier=row.supplier,
+            stage="Initial", sender=sender, to=dest,
+            subject=_rfq_subject(doc), html=_body_html(doc, row))
+        if email.state == "Pending":
+            created += 1
+    frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
+    return created
+
+
+@frappe.whitelist(methods=["POST"])
+def retry_initial(rfq):
+    doc = safe_scope("Request for Quotation", rfq, "write")
+    if doc.docstatus != 1:
+        frappe.throw("Only submitted RFQs can be queued.")
+    return {"new": queue_rfq(rfq)}
+
+
+@frappe.whitelist(methods=["POST"])
+def resend_supplier_emails(rfq_name):
+    # Signature matches ERPNext's native POST action exactly.
+    return retry_initial(rfq_name)
+
+
+def _domain(email):
+    return (email or "").lower().rsplit("@", 1)[-1]
+
+
+def _quota_available(delivery, conf):
+    # Serialize reservation across all workers; prevents simultaneous dispatch
+    # workers exceeding quotas by racing on aggregate count.
+    frappe.db.sql("SELECT name FROM `tabDocType` WHERE name='IPSOL Email Delivery' FOR UPDATE")
+    hour_ago = add_to_date(now_datetime(), hours=-1)
+    active = ["Queued", "Sent"]
+    rows = frappe.get_all("IPSOL Email Delivery", filters={"reserved_at": [">=", hour_ago],
+        "state": ["in", active]}, fields=["from_email", "stage"], limit_page_length=0)
+    return allow_attempt([(x.from_email, x.stage) for x in rows],
+                         delivery.from_email, delivery.stage,
+                         int(conf.domain_hourly_limit or 180),
+                         int(conf.rfq_hourly_limit or 120))
+
+
+def _has_supplier_reply(rfq, supplier, email=None, since=None):
+    # A single matched incoming supplier email is enough to stop both reminders.
+    links = frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": "Request for Quotation",
+        "scope_name": rfq, "supplier": supplier, "state": "Included"},
+        pluck="communication", limit_page_length=0)
+    if links:
+        rows = frappe.get_all("Communication", filters={"name": ["in", links],
+            "sent_or_received": "Received", "communication_medium": "Email"},
+            fields=["name", "sender"], limit_page_length=0)
+        if any(not is_internal(row.sender) for row in rows):
+            return True
+    # Safety net: an unlinked email from the exact selected sender address may be a
+    # reply in a broken thread. Hold reminder for review rather than risk emailing.
+    if email and since:
+        candidates = frappe.get_all("Communication", filters={"sender": email,
+            "sent_or_received": "Received", "creation": [">=", since]},
+            fields=["name", "email_account"], limit_page_length=25)
+        company = frappe.db.get_value("Request for Quotation", rfq, "company")
+        if any(email_company(row) == company for row in candidates):
+            return True
+    return False
+
+
+def _may_send(delivery):
+    if delivery.stage == "Direct":
+        return True
+    if not delivery.rfq or frappe.db.get_value("Request for Quotation", delivery.rfq, "docstatus") != 1:
+        return False
+    row = frappe.get_all("Request for Quotation Supplier", filters={"parent": delivery.rfq,
+        "parenttype": "Request for Quotation", "supplier": delivery.supplier},
+        fields=["custom_ipsol_hold_reminders", "custom_ipsol_response_status"], limit_page_length=1)
+    if not row:
+        return False
+    master = frappe.get_doc("Supplier", delivery.supplier)
+    if master.disabled or master.get("custom_ipsol_do_not_contact") or master.get("custom_ipsol_email_health") == "Permanent Reject":
+        return False
+    if delivery.stage != "Initial":
+        if (row[0].custom_ipsol_response_status or "Awaiting Reply") not in ("Awaiting Reply", ""):
+            return False
+        initial = frappe.get_all("IPSOL Email Delivery", filters={"rfq": delivery.rfq,
+            "supplier": delivery.supplier, "stage": "Initial", "state": "Sent"},
+            fields=["sent_at", "to_email"], limit_page_length=1)
+        if not initial or not initial[0].sent_at or row[0].custom_ipsol_hold_reminders:
+            return False
+        if _has_supplier_reply(delivery.rfq, delivery.supplier, initial[0].to_email, initial[0].sent_at):
+            return False
+    return True
+
+
+def _send_one(delivery, conf):
+    if not _may_send(delivery):
+        delivery.db_set("state", "Cancelled")
+        return
+    if not _quota_available(delivery, conf):
+        return
+    # The global quota lock serializes workers. Re-read the record *after* the
+    # lock; a different worker may already have queued this exact recipient.
+    current = frappe.db.sql("SELECT state FROM `tabIPSOL Email Delivery` WHERE name=%s FOR UPDATE",
+                            delivery.name, as_dict=True)
+    if not current or current[0].state != "Pending":
+        return
+    resolve_sender(delivery.company, delivery.from_email)
+    sender = delivery.from_email
+    attachment_names = []
+    if delivery.rfq:
+        rfq = frappe.get_doc("Request for Quotation", delivery.rfq)
+        row = next((r for r in rfq.suppliers if r.supplier == delivery.supplier), None)
+        if delivery.stage == "Initial" and row:
+            attachment_names = _attach_list(rfq, row)
+    if delivery.attachments_json:
+        attachment_names.extend(frappe.parse_json(delivery.attachments_json) or [])
+    result = make(doctype=delivery.reference_doctype, name=delivery.reference_name,
+        content=sanitize_html(delivery.body_html or ""), subject=delivery.subject,
+        sender=sender, recipients=delivery.to_email, cc=delivery.cc or None,
+        attachments=attachment_names or None, send_email=True, now=False,
+        in_reply_to=delivery.reply_to_communication or None,
+        raw_html=True, add_css=False)
+    name = result.get("name")
+    if not name:
+        frappe.throw("Email API did not return a Communication ID")
+    queue_id = frappe.db.get_value("Email Queue", {"communication": name}, "name")
+    delivery.db_set({"communication": name, "email_queue": queue_id,
+        "reserved_at": now_datetime(), "state": "Queued", "attempt_count": delivery.attempt_count + 1})
+    if delivery.rfq:
+        ensure_link(name, "Request for Quotation", delivery.rfq, delivery.company,
+                    delivery.supplier, "app RFQ email / reminder", "Included", False, received=False)
+    elif delivery.reference_doctype == "Opportunity":
+        ensure_link(name, "Opportunity", delivery.reference_name, delivery.company,
+                    reason="app customer reply", state="Included", internal=False, received=False)
+
+
+def process_queue():
+    conf = settings()
+    if not conf.dispatch_enabled:
+        return {"paused": True}
+    # Priority queue: ordinary conversations must not be trapped behind 500
+    # pending bulk RFQ invitations when an outgoing quota is exhausted.
+    pending = frappe.get_all("IPSOL Email Delivery", filters={"state": "Pending", "stage": "Direct"},
+        fields=["name"], order_by="creation asc", limit_page_length=100)
+    pending += frappe.get_all("IPSOL Email Delivery", filters={"state": "Pending", "stage": ["!=", "Direct"]},
+        fields=["name"], order_by="creation asc", limit_page_length=150)
+    processed = 0
+    for row in pending:
+        # Each scheduler invocation has its own transaction. A queued email and its
+        # reservation must commit together. Errors are recorded without retrying.
+        doc = frappe.get_doc("IPSOL Email Delivery", row.name)
+        if doc.state != "Pending":
+            continue
+        try:
+            _send_one(doc, conf)
+            # db_set mutates doc.state in Frappe, but rely on persisted state
+            # to make this counter correct even if a hook changes it.
+            if frappe.db.get_value("IPSOL Email Delivery", row.name, "state") == "Queued":
+                processed += 1
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error("IPSOL Comms dispatch failure", frappe.get_traceback())
+            frappe.db.set_value("IPSOL Email Delivery", row.name, {"state": "Error",
+                "last_error": "Queue operation failed; review Error Log before retrying"})
+            frappe.db.commit()
+    return {"queued": processed}
+
+
+def reconcile_email_queue():
+    rows = frappe.get_all("IPSOL Email Delivery", filters={"state": "Queued"},
+        fields=["name", "communication", "email_queue", "stage", "supplier", "rfq"],
+        limit_page_length=1000)
+    for row in rows:
+        qname = row.email_queue or frappe.db.get_value("Email Queue", {"communication": row.communication}, "name")
+        if not qname:
+            continue
+        status = frappe.db.get_value("Email Queue", qname, "status")
+        if status == "Sent":
+            frappe.db.set_value("IPSOL Email Delivery", row.name,
+                {"state": "Sent", "sent_at": now_datetime(), "email_queue": qname})
+        elif status == "Error":
+            error_text = frappe.db.get_value("Email Queue", qname, "error") or ""
+            permanent = permanent_smtp_reject(error_text)
+            frappe.db.set_value("IPSOL Email Delivery", row.name,
+                {"state": "Rejected" if permanent else "Error", "email_queue": qname,
+                 "last_error": "Permanent recipient rejection" if permanent else "Email Queue error; inspect SMTP response"})
+            if permanent and row.supplier:
+                # Permanently rejected addresses must never be selected by our
+                # supplier picker or scheduled reminders again.
+                frappe.db.set_value("Supplier", row.supplier, "custom_ipsol_email_health", "Permanent Reject")
+
+
+def schedule_reminders():
+    conf = settings()
+    if not conf.reminders_enabled:
+        return
+    today = now_datetime()
+    sent = frappe.get_all("IPSOL Email Delivery", filters={"stage": "Initial", "state": "Sent"},
+        fields=["rfq", "supplier", "company", "from_email", "to_email", "sent_at", "communication"],
+        limit_page_length=5000)
+    for item in sent:
+        if not item.sent_at or not item.rfq or not item.supplier:
+            continue
+        rfq = frappe.get_doc("Request for Quotation", item.rfq)
+        if rfq.docstatus != 1:
+            continue
+        if _has_supplier_reply(item.rfq, item.supplier, item.to_email, item.sent_at):
+            continue
+        due_stages = reminder_due(item.sent_at, today,
+            int(conf.first_reminder_days or 3), int(conf.second_reminder_days or 7))
+        for stage in due_stages:
+            existing = frappe.get_all("IPSOL Email Delivery", filters={"rfq": item.rfq,
+                "supplier": item.supplier, "stage": stage}, fields=["name"], limit_page_length=1)
+            if existing:
+                continue
+            if stage == "Reminder 2":
+                first = frappe.get_all("IPSOL Email Delivery", filters={"rfq": item.rfq,
+                    "supplier": item.supplier, "stage": "Reminder 1", "state": "Sent"},
+                    fields=["name"], limit_page_length=1)
+                if not first:
+                    continue
+            subject = item.rfq if str(item.rfq) in _rfq_subject(rfq) else _rfq_subject(rfq)
+            body = ("<p>Dear Supplier,</p><p>This is a reminder regarding our RFQ "
+                    + frappe.utils.escape_html(str(item.rfq))
+                    + ". We would appreciate your quotation at your earliest convenience.</p>"
+                    "<p>Best regards,<br>Procurement Team</p>")
+            _new_delivery(source=item.rfq, reference_doctype="Request for Quotation",
+                reference_name=item.rfq, company=item.company, supplier=item.supplier,
+                stage=stage, sender=item.from_email, to=item.to_email,
+                subject="Re: " + subject.removeprefix("Re: "), html=body,
+                reply_to=item.communication)
+    frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
+
+
+@frappe.whitelist()
+def dispatch_summary(rfq):
+    safe_scope("Request for Quotation", rfq)
+    rows = frappe.get_list("IPSOL Email Delivery", filters={"rfq": rfq},
+        fields=["supplier", "stage", "state", "sent_at", "to_email"], limit_page_length=0)
+    return {"rows": rows, "counts": {s: sum(row.state == s for row in rows) for s in
+        ("Pending", "Queued", "Sent", "Error", "Rejected", "Cancelled")}}
+
+
+@frappe.whitelist(methods=["POST"])
+def send_conversation(doctype, name, sender, to, subject, body_html,
+                      cc=None, reply_to_communication=None, attachments=None, supplier=None):
+    doc = safe_scope(doctype, name, "email")
+    company = doc.get("company")
+    resolve_sender(company, sender)
+    tos = addr_list(to)
+    ccs = addr_list(cc)
+    if not tos or len(tos) > 10 or len(ccs) > 15:
+        frappe.throw("Enter at least one recipient (maximum 10 To, 15 CC).")
+    for email in tos + ccs:
+        validate_email_address(email, throw=True)
+    if doctype == "Request for Quotation":
+        if supplier not in [x.supplier for x in doc.suppliers]:
+            frappe.throw("Choose a supplier belonging to this RFQ.")
+        # A supplier tile must never silently reply to other RFQ recipients.
+        unrelated = {x.email_id.lower() for x in doc.suppliers if x.supplier != supplier and x.email_id}
+        if unrelated.intersection(set(tos + ccs)):
+            frappe.throw("Recipient belongs to another supplier on this RFQ.")
+    if reply_to_communication:
+        criteria = {"scope_doctype": doctype, "scope_name": name,
+            "communication": reply_to_communication, "state": "Included"}
+        if doctype == "Request for Quotation":
+            criteria["supplier"] = supplier
+        linked = frappe.db.exists("IPSOL Conversation Link", criteria)
+        if not linked:
+            frappe.throw("Cannot reply to an email that is not linked to this document.")
+    files = frappe.parse_json(attachments or "[]")
+    if not isinstance(files, list) or len(files) > 15:
+        frappe.throw("Maximum 15 attachments.")
+    for file in files:
+        document = frappe.get_doc("File", file)
+        document.check_permission("read")
+    delivery = _new_delivery(source=name if doctype == "Request for Quotation" else None,
+        reference_doctype=doctype, reference_name=name, company=company, supplier=supplier,
+        stage="Direct", sender=sender, to=", ".join(tos), cc=", ".join(ccs),
+        subject=subject[:220], html=sanitize_html(body_html or ""), reply_to=reply_to_communication)
+    delivery.db_set("attachments_json", json.dumps(files))
+    frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
+    return {"delivery": delivery.name, "state": delivery.state}

@@ -1,0 +1,17 @@
+.ipsol-comms { font-size: 13px; max-width: 100%; }
+.ipsol-comms * { box-sizing: border-box; }
+.ipsol-comms .ipsol-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:9px; margin:10px 0; }
+.ipsol-comms .ipsol-kpis { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.ipsol-comms .ipsol-kpi { border:1px solid #e0e5ed; border-radius:8px; padding:8px 12px; min-width:110px; }
+.ipsol-comms .ipsol-kpi strong { display:block; font-size:19px; }
+.ipsol-comms .ipsol-tile { border:1px solid #dee5ed; border-radius:10px; background:var(--card-bg,white); margin:9px 0; overflow:hidden; }
+.ipsol-comms .ipsol-tile > summary { cursor:pointer; padding:12px 14px; }
+.ipsol-comms .ipsol-tile[open] > summary { border-bottom:1px solid #edf0f5; }
+.ipsol-comms .ipsol-detail { padding:12px 14px; }
+.ipsol-comms .ipsol-email { border:1px solid #e4eaf1; border-radius:7px; margin:9px 0; padding:10px; }
+.ipsol-comms .ipsol-actions { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0; }
+.ipsol-comms .ipsol-muted { color:var(--text-muted,#6b7585); font-size:12px; }
+.ipsol-comms .ipsol-unread { display:inline-block; background:#fdf2e8; color:#984a13; padding:2px 7px; border-radius:9px; font-size:11px; }
+.ipsol-comms .ipsol-email-frame { width:100%; min-height:250px; max-height:600px; height:400px; border:1px solid #eee; border-radius:5px; background:#fff; }
+.ipsol-comms .ipsol-info { padding:9px; border-radius:6px; background:var(--control-bg,#f5f7fa); margin:7px 0; }
+.ipsol-comms .ipsol-tile button { max-width:100%; white-space:normal; }

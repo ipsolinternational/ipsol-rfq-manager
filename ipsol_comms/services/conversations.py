@@ -1,0 +1,311 @@
+"""Permission-checked conversation headers, body, tiles and management actions."""
+
+import re
+
+import frappe
+from frappe.utils import now_datetime
+from frappe.utils.html_utils import sanitize_html
+
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope
+from ipsol_comms.services.matching import ensure_link, recount
+
+
+@frappe.whitelist()
+def context(doctype, name):
+    doc = safe_scope(doctype, name)
+    company = doc.get("company")
+    accounts = outgoing_accounts(company)
+    return {"company": company, "accounts": [{"name": a.name, "email": a.email_id,
+        "signature": a.signature or ""} for a in accounts], "doctype": doctype, "name": name}
+
+
+def _links(doctype, name, supplier=None, state="Included"):
+    filters = {"scope_doctype": doctype, "scope_name": name, "state": state}
+    if supplier is not None:
+        filters["supplier"] = supplier
+    return frappe.get_all("IPSOL Conversation Link", filters=filters,
+                          fields=["name", "communication", "supplier", "action_status",
+                                  "is_internal", "match_reason", "state"], limit_page_length=0)
+
+
+def _base_headers(doctype, name, supplier, start, page_length, section=None):
+    links = _links(doctype, name, supplier)
+    if section == "internal":
+        links = [x for x in links if x.is_internal]
+    elif section == "customer":
+        links = [x for x in links if not x.is_internal]
+    by_comm = {r.communication: r for r in links}
+    ids = list(by_comm)
+    if not ids:
+        return [], 0
+    names = frappe.get_all("Communication", filters={"name": ["in", ids],
+        "communication_medium": "Email"}, fields=["name", "sender", "sender_full_name", "recipients",
+        "cc", "subject", "sent_or_received", "communication_date", "creation", "has_attachment",
+        "in_reply_to", "message_id"], order_by="communication_date desc", limit_start=start,
+        limit_page_length=page_length)
+    seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
+        "scope_doctype": doctype, "scope_name": name, "communication": ["in", [x.name for x in names]]},
+        fields=["communication"], limit_page_length=0)} if names else set()
+    result = []
+    for item in names:
+        link = by_comm[item.name]
+        item.update({"supplier": link.supplier, "action_status": link.action_status,
+                     "is_internal": link.is_internal, "match_reason": link.match_reason,
+                     "unread": bool(item.sent_or_received == "Received" and not link.is_internal and item.name not in seen)})
+        result.append(item)
+    return result, len(ids)
+
+
+@frappe.whitelist()
+def headers(doctype, name, supplier=None, start=0, page_length=30, section=None):
+    doc = safe_scope(doctype, name)
+    start, page_length = int(start), min(100, int(page_length))
+    if start < 0 or page_length < 1:
+        frappe.throw("Invalid pagination")
+    if doctype == "Request for Quotation" and supplier and supplier not in [r.supplier for r in doc.suppliers]:
+        frappe.throw("Supplier not on RFQ")
+    rows, total = _base_headers(doctype, name, supplier, start, page_length, section)
+    return {"rows": rows, "total": total, "next": start + len(rows) if start + len(rows) < total else None}
+
+
+@frappe.whitelist()
+def message(doctype, name, communication, supplier=None):
+    doc = safe_scope(doctype, name)
+    filters = {"scope_doctype": doctype, "scope_name": name,
+               "communication": communication, "state": "Included"}
+    if doctype == "Request for Quotation":
+        filters["supplier"] = supplier
+    link = frappe.get_all("IPSOL Conversation Link", filters=filters, fields=["name"], limit_page_length=1)
+    if not link:
+        frappe.throw("Message does not belong to this conversation", frappe.PermissionError)
+    comm = frappe.get_doc("Communication", communication)
+    # Recheck account scope even for a manually linked message.
+    if email_company(comm) != doc.get("company"):
+        frappe.throw("Message belongs to a different company", frappe.PermissionError)
+    original_html = comm.content or ""
+    if not re.search(r"<\s*[a-z][^>]*>", original_html, flags=re.I):
+        from frappe.utils import escape_html
+        original_html = "<div style='white-space:pre-wrap'>" + escape_html(original_html) + "</div>"
+    html = sanitize_html(original_html)
+    attachments = frappe.get_list("File", filters={"attached_to_doctype": "Communication",
+        "attached_to_name": comm.name}, fields=["name", "file_name", "file_url", "is_private"],
+        limit_page_length=30)
+    return {"name": comm.name, "html": html, "attachments": attachments,
+            "subject": comm.subject, "sender": comm.sender,
+            "recipients": comm.recipients, "cc": comm.cc, "communication_date": comm.communication_date}
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_seen(doctype, name, communications):
+    safe_scope(doctype, name)
+    names = frappe.parse_json(communications)
+    if not isinstance(names, list) or not 1 <= len(names) <= 100:
+        frappe.throw("Select 1 to 100 messages")
+    allowed = {x.communication for x in _links(doctype, name)}
+    saved = 0
+    for communication in set(names):
+        if communication not in allowed:
+            frappe.throw("Message not linked to this document", frappe.PermissionError)
+        key = key_for(doctype, name, communication, frappe.session.user)
+        if not frappe.db.exists("IPSOL Email Seen", key):
+            frappe.get_doc({"doctype": "IPSOL Email Seen", "unique_key": key,
+                "communication": communication, "scope_doctype": doctype,
+                "scope_name": name, "user": frappe.session.user}).insert(ignore_permissions=True)
+            saved += 1
+        legacy = "custom_customer_read" if doctype == "Opportunity" else "custom_rfq_read"
+        if frappe.get_meta("Communication").has_field(legacy):
+            frappe.db.set_value("Communication", communication, legacy, 1, update_modified=False)
+    recount(doctype, name)
+    return {"marked": saved}
+
+
+@frappe.whitelist(methods=["POST"])
+def set_team_action(doctype, name, communication, status, supplier=None):
+    safe_scope(doctype, name, "write")
+    if status not in ("Needs Reply", "Replied", "No Action"):
+        frappe.throw("Invalid action status")
+    rows = frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": doctype,
+        "scope_name": name, "communication": communication, "supplier": supplier,
+        "state": "Included"}, fields=["name"], limit_page_length=1)
+    if not rows:
+        frappe.throw("No matching included email")
+    frappe.db.set_value("IPSOL Conversation Link", rows[0].name, "action_status", status)
+    return {"status": status}
+
+
+@frappe.whitelist(methods=["POST"])
+def manual_link(doctype, name, communication, action, supplier=None, reason=None):
+    doc = safe_scope(doctype, name, "write")
+    if action not in ("Included", "Excluded", "Review"):
+        frappe.throw("Invalid link action")
+    if doctype == "Request for Quotation" and supplier not in [r.supplier for r in doc.suppliers]:
+        frappe.throw("Choose a supplier from this RFQ")
+    comm = frappe.get_doc("Communication", communication)
+    if comm.communication_medium != "Email" or email_company(comm) != doc.get("company"):
+        frappe.throw("Cannot link an email from another company", frappe.PermissionError)
+    # Supersede old guesses without deleting audit records. A message may belong
+    # to only one supplier tile within an RFQ at a time.
+    previous = frappe.get_all("IPSOL Conversation Link", filters={
+        "scope_doctype": doctype, "scope_name": name, "communication": communication,
+        "state": ["in", ["Included", "Review"]]},
+        fields=["name", "supplier"], limit_page_length=100)
+    target_key = key_for(communication, doctype, name, supplier or "-")
+    for old in previous:
+        if old.name != target_key:
+            frappe.db.set_value("IPSOL Conversation Link", old.name, "state", "Excluded")
+    link = ensure_link(communication, doctype, name, doc.company, supplier,
+                       reason or "manual review", action, is_internal(comm.sender),
+                       received=comm.sent_or_received == "Received")
+    changes = {"state": action, "match_reason": reason or "manual review"}
+    if action == "Included" and comm.sent_or_received == "Received" and not is_internal(comm.sender):
+        changes["action_status"] = "Needs Reply"
+    link.db_set(changes)
+    recount(doctype, name)
+    return {"state": action, "link": link.name}
+
+
+@frappe.whitelist()
+def candidates(doctype, name, term):
+    doc = safe_scope(doctype, name)
+    term = (term or "").strip()
+    if len(term) < 4 or len(term) > 80:
+        frappe.throw("Search term must have 4-80 characters")
+    result = []
+    for field in ("subject", "content"):
+        rows = frappe.get_list("Communication", filters={"communication_medium": "Email",
+            field: ["like", "%" + term + "%"]},
+            fields=["name", "sender", "subject", "communication_date", "email_account", "company"],
+            order_by="creation desc", limit_page_length=50)
+        for r in rows:
+            if email_company(r) == doc.get("company") and r.name not in {x.name for x in result}:
+                result.append(r)
+    return result[:80]
+
+
+@frappe.whitelist()
+def supplier_tiles(rfq):
+    doc = safe_scope("Request for Quotation", rfq)
+    links = _links("Request for Quotation", rfq)
+    link_map = {}
+    for row in links:
+        if row.supplier:
+            link_map.setdefault(row.supplier, []).append(row)
+    all_ids = [r.communication for r in links]
+    comms = frappe.get_all("Communication", filters={"name": ["in", all_ids]},
+        fields=["name", "sender", "sent_or_received", "communication_date", "creation"],
+        limit_page_length=0) if all_ids else []
+    by_name = {c.name: c for c in comms}
+    seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
+        "scope_doctype": "Request for Quotation", "scope_name": rfq},
+        fields=["communication"], limit_page_length=0)}
+    quotes = frappe.get_all("Supplier Quotation Item", filters={"request_for_quotation": rfq},
+        fields=["parent"], limit_page_length=0)
+    qparents = list({q.parent for q in quotes})
+    qs = frappe.get_list("Supplier Quotation", filters={"name": ["in", qparents],
+        "company": doc.company, "docstatus": ["<", 2]},
+        fields=["name", "supplier", "docstatus"], limit_page_length=0) if qparents else []
+    by_supplier_q = {}
+    for q in qs:
+        by_supplier_q.setdefault(q.supplier, []).append(q)
+    deliveries = frappe.get_all("IPSOL Email Delivery", filters={"rfq": rfq},
+        fields=["supplier", "stage", "state", "sent_at"], limit_page_length=0)
+    by_supplier_d = {}
+    for d in deliveries:
+        by_supplier_d.setdefault(d.supplier, []).append(d)
+    tiles = []
+    for row in doc.suppliers:
+        links_for = link_map.get(row.supplier, [])
+        messages = [by_name[x.communication] for x in links_for if x.communication in by_name]
+        replies = [m for m in messages if m.sent_or_received == "Received" and not is_internal(m.sender)]
+        unread = [m for m in replies if m.name not in seen]
+        last = max((str(m.communication_date or m.creation) for m in replies), default=None)
+        tiles.append({"supplier": row.supplier, "email": row.email_id,
+            "status": row.get("custom_ipsol_response_status") or "Awaiting Reply",
+            "replies": len(replies), "total": len(messages), "unread": len(unread),
+            "needs_reply": sum(x.action_status == "Needs Reply" for x in links_for),
+            "last_reply": last, "quotations": by_supplier_q.get(row.supplier, []),
+            "deliveries": by_supplier_d.get(row.supplier, [])})
+    tiles.sort(key=lambda x: (x["unread"] > 0, x["replies"] > 0, x["last_reply"] or ""), reverse=True)
+    review_count = frappe.db.count("IPSOL Conversation Link", {"scope_doctype": "Request for Quotation",
+        "scope_name": rfq, "state": "Review"})
+    return {"tiles": tiles, "counts": {
+        "unmatched": review_count,
+        "suppliers": len(tiles), "responded": sum(x["replies"] > 0 for x in tiles),
+        "reply_emails": sum(x["replies"] for x in tiles),
+        "unread": sum(x["unread"] for x in tiles),
+        "quotations": sum(len(x["quotations"]) for x in tiles),
+        "awaiting": sum(x["replies"] == 0 for x in tiles)}}
+
+
+@frappe.whitelist()
+def customer_summary(opportunity):
+    doc = safe_scope("Opportunity", opportunity)
+    links = _links("Opportunity", opportunity)
+    all_ids = [x.communication for x in links]
+    received = frappe.get_all("Communication", filters={"name": ["in", all_ids],
+        "sent_or_received": "Received"}, fields=["name", "sender"], limit_page_length=0) if all_ids else []
+    external = {x.name for x in received if not is_internal(x.sender)}
+    seen = {x.communication for x in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
+        "scope_doctype": "Opportunity", "scope_name": opportunity},
+        fields=["communication"], limit_page_length=0)}
+    return {"total": len(links), "customer_received": len(external),
+        "unread": len(external - seen),
+        "needs_reply": sum(x.action_status == "Needs Reply" for x in links if x.communication in external),
+        "internal": sum(x.is_internal for x in links),
+        "review": frappe.db.count("IPSOL Conversation Link", {"scope_doctype": "Opportunity",
+            "scope_name": opportunity, "state": "Review"})}
+
+
+@frappe.whitelist(methods=["POST"])
+def attach_offer(rfq, supplier, quotation, communication):
+    source = safe_scope("Request for Quotation", rfq, "write")
+    quote = frappe.get_doc("Supplier Quotation", quotation)
+    quote.check_permission("write")
+    if quote.docstatus != 0 or quote.company != source.company or quote.supplier != supplier:
+        frappe.throw("Choose a matching draft Supplier Quotation")
+    valid_items = frappe.get_all("Supplier Quotation Item", filters={"parent": quotation,
+        "request_for_quotation": rfq}, fields=["name"], limit_page_length=1)
+    if not valid_items:
+        frappe.throw("Supplier Quotation is not linked to this RFQ")
+    linked = frappe.db.exists("IPSOL Conversation Link", {"scope_doctype": "Request for Quotation",
+        "scope_name": rfq, "supplier": supplier, "communication": communication, "state": "Included"})
+    if not linked:
+        frappe.throw("Supplier email is not linked to the quotation's RFQ tile")
+    rows = frappe.get_all("File", filters={"attached_to_doctype": "Communication",
+        "attached_to_name": communication}, fields=["name", "file_url"], limit_page_length=30)
+    linked_urls = set(frappe.get_all("File", filters={"attached_to_doctype": "Supplier Quotation",
+        "attached_to_name": quotation}, pluck="file_url", limit_page_length=0))
+    copied = 0
+    for row in rows:
+        if row.file_url in linked_urls:
+            continue
+        original = frappe.get_doc("File", row.name)
+        duplicate = frappe.copy_doc(original)
+        duplicate.name = None
+        duplicate.attached_to_doctype = "Supplier Quotation"
+        duplicate.attached_to_name = quotation
+        duplicate.insert(ignore_permissions=True)
+        linked_urls.add(row.file_url)
+        copied += 1
+    return {"linked": copied}
+
+
+@frappe.whitelist()
+def possible_replies(rfq):
+    """Unlinked supplier-sender email candidates; never auto-assign by address alone."""
+    doc = safe_scope("Request for Quotation", rfq)
+    email_to_supplier = {str(r.email_id or "").strip().lower(): r.supplier
+                         for r in doc.suppliers if r.email_id}
+    if not email_to_supplier:
+        return []
+    from frappe.utils import add_days, now_datetime
+    recent = frappe.get_list("Communication", filters={"sender": ["in", list(email_to_supplier)],
+        "sent_or_received": "Received", "creation": [">=", add_days(now_datetime(), -90)]},
+        fields=["name", "sender", "subject", "communication_date", "email_account", "company"],
+        order_by="creation desc", limit_page_length=100)
+    known = set(frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": "Request for Quotation",
+        "scope_name": rfq}, pluck="communication", limit_page_length=0))
+    return [{"name": r.name, "sender": r.sender, "subject": r.subject,
+             "supplier": email_to_supplier.get(str(r.sender or "").lower()),
+             "communication_date": r.communication_date}
+            for r in recent if r.name not in known and email_company(r) == doc.company]

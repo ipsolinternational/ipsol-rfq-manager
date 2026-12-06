@@ -1,0 +1,51 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Comms Settings",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "is_submittable": 0,
+ "editable_grid": 1,
+ "istable": 0,
+ "issingle": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "dispatch_enabled",
+   "label": "Enable Controlled Sending",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "rfq_hourly_limit",
+   "label": "RFQ Recipient Attempts Per Hour",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "domain_hourly_limit",
+   "label": "App-Controlled Domain Attempts Per Hour",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "reminders_enabled",
+   "label": "Enable Zero-Reply Reminders",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "first_reminder_days",
+   "label": "First Reminder Days From Initial SMTP Send",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "second_reminder_days",
+   "label": "Second Reminder Days From Initial SMTP Send",
+   "fieldtype": "Int"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ]
+}

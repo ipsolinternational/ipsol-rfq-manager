@@ -1,0 +1,80 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Email Seen",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "is_submittable": 0,
+ "editable_grid": 1,
+ "istable": 0,
+ "issingle": 0,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "unique_key",
+   "label": "Unique Key",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "communication",
+   "label": "Communication",
+   "fieldtype": "Link",
+   "options": "Communication"
+  },
+  {
+   "fieldname": "scope_doctype",
+   "label": "Scope DocType",
+   "fieldtype": "Link",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "scope_name",
+   "label": "Scope Document",
+   "fieldtype": "Dynamic Link",
+   "options": "scope_doctype"
+  },
+  {
+   "fieldname": "user",
+   "label": "User",
+   "fieldtype": "Link",
+   "options": "User"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 0,
+   "create": 0
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "write": 0,
+   "create": 0
+  }
+ ],
+ "autoname": "field:unique_key"
+}

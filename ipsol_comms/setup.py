@@ -1,0 +1,114 @@
+"""Additive, idempotent schema setup. Never delete or modify existing fields.
+
+The 2026-12-06 owner CSV has already been audited: Opportunity, RFQ and
+Communication conversation/read fields exist. Fields are still checked at
+runtime because the production schema can change between export and install.
+"""
+
+import frappe
+
+
+FIELD_SPECS = {
+    "Opportunity": [
+        ("custom_customer_rfq_number", "Customer RFQ Number", "Data", "", "expected_closing"),
+        ("custom_customer_quotation_deadline", "Customer Quotation Deadline", "Datetime", "", "custom_customer_rfq_number"),
+        ("custom_customer_conversation", "Customer Conversation", "Tab Break", "", "custom_customer_quotation_deadline"),
+        ("custom_customer_email_threads", "Customer Email Threads", "HTML", "", "custom_customer_conversation"),
+        ("custom_emails_today", "Customer Emails Today", "Int", "", "custom_customer_rfq_number"),
+        ("custom_unread_emails", "Customer Unread Emails", "Int", "", "custom_emails_today"),
+        ("custom_last_email_received", "Last Customer Email Received", "Datetime", "", "custom_unread_emails"),
+    ],
+    "Request for Quotation": [
+        ("custom_internal_rfq_no", "Internal RFQ No", "Data", "", "transaction_date"),
+        ("custom_supplier_conversations", "Supplier Conversations", "Tab Break", "", "items"),
+        ("custom_supplier_email_threads", "Supplier Email Threads", "HTML", "", "custom_supplier_conversations"),
+        ("custom_emails_today", "Supplier Emails Today", "Int", "", "custom_internal_rfq_no"),
+        ("custom_unread_emails", "Supplier Unread Emails", "Int", "", "custom_emails_today"),
+        ("custom_last_email_received", "Last Supplier Email Received", "Datetime", "", "custom_unread_emails"),
+        ("custom_ipsol_sender_account", "RFQ Outgoing Email Account", "Link", "Email Account", "subject"),
+        ("custom_ipsol_supplier_deadline", "Supplier Quotation Deadline", "Date", "", "custom_ipsol_sender_account"),
+        ("custom_ipsol_cst_due", "Comparison Sheet Due Date", "Date", "", "custom_ipsol_supplier_deadline"),
+        ("custom_ipsol_cst_status", "Comparison Sheet Status", "Select", "Not Started\nAssigned\nIn Progress\nReady for Review\nApproved", "custom_ipsol_cst_due"),
+    ],
+    "Communication": [
+        ("company", "Company", "Link", "Company", "reference_name"),
+        ("custom_deal_opportunity", "Deal Opportunity", "Link", "Opportunity", "reference_name"),
+        ("custom_rfq_supplier", "RFQ Supplier", "Link", "Supplier", "custom_deal_opportunity"),
+        ("custom_customer_read", "Customer Read (Legacy Team Flag)", "Check", "", "custom_rfq_supplier"),
+        ("custom_rfq_read", "RFQ Read (Legacy Team Flag)", "Check", "", "custom_customer_read"),
+    ],
+    "Supplier": [
+        ("custom_ipsol_additional_groups", "Additional Supplier Groups", "Table", "IPSOL Supplier Group Row", "supplier_group"),
+        ("custom_ipsol_business_classification", "Industrial Business Classification", "Select", "\nManufacturer\nTrader\nStockist\nManufacturer & Trader", "custom_ipsol_additional_groups"),
+        ("custom_ipsol_verification", "Supplier Verification", "Select", "Unverified\nVerified\nPreferred\nBlocked", "custom_ipsol_business_classification"),
+        ("custom_ipsol_capability_notes", "Product Capability Notes", "Small Text", "", "custom_ipsol_verification"),
+        ("custom_ipsol_email_health", "Email Health", "Select", "Unknown\nValid\nPermanent Reject\nNeeds Review", "custom_ipsol_capability_notes"),
+        ("custom_ipsol_do_not_contact", "Do Not Contact / Block RFQs", "Check", "", "custom_ipsol_email_health"),
+    ],
+    "Email Account": [
+        ("company", "Company", "Link", "Company", "email_id"),
+    ],
+    "Request for Quotation Supplier": [
+        ("custom_ipsol_response_status", "Supplier Response Status", "Select", "Awaiting Reply\nWill Quote\nQuotation Received\nTechnical Clarification\nNo Stock\nNo Quote\nNot Our Product\nInvalid Email\nDiscontinued Product\nDo Not Contact", "quote_status"),
+        ("custom_ipsol_hold_reminders", "Hold Automatic Reminders", "Check", "", "custom_ipsol_response_status"),
+    ],
+}
+
+
+def ensure_fields():
+    """Install missing fields only. Refuse conflicting types, never mutate old data."""
+    for doctype, specs in FIELD_SPECS.items():
+        meta = frappe.get_meta(doctype, cached=False)
+        for name, label, kind, options, after in specs:
+            existing = meta.get_field(name)
+            if existing:
+                if existing.fieldtype != kind:
+                    frappe.throw(
+                        f"IPSOL Comms will not overwrite {doctype}.{name}: existing type "
+                        f"{existing.fieldtype} differs from required type {kind}."
+                    )
+                # Only validate options for our fields; legacy fields remain untouched.
+                if name.startswith("custom_ipsol_") and kind in ("Link", "Table") and existing.options != options:
+                    frappe.throw(f"IPSOL Comms field {doctype}.{name} has incompatible options")
+                continue
+            data = {
+                "doctype": "Custom Field", "dt": doctype, "fieldname": name,
+                "label": label, "fieldtype": kind, "insert_after": after if meta.get_field(after) else "",
+            }
+            if options:
+                data["options"] = options
+            if name == "custom_ipsol_cst_status":
+                data["default"] = "Not Started"
+            if name == "custom_ipsol_verification":
+                data["default"] = "Unverified"
+            if name == "custom_ipsol_email_health":
+                data["default"] = "Unknown"
+            frappe.get_doc(data).insert(ignore_permissions=True)
+            meta = frappe.get_meta(doctype, cached=False)
+        frappe.clear_cache(doctype=doctype)
+
+
+def seed_settings():
+    defaults = {
+        "rfq_hourly_limit": 120,
+        "domain_hourly_limit": 180,
+        "reminders_enabled": 1,
+        "first_reminder_days": 3,
+        "second_reminder_days": 7,
+        # Sending stays DISABLED until an administrator validates company mailboxes
+        # and performs a real staging test. Installing the app must not send emails.
+        "dispatch_enabled": 0,
+    }
+    for key, value in defaults.items():
+        if frappe.db.get_single_value("IPSOL Comms Settings", key) is None:
+            frappe.db.set_single_value("IPSOL Comms Settings", key, value)
+
+
+def after_install():
+    ensure_fields()
+    seed_settings()
+
+
+def after_migrate():
+    ensure_fields()
+    seed_settings()

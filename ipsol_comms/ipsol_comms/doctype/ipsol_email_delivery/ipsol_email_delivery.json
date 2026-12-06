@@ -1,0 +1,167 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Email Delivery",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "is_submittable": 0,
+ "editable_grid": 1,
+ "istable": 0,
+ "issingle": 0,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "unique_key",
+   "label": "Unique Key",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "reference_doctype",
+   "label": "Reference DocType",
+   "fieldtype": "Link",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "reference_name",
+   "label": "Reference Document",
+   "fieldtype": "Dynamic Link",
+   "options": "reference_doctype"
+  },
+  {
+   "fieldname": "rfq",
+   "label": "RFQ",
+   "fieldtype": "Link",
+   "options": "Request for Quotation"
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "supplier",
+   "label": "Supplier",
+   "fieldtype": "Link",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "stage",
+   "label": "Stage",
+   "fieldtype": "Select",
+   "options": "Initial\nReminder 1\nReminder 2\nDirect"
+  },
+  {
+   "fieldname": "from_email",
+   "label": "From Email",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "to_email",
+   "label": "To Email",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "cc",
+   "label": "CC",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "subject",
+   "label": "Subject",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "body_html",
+   "label": "Body HTML",
+   "fieldtype": "Long Text"
+  },
+  {
+   "fieldname": "attachments_json",
+   "label": "Attachments JSON",
+   "fieldtype": "Code",
+   "options": "JSON"
+  },
+  {
+   "fieldname": "reply_to_communication",
+   "label": "Reply to Communication",
+   "fieldtype": "Link",
+   "options": "Communication"
+  },
+  {
+   "fieldname": "state",
+   "label": "State",
+   "fieldtype": "Select",
+   "options": "Pending\nQueued\nSent\nError\nRejected\nCancelled"
+  },
+  {
+   "fieldname": "reserved_at",
+   "label": "Reserved At",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "sent_at",
+   "label": "SMTP Sent At",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "communication",
+   "label": "Communication",
+   "fieldtype": "Link",
+   "options": "Communication"
+  },
+  {
+   "fieldname": "email_queue",
+   "label": "Email Queue",
+   "fieldtype": "Link",
+   "options": "Email Queue"
+  },
+  {
+   "fieldname": "attempt_count",
+   "label": "Attempt Count",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "last_error",
+   "label": "Last Error",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 0,
+   "create": 0
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "write": 0,
+   "create": 0
+  }
+ ],
+ "autoname": "field:unique_key"
+}
