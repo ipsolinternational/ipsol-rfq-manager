@@ -290,6 +290,34 @@
         }catch(err){root.empty().text(__("Unable to load Customer Conversation. Check Email Account configuration and permissions."));}
     }
 
+    async function dispatchMonitor(frm) {
+        const data=await call("dispatch.dispatch_summary",{rfq:frm.doc.name});
+        const d=new frappe.ui.Dialog({title:__("RFQ Email Dispatch — ")+frm.doc.name,size:"extra-large",
+            fields:[{fieldtype:"HTML",fieldname:"monitor"}]});
+        d.show();
+        const area=d.fields_dict.monitor.$wrapper.addClass("ipsol-comms").empty();
+        $("<p class='ipsol-info'>").text(data.sending_enabled
+            ? `Controlled sending enabled: ${data.rfq_limit}/hour RFQ and ${data.domain_limit}/hour application domain limits.`
+            : "Email dispatch is PAUSED in IPSOL Comms Settings. Submitting an RFQ only creates pending invitations.")
+            .appendTo(area);
+        const kpis=$("<div class='ipsol-kpis'>").appendTo(area);
+        Object.entries(data.counts||{}).forEach(([name,count])=>kpi(kpis,count,name));
+        const table=$("<table class='table table-bordered'>").appendTo(area);
+        const head=$("<thead><tr><th>Supplier</th><th>Stage</th><th>Status</th><th>Recipient</th><th>Sent at</th></tr></thead>").appendTo(table);
+        const body=$("<tbody>").appendTo(table);
+        for(const row of data.rows||[]){
+            const tr=$("<tr>").appendTo(body);
+            for(const cell of [row.supplier||"",row.stage||"",row.state||"",row.to_email||"",row.sent_at||""]){
+                $("<td>").text(String(cell)).appendTo(tr);
+            }
+            if(row.last_error) $("<tr>").append($("<td colspan='5' class='text-muted'>").text(
+                "Error: " + row.last_error)).appendTo(body);
+        }
+        if(!(data.rows||[]).length) $("<p class='ipsol-muted'>").text(
+            "No app-controlled RFQ invitations have been created yet.").appendTo(area);
+        return d;
+    }
+
     async function renderRFQ(frm) {
         const root=shell(frm,"custom_supplier_email_threads"); if(!root)return;
         const ticket=frm.doc.name;
@@ -305,6 +333,7 @@
             $("<h4>").text(__("Supplier Conversations")).appendTo(top);
             const actions=$("<div class='ipsol-actions'>").appendTo(top);
             btn("Refresh",()=>renderRFQ(frm),"btn-default btn-sm").appendTo(actions);
+            btn("Email Dispatch Status",()=>dispatchMonitor(frm),"btn-default btn-sm").appendTo(actions);
             btn("Search & Link",()=>searchAndLink(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
             btn("Possible Replies",()=>possibleReplies(frm),"btn-default btn-sm").appendTo(actions);
             const kpis=$("<div class='ipsol-kpis'>").appendTo(root);
@@ -456,6 +485,6 @@
         __("Assign / Push to Team"),__("Assign"));
     }
 
-    window.ipsolComms={renderCustomer,renderRFQ,compose,dashboard,assign,changeSupplierStatus,
+    window.ipsolComms={renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
         classifySupplier,searchAndLink,alert,call,esc};
 })();

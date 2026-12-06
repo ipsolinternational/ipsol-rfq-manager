@@ -7,16 +7,21 @@ def domain_of(address):
     return str(address or "").strip().lower().rsplit("@", 1)[-1]
 
 
-def allow_attempt(reservations, sender, stage, domain_limit=180, rfq_limit=120):
+def allow_attempt(reservations, sender, stage, domain_limit=180, rfq_limit=120,
+                  new_recipients=1):
     """Count every queued or sent app-controlled attempt in the last hour.
 
     The caller serializes the reservation and query under a DB row lock.
-    Each item is (from_email, stage) and already filtered to the rolling hour.
+    Each item is (from_email, stage, recipient_count), or a backwards-compatible
+    (from_email, stage), already filtered to the rolling hour.
     """
     domain = domain_of(sender)
-    domain_uses = sum(domain_of(addr) == domain for addr, _ in reservations)
-    rfq_uses = sum(domain_of(addr) == domain and st != "Direct" for addr, st in reservations)
-    return domain_uses < int(domain_limit) and (stage == "Direct" or rfq_uses < int(rfq_limit))
+    norm = [(row[0], row[1], int(row[2] if len(row)>2 else 1)) for row in reservations]
+    domain_uses = sum(n for addr, _, n in norm if domain_of(addr) == domain)
+    rfq_uses = sum(n for addr, st, n in norm if domain_of(addr) == domain and st != "Direct")
+    count = int(new_recipients)
+    return count > 0 and domain_uses + count <= int(domain_limit) and (
+        stage == "Direct" or rfq_uses + count <= int(rfq_limit))
 
 
 def reminder_due(sent_at, now, first=3, second=7):

@@ -36,3 +36,9 @@ def test_permanent_email_reject_detection():
     assert permanent_smtp_reject("553 Recipient address rejected")
     assert not permanent_smtp_reject("421 temporary connection timeout")
     assert not permanent_smtp_reject("550 policy rejection (not an invalid mailbox)")
+
+
+def test_reply_all_counts_every_recipient_against_domain_limit():
+    reservations = [("proc@ngt-fzco.ae", "Initial", 1)] * 175
+    assert allow_attempt(reservations, "crm@ngt-fzco.ae", "Direct", new_recipients=5)
+    assert not allow_attempt(reservations, "crm@ngt-fzco.ae", "Direct", new_recipients=6)

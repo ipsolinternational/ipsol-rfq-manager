@@ -176,6 +176,12 @@ def recount(doctype, name):
         "scope_name": name, "state": "Included"}, fields=["communication", "is_internal"], limit_page_length=0)
     names = list({x.communication for x in links if not x.is_internal})
     if not names:
+        if doctype == "Request for Quotation":
+            frappe.db.set_value(doctype, name, {
+                "custom_ipsol_supplier_total": frappe.db.count("Request for Quotation Supplier",
+                    {"parent": name, "parenttype": doctype}),
+                "custom_ipsol_responded_suppliers": 0, "custom_ipsol_reply_emails": 0,
+                "custom_unread_emails": 0, "custom_emails_today": 0}, update_modified=False)
         return
     comms = frappe.get_all("Communication", filters={"name": ["in", names], "sent_or_received": "Received"},
         fields=["name", "communication_date", "creation"], limit_page_length=0)
@@ -186,6 +192,16 @@ def recount(doctype, name):
     legacy = "custom_customer_read" if doctype == "Opportunity" else "custom_rfq_read"
     unread = sum(not frappe.db.get_value("Communication", c.name, legacy) for c in visible)
     update = {"custom_emails_today": num_today, "custom_unread_emails": unread}
+    if doctype == "Request for Quotation":
+        reply_links = frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": doctype,
+            "scope_name": name, "state": "Included"}, fields=["communication", "supplier"], limit_page_length=0)
+        received_names = {m.name for m in visible}
+        reply_matches = [x for x in reply_links if x.communication in received_names and x.supplier]
+        update.update({
+            "custom_ipsol_supplier_total": frappe.db.count("Request for Quotation Supplier", {"parent": name, "parenttype": doctype}),
+            "custom_ipsol_responded_suppliers": len({x.supplier for x in reply_matches}),
+            "custom_ipsol_reply_emails": len({x.communication for x in reply_matches}),
+        })
     if latest:
         update["custom_last_email_received"] = latest
     frappe.db.set_value(doctype, name, update, update_modified=False)

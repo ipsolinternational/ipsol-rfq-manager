@@ -7,6 +7,8 @@ frappe.ui.form.on("Request for Quotation", {
                 window.ipsolComms.dashboard("Request for Quotation",frm.doc.company), __("Management"));
             frm.add_custom_button(__("Request Comparison Sheet"), () =>
                 window.ipsolComms.assign("Request for Quotation",frm.doc.name), __("Management"));
+            frm.add_custom_button(__("Email Dispatch Status"), () =>
+                window.ipsolComms.dispatchMonitor(frm), __("IPSOL Procurement"));
             if (!frm.is_dirty()) window.ipsolComms.renderRFQ(frm);
         }
     }

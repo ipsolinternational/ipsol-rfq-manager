@@ -29,6 +29,9 @@ FIELD_SPECS = {
         ("custom_ipsol_supplier_deadline", "Supplier Quotation Deadline", "Date", "", "custom_ipsol_sender_account"),
         ("custom_ipsol_cst_due", "Comparison Sheet Due Date", "Date", "", "custom_ipsol_supplier_deadline"),
         ("custom_ipsol_cst_status", "Comparison Sheet Status", "Select", "Not Started\nAssigned\nIn Progress\nReady for Review\nApproved", "custom_ipsol_cst_due"),
+        ("custom_ipsol_supplier_total", "Suppliers Invited", "Int", "", "custom_ipsol_cst_status"),
+        ("custom_ipsol_responded_suppliers", "Suppliers Responded", "Int", "", "custom_ipsol_supplier_total"),
+        ("custom_ipsol_reply_emails", "Supplier Reply Emails", "Int", "", "custom_ipsol_responded_suppliers"),
     ],
     "Communication": [
         ("company", "Company", "Link", "Company", "reference_name"),

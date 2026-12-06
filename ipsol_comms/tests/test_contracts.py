@@ -41,3 +41,14 @@ def test_required_screens_and_vendor_actions():
                    "Reply All", "Forward", "Show external images", "Quotation"):
         assert action in js or action in (ROOT / "ipsol_comms" / "services" / "suppliers.py").read_text()
     assert 'sandbox' in js and 'srcdoc' in js
+
+
+def test_dispatch_ui_and_strict_zero_reply_reminders():
+    source = (ROOT / "ipsol_comms" / "services" / "dispatch.py").read_text()
+    frontend = (ROOT / "ipsol_comms" / "public" / "js" / "shared.js").read_text()
+    assert 'if _has_supplier_reply(delivery.rfq, delivery.supplier' in source
+    assert 'custom_ipsol_hold_reminders' in source
+    assert 'custom_ipsol_response_status or "Awaiting Reply") not in' not in source
+    assert '"Error", "Rejected"' in source
+    assert '"Email Dispatch Status"' in frontend
+    assert 'sending_enabled' in source

@@ -66,3 +66,7 @@ Record screenshots, RFQ IDs and email Queue/Communication IDs for each test. Use
 ## G. Final go/no-go
 
 Staging results, logs and screenshots reviewed by owner. Only after approval enable controlled dispatch on production. Keep the backup and rollback plan documented. No production deploy from this package is authorized merely because files compile.
+
+- [ ] Verify RFQ Email Dispatch Status displays delivery rows, pending/sent/errors and disabled-sending warning.
+- [ ] Set response status manually with no incoming supplier email: zero-reply reminder still eligible unless manually held; any actual reply stops it.
+- [ ] Count failed and rejected app SMTP attempts against the hourly reservation window; no retry storm.

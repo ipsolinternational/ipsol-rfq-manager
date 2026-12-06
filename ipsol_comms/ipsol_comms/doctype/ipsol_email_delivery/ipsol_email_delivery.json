@@ -61,6 +61,11 @@
    "fieldtype": "Data"
   },
   {
+   "fieldname": "recipient_count",
+   "label": "Recipient Attempts",
+   "fieldtype": "Int"
+  },
+  {
    "fieldname": "cc",
    "label": "CC",
    "fieldtype": "Small Text"

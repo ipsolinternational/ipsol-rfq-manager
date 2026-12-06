@@ -90,7 +90,8 @@ def _new_delivery(*, source, reference_doctype, reference_name, company, supplie
         "doctype": "IPSOL Email Delivery", "unique_key": key,
         "reference_doctype": reference_doctype, "reference_name": reference_name,
         "rfq": source or None, "company": company, "supplier": supplier or None, "stage": stage,
-        "from_email": sender, "to_email": to, "cc": cc or "", "subject": subject,
+        "from_email": sender, "to_email": to, "cc": cc or "",
+        "recipient_count": len(set(addr_list(to) + addr_list(cc))), "subject": subject,
         "body_html": html, "reply_to_communication": reply_to or None,
         "state": "Pending", "attempt_count": 0,
     })
@@ -107,6 +108,7 @@ def queue_rfq(rfq):
     if not recipients:
         return 0
     sender = _sender_for_rfq(doc)  # fail submit rather than silently use wrong account
+    frappe.db.set_value("Request for Quotation", doc.name, "custom_ipsol_supplier_total", len(doc.suppliers), update_modified=False)
     seen = set()
     created = 0
     for row in recipients:
@@ -153,13 +155,14 @@ def _quota_available(delivery, conf):
     # workers exceeding quotas by racing on aggregate count.
     frappe.db.sql("SELECT name FROM `tabDocType` WHERE name='IPSOL Email Delivery' FOR UPDATE")
     hour_ago = add_to_date(now_datetime(), hours=-1)
-    active = ["Queued", "Sent"]
+    active = ["Queued", "Sent", "Error", "Rejected"]
     rows = frappe.get_all("IPSOL Email Delivery", filters={"reserved_at": [">=", hour_ago],
-        "state": ["in", active]}, fields=["from_email", "stage"], limit_page_length=0)
-    return allow_attempt([(x.from_email, x.stage) for x in rows],
+        "state": ["in", active]}, fields=["from_email", "stage", "recipient_count"], limit_page_length=0)
+    return allow_attempt([(x.from_email, x.stage, x.recipient_count or 1) for x in rows],
                          delivery.from_email, delivery.stage,
                          int(conf.domain_hourly_limit or 180),
-                         int(conf.rfq_hourly_limit or 120))
+                         int(conf.rfq_hourly_limit or 120),
+                         delivery.recipient_count or 1)
 
 
 def _has_supplier_reply(rfq, supplier, email=None, since=None):
@@ -199,8 +202,8 @@ def _may_send(delivery):
     if master.disabled or master.get("custom_ipsol_do_not_contact") or master.get("custom_ipsol_email_health") == "Permanent Reject":
         return False
     if delivery.stage != "Initial":
-        if (row[0].custom_ipsol_response_status or "Awaiting Reply") not in ("Awaiting Reply", ""):
-            return False
+        # Owner policy: reminders depend on ZERO actual supplier replies, not a
+        # manually edited response-status label. Explicit holds still stop them.
         initial = frappe.get_all("IPSOL Email Delivery", filters={"rfq": delivery.rfq,
             "supplier": delivery.supplier, "stage": "Initial", "state": "Sent"},
             fields=["sent_at", "to_email"], limit_page_length=1)
@@ -356,8 +359,13 @@ def schedule_reminders():
 def dispatch_summary(rfq):
     safe_scope("Request for Quotation", rfq)
     rows = frappe.get_list("IPSOL Email Delivery", filters={"rfq": rfq},
-        fields=["supplier", "stage", "state", "sent_at", "to_email"], limit_page_length=0)
-    return {"rows": rows, "counts": {s: sum(row.state == s for row in rows) for s in
+        fields=["name", "supplier", "stage", "state", "sent_at", "to_email",
+                "last_error", "reserved_at"], order_by="creation desc", limit_page_length=1000)
+    conf = settings()
+    return {"rows": rows, "sending_enabled": bool(conf.dispatch_enabled),
+        "rfq_limit": int(conf.rfq_hourly_limit or 120),
+        "domain_limit": int(conf.domain_hourly_limit or 180),
+        "counts": {s: sum(row.state == s for row in rows) for s in
         ("Pending", "Queued", "Sent", "Error", "Rejected", "Cancelled")}}
 
 
