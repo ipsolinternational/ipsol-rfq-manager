@@ -38,6 +38,12 @@
    "fieldname": "second_reminder_days",
    "label": "Second Reminder Days From Initial SMTP Send",
    "fieldtype": "Int"
+  },
+  {
+   "fieldname": "internal_email_domains",
+   "label": "Extra Internal Email Domains or Addresses",
+   "fieldtype": "Small Text",
+   "description": "One per line, for example sister-company.com or a staff member's other address. ipsol-intl.com, ngt-fzco.ae and every active ERPNext staff user are always internal."
   }
  ],
  "permissions": [

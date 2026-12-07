@@ -4,7 +4,7 @@ import re
 from datetime import timedelta
 
 import frappe
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import get_datetime, get_fullname, now_datetime
 from frappe.utils.html_utils import sanitize_html
 
 from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender
@@ -22,9 +22,21 @@ def context(doctype, name):
         # Only the mapped procurement account is offered for company RFQs.
         accounts = [account for account in accounts
                     if account.email_id and account.email_id.lower() == preferred]
+    user_signature = frappe.db.get_value("User", frappe.session.user, "email_signature") or ""
     return {"company": company, "accounts": [{"name": a.name, "email": a.email_id,
         "signature": a.signature or ""} for a in accounts], "doctype": doctype,
-        "preferred_sender": preferred, "name": name}
+        "preferred_sender": preferred, "name": name,
+        # Shown only to its owner in the reply window's signature picker.
+        "user_signature": user_signature,
+        "user_full_name": get_fullname(frappe.session.user),
+        "internal_addresses": sorted(_internal_hint())}
+
+
+def _internal_hint():
+    """Domains and addresses the reply window treats as our own team."""
+    from ipsol_comms.services.common import INTERNAL_DOMAINS, _configured_internal
+    domains, addresses = _configured_internal()
+    return {"@" + d for d in set(INTERNAL_DOMAINS) | set(domains)} | set(addresses)
 
 
 
@@ -86,7 +98,9 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
         item.update({"supplier": link.supplier, "action_status": link.action_status,
                      "is_internal": link.is_internal, "is_intake": item.name == intake, "match_reason": link.match_reason,
                      "forwarded_copy": bool(section == "customer" and link.is_internal and "forwarded customer inquiry" in (link.match_reason or "")),
-                     "unread": bool(item.sent_or_received == "Received" and not link.is_internal and item.name not in seen)})
+                     "unread": bool(item.sent_or_received == "Received" and not link.is_internal and item.name not in seen),
+                     # Our own team wrote it (sent from ERPNext or from a staff mailbox).
+                     "from_us": bool(item.sent_or_received == "Sent" or is_internal(item.sender))})
         result.append(item)
     return result, len(ids)
 
@@ -170,6 +184,21 @@ def mark_seen(doctype, name, communications):
         frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
                                 user=frappe.session.user, after_commit=True)
     return {"marked": saved}
+
+
+@frappe.whitelist(methods=["POST"])
+def mark_unseen(doctype, name, communication):
+    """Mark one email unread again for the signed-in user only."""
+    safe_scope(doctype, name)
+    if not frappe.db.exists("IPSOL Conversation Link", {"scope_doctype": doctype,
+            "scope_name": name, "state": "Included", "communication": communication}):
+        frappe.throw("Message not linked to this document", frappe.PermissionError)
+    key = key_for(doctype, name, communication, frappe.session.user)
+    if frappe.db.exists("IPSOL Email Seen", key):
+        frappe.delete_doc("IPSOL Email Seen", key, ignore_permissions=True)
+        frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
+                                user=frappe.session.user, after_commit=True)
+    return {"unread": True}
 
 
 @frappe.whitelist(methods=["POST"])

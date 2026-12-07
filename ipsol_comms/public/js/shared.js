@@ -179,11 +179,16 @@
         }
     }
 
-    async function compose(frm, scope, supplier, original, mode) {
+    // Reply window: the employee chooses the sending mailbox and signature,
+    // sees the earlier emails that will be quoted, and confirms a full preview
+    // before anything is queued.
+    async function compose(frm, scope, supplier, original, mode, section=null) {
         const ctx = await call("conversations.context", {doctype: scope, name: frm.doc.name});
         const accounts = ctx.accounts || [];
         if (!accounts.length) { frappe.msgprint(__("No outgoing company Email Account is configured.")); return; }
         const myAddresses = new Set(accounts.map(x => x.email.toLowerCase()));
+        const internalMode = section === "internal" ||
+            (scope === "Opportunity" && original?.is_internal && !original?.forwarded_copy);
         const ref = scope === "Opportunity" ? frm.doc.custom_customer_rfq_number : frm.doc.custom_internal_rfq_no;
         let to = "", cc = "", subject = original?.subject || (ref ? `RFQ # ${ref}` : `${scope} ${frm.doc.name}`);
         if (mode !== "new" && original) {
@@ -203,17 +208,21 @@
             }
         }
         // Never guess the customer address from the sales manager's internal CRM forward.
-        if (scope === "Opportunity" && original?.is_internal && mode !== "forward") {
+        if (scope === "Opportunity" && original?.is_internal && mode !== "forward" && !internalMode) {
             to = "";
         }
         if (mode === "new") {
             const row = (frm.doc.suppliers || []).find(r => r.supplier === supplier);
-            to = scope === "Opportunity" ? (frm.doc.contact_email || "") : (row?.email_id || "");
+            to = internalMode ? "" : scope === "Opportunity" ? (frm.doc.contact_email || "") : (row?.email_id || "");
         }
-        const account = accounts[0];
+        // Keep the Opportunity number in the subject so replies link back.
+        if (scope === "Opportunity" && !subject.includes(frm.doc.name)) subject += ` [${frm.doc.name}]`;
         const subjectBase = subject;
         const attachments = [];
         const docName = frm.doc.name;
+        const historySection = scope === "Opportunity" ? (internalMode ? "internal" : "customer")
+            : supplier ? null : "internal";
+
         async function quoteMessage(row, latestOnly) {
             const source = await call("conversations.message", {doctype:scope, name:docName,
                 communication:row.name, supplier, section:row.forwarded_copy ? "customer" : null});
@@ -221,17 +230,15 @@
             return `<blockquote><p>${esc(row.communication_date || row.creation || "")} · ${esc(source.sender || row.sender)}<br>${esc(row.subject)}</p>${body || ""}</blockquote>`;
         }
         async function threadHistory() {
-            const section = scope === "Opportunity" ? (original?.is_internal && !original.forwarded_copy ?
-                "internal" : "customer") : supplier ? null : "internal";
             const parts = [];
             const ids = new Set();
             let start = 0;
             do {
                 const page = await call("conversations.headers", {doctype:scope, name:docName,
-                    supplier, section, start, page_length:40});
+                    supplier, section:historySection, start, page_length:40});
                 for (const row of page.rows) {
                     if (ids.has(row.name)) continue;
-                    if (section !== "internal" && row.is_internal && !row.forwarded_copy) continue;
+                    if (historySection !== "internal" && row.is_internal && !row.forwarded_copy) continue;
                     ids.add(row.name);
                     parts.push(await quoteMessage(row, true));
                 }
@@ -239,48 +246,169 @@
             } while (start != null);
             return parts.join("");
         }
+
+        const HISTORY = {none: __("Don't include earlier emails"),
+            selected: __("Include the email I'm replying to"), all: __("Include the whole conversation")};
+        const historyCache = {};
+        async function historyHtml(choice) {
+            if (choice === HISTORY.none) return "";
+            if (!(choice in historyCache)) {
+                historyCache[choice] = choice === HISTORY.all ? await threadHistory()
+                    : original ? await quoteMessage(original, false) : "";
+            }
+            return historyCache[choice];
+        }
+
+        const NO_SIGNATURE = __("No signature");
+        const MY_SIGNATURE = __("My signature") + (ctx.user_full_name ? ` (${ctx.user_full_name})` : "");
+        const signatureFor = (choice, senderEmail) => {
+            if (choice === MY_SIGNATURE) return ctx.user_signature || "";
+            const account = accounts.find(a => a.email === senderEmail);
+            return choice === NO_SIGNATURE ? "" : (account?.signature || "");
+        };
+        const signatureOptions = (senderEmail) => {
+            const opts = [NO_SIGNATURE];
+            const account = accounts.find(a => a.email === senderEmail);
+            if (account?.signature) opts.push(__("Mailbox signature") + ` (${account.email})`);
+            if (ctx.user_signature) opts.push(MY_SIGNATURE);
+            return opts;
+        };
+
+        const title = mode === "new" ? (internalMode ? "New internal email" : "New email")
+            : mode === "replyall" ? "Reply all" : mode === "forward" ? "Forward" : "Reply";
         const dlg = new frappe.ui.Dialog({
-            title: __(mode === "new" ? "Compose Email" : mode === "replyall" ? "Reply All" : mode === "forward" ? "Forward" : "Reply"),
+            title: __(title),
             size: "extra-large",
             fields: [
-                {fieldtype:"Select", fieldname:"sender", label:__("From"), reqd:1,
-                 options: accounts.map(x => x.email).join("\n"), default:account.email},
+                {fieldtype:"Select", fieldname:"sender", label:__("Send from"), reqd:1,
+                 options: ["", ...accounts.map(x => x.email)].join("\n"),
+                 description: __("Choose which mailbox sends this email. Only {0} mailboxes are listed.",
+                    [ctx.company || __("company")])},
                 {fieldtype:"Data", fieldname:"to", label:__("To"), reqd:1, default:to},
                 {fieldtype:"Data", fieldname:"cc", label:__("CC"), default:cc},
                 {fieldtype:"Data", fieldname:"subject", label:__("Subject"), reqd:1, default:subjectBase},
-                {fieldtype:"Text Editor", fieldname:"body_html", label:__("Email body"),
-                 default: ""},
-                {fieldtype:"Check", fieldname:"include_signature", label:__("Include signature"), default:1},
-                {fieldtype:"Select", fieldname:"history", label:__("Include in email"),
-                    options:[__("No history"), ...(original ? [__("Selected email with its thread")] : []),
-                        __("Entire conversation")].join("\n"),
-                    default:original ? __("Selected email with its thread") : __("No history")},
+                {fieldtype:"Text Editor", fieldname:"body_html", label:__("Message"), default: ""},
                 {fieldtype:"HTML", fieldname:"attachment_area"},
+                {fieldtype:"Section Break", label:__("Signature")},
+                {fieldtype:"Select", fieldname:"signature", label:__("Signature"),
+                 options: NO_SIGNATURE, default: NO_SIGNATURE,
+                 description: __("Choose the mailbox first to see its signature.")},
+                {fieldtype:"HTML", fieldname:"signature_preview"},
+                {fieldtype:"Section Break", label:__("Earlier emails")},
+                {fieldtype:"Select", fieldname:"history", label:__("Earlier emails in this message"),
+                 options:[HISTORY.none, ...(original ? [HISTORY.selected] : []), HISTORY.all].join("\n"),
+                 default: original ? HISTORY.selected : HISTORY.none},
+                {fieldtype:"HTML", fieldname:"history_preview"},
             ],
-            primary_action_label: __("Queue Email"),
+            primary_action_label: __("Preview and send"),
             primary_action: async (values) => {
-                if (!text(values.body_html).trim()) { frappe.msgprint(__("Enter an email message.")); return; }
+                if (!text(values.body_html).replace(/<[^>]*>/g, "").trim()) {
+                    frappe.msgprint(__("Write a message first.")); return;
+                }
+                const ours = ctx.internal_addresses || ["@ipsol-intl.com", "@ngt-fzco.ae"];
+                const external = splitEmails(values.to + "," + (values.cc || ""))
+                    .filter(x => !ours.some(o => o.startsWith("@") ? x.endsWith(o) : x === o));
+                if (internalMode && external.length) {
+                    const ok = await new Promise(r => frappe.confirm(
+                        __("This is an internal team email, but it's addressed outside the company: {0}. Send it anyway?",
+                            [external.map(esc).join(", ")]), () => r(true), () => r(false)));
+                    if (!ok) return;
+                }
                 dlg.disable_primary_action();
                 try {
-                    const selected = accounts.find(a => a.email === values.sender);
                     let content = values.body_html;
-                    if (values.include_signature && selected?.signature) content += "<br>" + selected.signature;
-                    if (values.history === __("Entire conversation")) content += await threadHistory();
-                    else if (values.history === __("Selected email with its thread")) content += await quoteMessage(original, false);
-                    await call("dispatch.send_conversation", {
-                        doctype:scope, name:docName, sender:values.sender, to:values.to,
-                        cc:values.cc, subject:values.subject, body_html:content,
-                        reply_to_communication: original?.name || "", supplier,
-                        attachments:JSON.stringify(attachments),
-                    });
-                    dlg.hide();
-                    alert("Email added to controlled sending queue.");
-                    setTimeout(() => reload(frm, scope), 250);
-                } catch (e) { frappe.msgprint(__("Could not queue email. Review addresses and permissions.")); }
+                    const signature = signatureFor(values.signature, values.sender);
+                    if (signature) content += "<br>" + signature;
+                    content += await historyHtml(values.history);
+                    confirmAndSend(values, content);
+                } catch (e) { frappe.msgprint(__("Couldn't prepare the preview. Try again.")); }
                 finally { dlg.enable_primary_action(); }
             },
         });
+
+        function confirmAndSend(values, content) {
+            const preview = new frappe.ui.Dialog({
+                title: __("Check before sending"), size: "extra-large",
+                fields: [{fieldtype:"HTML", fieldname:"summary"}, {fieldtype:"HTML", fieldname:"body"}],
+                primary_action_label: __("Send now"),
+                secondary_action_label: __("Back to editing"),
+                secondary_action: () => preview.hide(),
+                primary_action: async () => {
+                    preview.disable_primary_action();
+                    try {
+                        await call("dispatch.send_conversation", {
+                            doctype:scope, name:docName, sender:values.sender, to:values.to,
+                            cc:values.cc, subject:values.subject, body_html:content,
+                            reply_to_communication: original?.name || "", supplier,
+                            attachments:JSON.stringify(attachments),
+                        });
+                        preview.hide();
+                        dlg.hide();
+                        alert("Email queued for sending");
+                        setTimeout(() => reload(frm, scope), 250);
+                    } catch (e) {
+                        preview.enable_primary_action();
+                        frappe.msgprint(__("Couldn't queue the email. Check the addresses and your permissions."));
+                    }
+                },
+            });
+            const lines = [["From", values.sender], ["To", values.to], ["CC", values.cc || "—"],
+                ["Subject", values.subject], ["Attachments", attachments.length ? attachments.length + " " + __("file(s)") : "—"]];
+            const summary = preview.fields_dict.summary.$wrapper.addClass("ipsol-comms").empty();
+            const table = $("<table class='table table-bordered ipsol-send-summary'>").appendTo(summary);
+            for (const [label, value] of lines) {
+                $("<tr>").append($("<th>").text(__(label))).append($("<td>").text(value)).appendTo(table);
+            }
+            const body = preview.fields_dict.body.$wrapper.addClass("ipsol-comms").empty();
+            frameWithHTML(body, content, false);
+            preview.show();
+        }
+
+        function refreshSignature() {
+            const sender = dlg.get_value("sender");
+            const field = dlg.fields_dict.signature;
+            const opts = signatureOptions(sender);
+            field.df.options = opts.join("\n");
+            field.df.description = sender ? "" : __("Choose the mailbox first to see its signature.");
+            field.refresh();
+            const current = dlg.get_value("signature");
+            if (!opts.includes(current)) {
+                dlg.set_value("signature", ctx.user_signature ? MY_SIGNATURE : opts[opts.length - 1]);
+            }
+            renderSignature();
+        }
+        function renderSignature() {
+            const area = dlg.fields_dict.signature_preview.$wrapper.addClass("ipsol-comms").empty();
+            const html = signatureFor(dlg.get_value("signature"), dlg.get_value("sender"));
+            if (!html) { $("<p class='ipsol-muted'>").text(__("No signature will be added.")).appendTo(area); return; }
+            frameWithHTML(area, html, false);
+        }
+        async function renderHistory() {
+            const area = dlg.fields_dict.history_preview.$wrapper.addClass("ipsol-comms").empty();
+            const choice = dlg.get_value("history");
+            if (choice === HISTORY.none) {
+                $("<p class='ipsol-muted'>").text(__("Only your new message will be sent.")).appendTo(area); return;
+            }
+            area.append($("<p class='ipsol-muted'>").text(__("Loading earlier emails…")));
+            try {
+                const html = await historyHtml(choice);
+                if (dlg.get_value("history") !== choice) return;
+                area.empty();
+                if (!html) { $("<p class='ipsol-muted'>").text(__("There are no earlier emails to include.")).appendTo(area); return; }
+                $("<p class='ipsol-muted'>").text(__("These earlier emails will be quoted below your message:")).appendTo(area);
+                frameWithHTML(area, html, false);
+            } catch (e) {
+                area.empty().append(btn("Retry loading earlier emails", renderHistory));
+            }
+        }
+
         dlg.show();
+        dlg.fields_dict.sender.$input.on("change", refreshSignature);
+        dlg.fields_dict.signature.$input.on("change", renderSignature);
+        dlg.fields_dict.history.$input.on("change", renderHistory);
+        refreshSignature();
+        renderHistory();
+
         const area = dlg.fields_dict.attachment_area.$wrapper;
         const files = $("<div class='ipsol-muted'>").appendTo(area);
         btn("Add attachments", () => {
@@ -289,11 +417,10 @@
                 doctype:frm.doc.doctype, docname:frm.doc.name, allow_multiple:true,
                 on_success:file => {
                     if (file?.name && !attachments.includes(file.name)) attachments.push(file.name);
-                    files.text(attachments.length + " attachment(s) selected");
+                    files.text(attachments.length + " " + __("attachment(s) selected"));
                 }
             });
         }, "btn-default btn-sm").prependTo(area);
-
     }
 
     async function messageList(frm, scope, supplier, holder, section=null, prefetched=null) {
@@ -359,10 +486,10 @@
                 // A forwarded CRM email is FROM an internal employee. Avoid
                 // replying to that employee while pretending it is customer.
                 if (!m.forwarded_copy) {
-                    btn("Reply", () => compose(frm,scope,supplier,m,"reply")).appendTo(actions);
-                    btn("Reply All", () => compose(frm,scope,supplier,m,"replyall")).appendTo(actions);
+                    btn("Reply", () => compose(frm,scope,supplier,m,"reply",section)).appendTo(actions);
+                    btn("Reply All", () => compose(frm,scope,supplier,m,"replyall",section)).appendTo(actions);
                 }
-                btn("Forward", () => compose(frm,scope,supplier,m,"forward")).appendTo(actions);
+                btn("Forward", () => compose(frm,scope,supplier,m,"forward",section)).appendTo(actions);
                 btn("Unlink Email", () => {
                     frappe.confirm(__("Remove this email from this conversation? The original email will remain in ERPNext and you can restore it later."),
                         async () => {
@@ -544,64 +671,263 @@
             .filter(Boolean).join(" · ")).appendTo(identity);
     }
 
+    // Outlook-style reader used inside each Opportunity conversation section:
+    // email list on the left, the open email on the right.
+    async function splitView(frm, section, holder, onUnreadChange) {
+        const scope = "Opportunity";
+        const docName = frm.doc.name;
+        holder.empty();
+        const view = $("<div class='ipsol-split'>").appendTo(holder);
+        const toolbar = $("<div class='ipsol-split-toolbar'>").appendTo(view);
+        btn(section === "internal" ? "New internal email" : "New email to customer",
+            () => compose(frm, scope, null, null, "new", section), "btn-primary btn-sm").appendTo(toolbar);
+        const search = $("<input type='search' class='form-control input-sm'>")
+            .attr("placeholder", __("Search sender or subject")).attr("aria-label", __("Search emails"))
+            .appendTo(toolbar);
+        const order = $("<select class='form-control input-sm'>").attr("aria-label", __("Sort emails")).appendTo(toolbar);
+        for (const [value, label] of [["desc", "Newest first"], ["asc", "Oldest first"]])
+            $("<option>").val(value).text(__(label)).appendTo(order);
+        const panes = $("<div class='ipsol-split-panes'>").appendTo(view);
+        const list = $("<div class='ipsol-split-list' role='listbox'>").appendTo(panes);
+        const reader = $("<div class='ipsol-split-reader'>").appendTo(panes);
+        const more = $("<div class='ipsol-split-more'>");
+        $("<p class='ipsol-muted'>").text(__("Select an email to read it.")).appendTo(reader);
+
+        const rows = [];
+        let next = 0;
+        let selected = null;
+
+        const kindOf = (m) => m.is_intake ? "intake" : m.forwarded_copy ? "extracted"
+            : section === "internal" ? "internal" : (m.from_us || m.sent_or_received === "Sent") ? "sent" : "customer";
+        const KIND_LABEL = {intake: "Original inquiry from sales", extracted: "Customer's original RFQ",
+            internal: "Internal", sent: "Sent by us", customer: "From customer"};
+        const shortDate = (v) => {
+            if (!v) return "";
+            const d = frappe.datetime.str_to_obj(v);
+            const today = frappe.datetime.get_today();
+            return frappe.datetime.obj_to_str(d).slice(0, 10) === today
+                ? frappe.datetime.str_to_user(v).split(" ").slice(1).join(" ").slice(0, 5)
+                : frappe.datetime.str_to_user(v).split(" ")[0];
+        };
+        const displayName = (m) => m.forwarded_copy ? __("Customer (from forward)")
+            : (m.sender_full_name || text(m.sender).replace(/<.*>/, "").trim() || m.sender || __("Unknown sender"));
+
+        function sorted() {
+            const copy = rows.slice();
+            // The email that created the Opportunity always stays on top.
+            copy.sort((a, b) => {
+                if (a.is_intake !== b.is_intake) return a.is_intake ? -1 : 1;
+                const x = text(a.communication_date || a.creation), y = text(b.communication_date || b.creation);
+                return order.val() === "asc" ? x.localeCompare(y) : y.localeCompare(x);
+            });
+            return copy;
+        }
+
+        function drawList() {
+            list.empty();
+            const q = text(search.val()).trim().toLowerCase();
+            const shown = sorted().filter(m => !q || [m.subject, m.sender, m.sender_full_name, m.recipients]
+                .some(v => text(v).toLowerCase().includes(q)));
+            for (const m of shown) {
+                const kind = kindOf(m);
+                const row = $("<button type='button' class='ipsol-split-row' role='option'>")
+                    .addClass("ipsol-kind-" + kind).toggleClass("is-unread", !!m.unread)
+                    .toggleClass("is-selected", selected === m.name).attr("aria-selected", selected === m.name)
+                    .appendTo(list).on("click", () => open(m));
+                const line1 = $("<div class='ipsol-split-line'>").appendTo(row);
+                $("<span class='ipsol-split-from'>").text(displayName(m)).appendTo(line1);
+                $("<span class='ipsol-split-date'>").text(shortDate(m.communication_date || m.creation)).appendTo(line1);
+                $("<div class='ipsol-split-subject'>").text(m.subject || __("(No subject)")).appendTo(row);
+                const line3 = $("<div class='ipsol-split-tags'>").appendTo(row);
+                $("<span class='ipsol-type-label'>").text(__(KIND_LABEL[kind])).appendTo(line3);
+                if (m.unread) $("<span class='ipsol-unread'>").text(__("Unread")).appendTo(line3);
+                if (m.action_status === "Needs Reply" && kind === "customer")
+                    $("<span class='ipsol-needs-reply'>").text(__("Needs reply")).appendTo(line3);
+                if (m.has_attachment) $("<span class='ipsol-muted'>").text("📎").attr("title", __("Has attachments")).appendTo(line3);
+            }
+            if (!shown.length) $("<p class='ipsol-muted ipsol-split-empty'>").text(q ? __("No emails match your search.")
+                : section === "internal" ? __("No internal team emails yet.")
+                : __("No customer emails yet. Matching runs in the background after the Customer RFQ Number is saved."))
+                .appendTo(list);
+            if (next != null && !q) list.append(more);
+        }
+
+        async function loadPage() {
+            more.empty().append($("<span class='ipsol-muted'>").text(__("Loading…")));
+            try {
+                const page = await call("conversations.headers", {doctype: scope, name: docName,
+                    section, start: next, page_length: 40});
+                for (const m of page.rows || []) if (!rows.some(r => r.name === m.name)) rows.push(m);
+                next = page.next;
+                more.empty();
+                if (next != null) btn("Load older emails", loadPage, "btn-default btn-xs").appendTo(more);
+                drawList();
+                return page;
+            } catch (e) {
+                more.empty().append(btn("Retry loading emails", loadPage));
+                throw e;
+            }
+        }
+
+        async function open(m) {
+            selected = m.name;
+            drawList();
+            reader.empty();
+            const kind = kindOf(m);
+            const head = $("<div class='ipsol-split-head'>").appendTo(reader);
+            $("<span class='ipsol-type-label'>").addClass("ipsol-kind-" + kind).text(__(KIND_LABEL[kind])).appendTo(head);
+            $("<h5>").text(m.subject || __("(No subject)")).appendTo(head);
+            const meta = $("<div class='ipsol-split-meta'>").appendTo(head);
+            const addMeta = (label, value) => { if (value) $("<div>").append($("<strong>").text(__(label) + ": "))
+                .append($("<span>").text(value)).appendTo(meta); };
+            const actions = $("<div class='ipsol-actions'>").appendTo(head);
+            if (!m.forwarded_copy) {
+                btn("Reply", () => compose(frm, scope, null, m, "reply", section), "btn-default btn-sm").appendTo(actions);
+                btn("Reply all", () => compose(frm, scope, null, m, "replyall", section), "btn-default btn-sm").appendTo(actions);
+            }
+            btn("Forward", () => compose(frm, scope, null, m, "forward", section), "btn-default btn-sm").appendTo(actions);
+            if (m.sent_or_received === "Received" && !m.is_internal && !m.from_us) {
+                btn("Mark unread", async () => {
+                    await call("conversations.mark_unseen", {doctype: scope, name: docName, communication: m.name});
+                    m.unread = true; drawList(); onUnreadChange?.(+1);
+                }, "btn-default btn-sm").appendTo(actions);
+                const team = btn(m.action_status === "Needs Reply" ? "Mark answered" : "Needs reply", async () => {
+                    const status = m.action_status === "Needs Reply" ? "Replied" : "Needs Reply";
+                    await call("conversations.set_team_action", {doctype: scope, name: docName,
+                        communication: m.name, status});
+                    m.action_status = status;
+                    team.text(__(status === "Needs Reply" ? "Mark answered" : "Needs reply"));
+                    drawList();
+                }, "btn-default btn-sm").appendTo(actions);
+            }
+            if (!m.is_intake) btn("Unlink", () => frappe.confirm(
+                __("Remove this email from this Opportunity? The email stays in ERPNext and you can restore it later."),
+                async () => {
+                    await call("conversations.manual_link", {doctype: scope, name: docName,
+                        communication: m.name, action: "Excluded", reason: "Removed by employee after review"});
+                    alert("Email unlinked");
+                    rows.splice(rows.findIndex(r => r.name === m.name), 1);
+                    selected = null; reader.empty(); drawList();
+                }), "btn-default btn-sm").appendTo(actions);
+
+            const body = $("<div class='ipsol-mail-body'>").appendTo(reader)
+                .append($("<p class='ipsol-muted'>").text(__("Loading email…")));
+            try {
+                const msg = await call("conversations.message", {doctype: scope, name: docName,
+                    communication: m.name, section: m.forwarded_copy ? "customer" : null});
+                if (selected !== m.name) return;
+                addMeta("From", msg.sender || m.sender);
+                if (!m.forwarded_copy) { addMeta("To", m.recipients); addMeta("CC", m.cc); }
+                addMeta("Date", frappe.datetime.str_to_user(m.communication_date || m.creation));
+                body.empty();
+                frameWithHTML(body, msg.html, true);
+                if (msg.attachments?.length) {
+                    const files = $("<div class='ipsol-attachments'>").appendTo(reader);
+                    $("<strong>").text(__("Attachments") + " (" + msg.attachments.length + ")").appendTo(files);
+                    const wrap = $("<div class='ipsol-actions'>").appendTo(files);
+                    msg.attachments.forEach(a => {
+                        if (a.file_url && /^\/(?!\/)/.test(a.file_url))
+                            $("<a target='_blank' rel='noopener noreferrer'>").attr("href", a.file_url)
+                                .text("📎 " + (a.file_name || __("Attachment"))).appendTo(wrap);
+                    });
+                }
+                if (m.unread) {
+                    await call("conversations.mark_seen", {doctype: scope, name: docName,
+                        communications: JSON.stringify([m.name])});
+                    m.unread = false; drawList(); onUnreadChange?.(-1);
+                }
+            } catch (e) {
+                body.empty().append(btn("Retry loading email", () => open(m)));
+            }
+        }
+
+        search.on("input", drawList);
+        order.on("change", drawList);
+        const first = await loadPage();
+        // Open the newest unread email, otherwise the newest email.
+        const start = sorted().find(m => m.unread) || sorted().find(m => !m.is_intake) || sorted()[0];
+        if (start) open(start);
+        return first;
+    }
+
+    // One "Customer Conversation" tab with two expandable sections that each
+    // load only their own emails: customer emails and internal team emails.
     async function renderCustomer(frm) {
-        const root=shell(frm,"custom_customer_email_threads"); if (!root) return;
+        const root = shell(frm, "custom_customer_email_threads"); if (!root) return;
         autoSync(frm,"Opportunity");
-        const ticket=frm.doc.name;
+        const ticket = frm.doc.name;
         root.empty();
         try {
-            const review = $("<section class='ipsol-rfq-review'>").appendTo(root);
-            const reviewTitle = $("<strong>").text(__("Unmatched emails")).appendTo(review);
-            const top=$("<div class='ipsol-top'>").appendTo(root);
+            const top = $("<div class='ipsol-top'>").appendTo(root);
             workspaceHeading(top, frm, "Customer Conversation");
-            const actions=$("<div class='ipsol-actions'>").appendTo(top);
-            btn("Compose",()=>compose(frm,"Opportunity",null,null,"new"),"btn-primary btn-sm").appendTo(actions);
-            btn("Refresh",()=>renderCustomer(frm),"btn-default btn-sm").appendTo(actions);
-            btn("Review unmatched emails",()=>searchAndLink(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
-            btn("Link Email (Manual)",()=>searchAndLink(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
-            btn("Restore Unlinked",()=>restoreUnlinked(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
-            const kpis=$("<div class='ipsol-kpis'>").appendTo(root);
-            call("conversations.customer_summary",{opportunity:ticket}).then(summary => {
-                if (!review[0].isConnected) return;
-                reviewTitle.text(__("Unmatched emails") + " (" + summary.unmatched.length + ")");
-                for (const mail of summary.unmatched) {
-                    const line = $("<div>").appendTo(review);
-                    $("<a>").attr("href",frappe.utils.get_form_link("Communication",mail.name))
+            const actions = $("<div class='ipsol-actions'>").appendTo(top);
+            btn("Refresh", () => renderCustomer(frm), "btn-default btn-sm").appendTo(actions);
+            btn("Link an email", () => searchAndLink(frm, "Opportunity"), "btn-default btn-sm").appendTo(actions);
+            btn("Restore unlinked", () => restoreUnlinked(frm, "Opportunity"), "btn-default btn-sm").appendTo(actions);
+
+            const reference = frm.doc.custom_customer_rfq_number;
+            const info = $("<div class='ipsol-info'>").appendTo(root);
+            info.text(reference ? __("Emails are matched automatically using Customer RFQ Number {0}.", [reference])
+                : __("Save the Customer RFQ Number to start matching this customer's emails automatically."));
+            const review = $("<section class='ipsol-rfq-review'>").hide().appendTo(root);
+
+            const sections = {};
+            for (const [section, caption] of [["customer", "Customer emails"], ["internal", "Internal team emails"]]) {
+                const tile = $("<details class='ipsol-tile ipsol-section'>").appendTo(root);
+                const summary = $("<summary>").appendTo(tile);
+                $("<strong>").text(__(caption)).appendTo(summary);
+                const badges = $("<span class='ipsol-section-badges'>").appendTo(summary);
+                const body = $("<div class='ipsol-detail'>").appendTo(tile);
+                let loaded = false;
+                const state = {unread: 0};
+                const setBadges = (total, unread) => {
+                    state.unread = Math.max(0, unread || 0);
+                    badges.empty();
+                    if (total != null) $("<span class='ipsol-count'>").text(total + " " + __(total === 1 ? "email" : "emails")).appendTo(badges);
+                    if (state.unread) $("<span class='ipsol-unread'>").text(state.unread + " " + __("unread")).appendTo(badges);
+                };
+                const load = async () => {
+                    if (loaded) return; loaded = true;
+                    try {
+                        await splitView(frm, section, body, (delta) => setBadges(state.total, state.unread + delta));
+                    } catch (e) {
+                        loaded = false;
+                        body.empty().append(btn("Retry loading emails", load));
+                    }
+                };
+                tile.on("toggle", () => { if (tile.prop("open")) load(); });
+                sections[section] = {tile, setBadges, state};
+            }
+            sections.customer.tile.prop("open", true);
+
+            call("conversations.customer_summary", {opportunity: ticket}).then(summary => {
+                if (!root[0].isConnected) return;
+                const customerTotal = Math.max(0, (summary.total || 0) - (summary.internal || 0)
+                    + (summary.forwarded_customer || 0));
+                sections.customer.state.total = customerTotal;
+                sections.customer.setBadges(customerTotal, summary.unread);
+                sections.internal.state.total = summary.internal || 0;
+                sections.internal.setBadges(summary.internal || 0, 0);
+                const unmatched = summary.unmatched || [];
+                if (!unmatched.length) return;
+                review.show().empty();
+                $("<strong>").text(__("Possible emails for this Opportunity") + " (" + unmatched.length + ")").appendTo(review);
+                $("<p class='ipsol-muted'>").text(__("These emails mention this inquiry but weren't linked automatically. Link the ones that belong here."))
+                    .appendTo(review);
+                for (const mail of unmatched) {
+                    const line = $("<div class='ipsol-review-line'>").appendTo(review);
+                    $("<a>").attr("href", frappe.utils.get_form_link("Communication", mail.name))
                         .text([mail.subject, mail.sender, mail.date].filter(Boolean).join(" · ")).appendTo(line);
-                    btn("Link to Opportunity", async () => {
-                        await call("conversations.manual_link",{doctype:"Opportunity",name:ticket,
-                            communication:mail.name,action:"Included",reason:"Reviewed on Opportunity"});
+                    btn("Link here", async () => {
+                        await call("conversations.manual_link", {doctype: "Opportunity", name: ticket,
+                            communication: mail.name, action: "Included", reason: "Reviewed on Opportunity"});
                         renderCustomer(frm);
                     }).appendTo(line);
                 }
-                kpi(kpis,summary.customer_received,"Customer replies");
-                kpi(kpis,summary.unread,"My unread");
-                kpi(kpis,summary.needs_reply,"Needs team reply");
-                kpi(kpis,summary.internal,"Internal emails");
-                kpi(kpis,summary.forwarded_customer||0,"Forwarded customer inquiries");
-            }).catch(() => reviewTitle.text(__("Unable to load unmatched emails")));
-            const box=$("<div class='ipsol-info'>").appendTo(root);
-            const reference = frm.doc.custom_customer_rfq_number;
-            box.text([ticket, reference && __("Customer RFQ Number") + ": " + reference].filter(Boolean).join(" · "));
-            for (const [section,caption] of [["customer","Customer Email Threads"],["internal","Internal Team Email Threads"]]) {
-                const tile=$("<details class='ipsol-tile'>").appendTo(root);
-                $("<summary>").append($("<strong>").text(__(caption))).appendTo(tile);
-                const list=$("<div class='ipsol-detail'>").appendTo(tile);
-                let loaded=false;
-                const load=async()=>{
-                    if(loaded)return;loaded=true;
-                    try {
-                        await messageList(frm,"Opportunity",null,list,section);
-                    } catch {
-                        loaded=false;
-                        list.empty().append(btn("Retry loading conversation", load));
-                    }
-                };
-                tile.on("toggle",()=>{if(tile.prop("open"))load();});
-
-
-            }
-        }catch(err){root.empty().text(__("Unable to load Customer Conversation. Check Email Account configuration and permissions."));}
+            }).catch(() => {});
+        } catch (err) {
+            root.empty().text(__("Couldn't load the Customer Conversation. Check the Email Account setup and your permissions."));
+        }
     }
 
     async function dispatchMonitor(frm) {

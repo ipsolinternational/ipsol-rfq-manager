@@ -88,3 +88,40 @@
 .ipsol-comms .ipsol-attachments {padding:8px;border:1px solid var(--border-color,#d8dfe5);border-radius:6px;}
 .ipsol-comms .ipsol-attachments summary {cursor:pointer;font-weight:600;}
 @media(max-width:600px){.ipsol-comms .ipsol-thread-row{grid-template-columns:minmax(0,1fr) auto}.ipsol-comms .ipsol-thread-read{grid-column:1/-1}}
+
+/* v0.3: one Customer Conversation tab, two expandable sections, Outlook-style split reader. */
+.ipsol-comms .ipsol-section > summary { display:flex; align-items:center; gap:10px; font-size:14px; }
+.ipsol-comms .ipsol-section-badges { display:flex; gap:6px; margin-inline-start:auto; }
+.ipsol-comms .ipsol-count { font-size:12px; color:var(--text-muted,#526579); background:var(--control-bg,#f1f5f9); border-radius:9px; padding:2px 8px; }
+.ipsol-comms .ipsol-section > .ipsol-detail { padding:0; }
+.ipsol-comms .ipsol-split-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid var(--border-color,#d8dfe5); }
+.ipsol-comms .ipsol-split-toolbar input { flex:1; min-width:160px; }
+.ipsol-comms .ipsol-split-toolbar select { width:auto; }
+.ipsol-comms .ipsol-split-panes { display:grid; grid-template-columns:minmax(220px,36%) minmax(0,1fr); min-height:420px; }
+.ipsol-comms .ipsol-split-list { border-inline-end:1px solid var(--border-color,#d8dfe5); max-height:70vh; overflow-y:auto; overscroll-behavior:contain; }
+.ipsol-comms .ipsol-split-row { --role:#2363a4; display:block; width:100%; text-align:start; background:transparent; border:0; border-bottom:1px solid var(--border-color,#e4eaf1); border-inline-start:3px solid transparent; padding:9px 12px; cursor:pointer; color:inherit; }
+.ipsol-comms .ipsol-split-row:hover { background:var(--control-bg,#f5f7fa); }
+.ipsol-comms .ipsol-split-row.is-selected { background:var(--control-bg,#eef3f8); border-inline-start-color:var(--role); }
+.ipsol-comms .ipsol-split-row.is-unread .ipsol-split-from,.ipsol-comms .ipsol-split-row.is-unread .ipsol-split-subject { font-weight:700; }
+.ipsol-comms .ipsol-split-line { display:flex; justify-content:space-between; gap:8px; }
+.ipsol-comms .ipsol-split-from { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ipsol-comms .ipsol-split-date { flex:none; font-size:11px; color:var(--text-muted,#526579); }
+.ipsol-comms .ipsol-split-subject { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:2px 0 4px; }
+.ipsol-comms .ipsol-split-tags { display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:11px; }
+.ipsol-comms .ipsol-split-row .ipsol-type-label,.ipsol-comms .ipsol-split-head .ipsol-type-label { --role:#2363a4; font-size:11px; }
+.ipsol-comms .ipsol-kind-customer { --role:#2363a4; }
+.ipsol-comms .ipsol-kind-sent { --role:#8c6405; }
+.ipsol-comms .ipsol-kind-internal { --role:#784da2; }
+.ipsol-comms .ipsol-kind-intake { --role:#0f766e; }
+.ipsol-comms .ipsol-kind-extracted { --role:#0f766e; }
+.ipsol-comms .ipsol-split-row .ipsol-type-label,.ipsol-comms .ipsol-split-head .ipsol-type-label { background:var(--role); }
+.ipsol-comms .ipsol-needs-reply { background:#fdecec; color:#9b1c1c; border-radius:9px; padding:1px 7px; }
+.ipsol-comms .ipsol-split-more { padding:10px 12px; text-align:center; }
+.ipsol-comms .ipsol-split-empty { padding:16px 12px; }
+.ipsol-comms .ipsol-split-reader { padding:12px 16px; min-width:0; }
+.ipsol-comms .ipsol-split-head h5 { margin:6px 0 4px; font-size:15px; overflow-wrap:anywhere; }
+.ipsol-comms .ipsol-split-meta { font-size:12px; color:var(--text-muted,#526579); overflow-wrap:anywhere; }
+.ipsol-comms .ipsol-split-reader .ipsol-mail-body { padding:8px 0; }
+.ipsol-comms .ipsol-review-line { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0; }
+.ipsol-comms .ipsol-send-summary th { width:120px; }
+@media(max-width:820px){ .ipsol-comms .ipsol-split-panes { grid-template-columns:1fr; } .ipsol-comms .ipsol-split-list { max-height:40vh; border-inline-end:0; border-bottom:1px solid var(--border-color,#d8dfe5); } }

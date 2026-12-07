@@ -21,9 +21,50 @@ def addr_list(value):
     return list(dict.fromkeys(email.strip().lower() for _, email in getaddresses([value]) if email))
 
 
+INTERNAL_CACHE_KEY = "ipsol-comms-internal-addresses"
+
+
+def _configured_internal():
+    """Extra internal domains/addresses, plus every enabled staff user's email.
+
+    Staff sometimes write from an address outside the company domains (for
+    example a personal mailbox registered as their ERPNext login). Those
+    people are still our team, so their emails are internal. Cached for ten
+    minutes; IPSOL Comms Settings clears the cache when saved.
+    """
+    cache = getattr(frappe, "cache", None)
+    if cache is None:  # unit tests without Frappe
+        return frozenset(), frozenset()
+    cached = cache().get_value(INTERNAL_CACHE_KEY)
+    if cached:
+        return frozenset(cached[0]), frozenset(cached[1])
+    lines = frappe.db.get_single_value("IPSOL Comms Settings", "internal_email_domains") or ""
+    domains, addresses = set(), set()
+    for raw in re.split(r"[\s,;]+", lines.lower()):
+        item = raw.strip().lstrip("@")
+        if not item:
+            continue
+        (addresses if "@" in item else domains).add(item)
+    staff = frappe.get_all("User", filters={"enabled": 1, "user_type": "System User"},
+                           pluck="email", limit_page_length=0)
+    addresses.update(e.strip().lower() for e in staff if e and "@" in e)
+    cache().set_value(INTERNAL_CACHE_KEY, [sorted(domains), sorted(addresses)], expires_in_sec=600)
+    return frozenset(domains), frozenset(addresses)
+
+
+def clear_internal_cache(*args, **kwargs):
+    cache = getattr(frappe, "cache", None)
+    if cache is not None:
+        cache().delete_value(INTERNAL_CACHE_KEY)
+
+
 def is_internal(email):
     address = addr_list(email)
-    return bool(address) and all(e.rsplit("@", 1)[-1] in INTERNAL_DOMAINS for e in address)
+    if not address:
+        return False
+    domains, addresses = _configured_internal()
+    return all(e.rsplit("@", 1)[-1] in INTERNAL_DOMAINS or e.rsplit("@", 1)[-1] in domains
+               or e in addresses for e in address)
 
 
 def key_for(*parts):

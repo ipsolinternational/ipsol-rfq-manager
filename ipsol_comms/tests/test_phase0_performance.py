@@ -91,3 +91,16 @@ def test_ensure_link_still_raises_unexpected_errors(monkeypatch):
     matcher = load_matcher(monkeypatch, fake)
     with pytest.raises(ValueError):
         matcher.ensure_link("MAIL-1", "Opportunity", "CRM-OPP-2026-00108", "IPSOL")
+
+
+def test_owner_rule_for_internal_team_emails(monkeypatch):
+    """Owner's rule: From and To all ours -> internal; To blank with From and CC
+    ours -> internal; any customer in To or CC -> customer conversation."""
+    matcher = load_matcher(monkeypatch, make_fake())
+    internal = matcher._internal_message
+    assert internal(Row(sender="ahmad.ali@ipsol-intl.com", recipients="crm@ngt-fzco.ae"))
+    assert internal(Row(sender="sales@ngt-fzco.ae", recipients="", cc="proc@ipsol-intl.com"))
+    assert not internal(Row(sender="ahmad.ali@ipsol-intl.com", recipients="buyer@fauji.com.pk"))
+    assert not internal(Row(sender="ahmad.ali@ipsol-intl.com", recipients="crm@ngt-fzco.ae",
+                            cc="buyer@fauji.com.pk"))
+    assert not internal(Row(sender="buyer@fauji.com.pk", recipients="crm@ngt-fzco.ae"))
