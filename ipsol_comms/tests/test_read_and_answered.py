@@ -36,3 +36,15 @@ def test_opening_and_unread_update_stored_counter_and_list():
 def test_reply_sent_from_outlook_answers_its_parent():
     body = function("services/matching.py", "process_communication")
     assert "_parent_communications(comm)" in body and '"Replied"' in body
+
+
+def test_rfq_unmatched_list_holds_only_incoming_outside_email():
+    body = function("services/conversations.py", "_unmatched_headers")
+    assert '"sent_or_received"' in body
+    assert 'r.sent_or_received == "Received" and not is_internal(r.sender)' in body
+
+
+def test_possible_replies_skip_emails_filed_elsewhere_or_naming_another_rfq():
+    body = function("services/conversations.py", "possible_replies")
+    assert '"state": "Included"' in body and "r.name not in elsewhere" in body
+    assert "names_other_rfq(r.subject)" in body

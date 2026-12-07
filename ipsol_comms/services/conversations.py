@@ -8,7 +8,7 @@ from frappe.utils import get_datetime, get_fullname, now_datetime
 from frappe.utils.html_utils import sanitize_html
 
 from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender, same_company_group, unique_messages
-from ipsol_comms.services.reference_rules import forwarded_customer_excerpt, rfq_reference_variants
+from ipsol_comms.services.reference_rules import forwarded_customer_excerpt, reference_present, rfq_reference_variants
 from ipsol_comms.services.matching import ensure_link, recount, _internal_message, internal_opportunity_companies
 
 
@@ -381,11 +381,17 @@ def _unmatched_headers(doc, all_ids):
     review_ids.difference_update(all_ids)
     review_rows = frappe.get_all("Communication", filters={"name": ["in", list(review_ids)],
         "communication_medium": "Email"}, fields=["name", "subject", "sender", "recipients", "cc",
-        "communication_date", "creation", "email_account", "company", "reference_doctype", "reference_name"],
-        limit_page_length=0) if review_ids else []
+        "communication_date", "creation", "email_account", "company", "reference_doctype", "reference_name",
+        "sent_or_received"], limit_page_length=0) if review_ids else []
+    # On an RFQ only incoming email from outside the company needs a supplier:
+    # our own sent emails already belong to the supplier they were sent to.
+    def needs_review(r):
+        if doc.doctype == "Request for Quotation":
+            return r.sent_or_received == "Received" and not is_internal(r.sender)
+        return True
     unmatched = [{"name": r.name, "subject": r.subject, "sender": r.sender,
                   "date": str(r.communication_date or r.creation)} for r in review_rows
-                 if same_company_group(doc.company, email_company(r))]
+                 if needs_review(r) and same_company_group(doc.company, email_company(r))]
     unmatched.sort(key=lambda r: (r["date"], r["name"]), reverse=True)
     return unmatched
 
@@ -557,7 +563,20 @@ def possible_replies(rfq):
         order_by="creation desc", limit_page_length=100)
     known = set(frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": "Request for Quotation",
         "scope_name": rfq}, pluck="communication", limit_page_length=0))
+    # Emails already filed under another RFQ or Opportunity are not possible
+    # replies to this one, and neither are emails naming a different RFQ.
+    ids = [r.name for r in recent if r.name not in known]
+    elsewhere = set(frappe.get_all("IPSOL Conversation Link", filters={"communication": ["in", ids],
+        "state": "Included"}, pluck="communication", limit_page_length=0)) if ids else set()
+    ours = set(rfq_reference_variants(doc.name, doc.get("custom_internal_rfq_no")))
+
+    def names_other_rfq(subject):
+        found = set(re.findall(r"RFQ-\d{4}-\d+", subject or "", re.I))
+        found.update(re.findall(r"(?<![0-9])4500\d{3,}(?![0-9])", subject or ""))
+        return bool(found) and not any(reference_present(subject or "", ref) for ref in ours)
+
     return [{"name": r.name, "sender": r.sender, "subject": r.subject,
              "supplier": email_to_supplier.get(str(r.sender or "").lower()),
              "communication_date": r.communication_date}
-            for r in recent if r.name not in known and same_company_group(doc.company, email_company(r))]
+            for r in recent if r.name not in known and r.name not in elsewhere
+            and not names_other_rfq(r.subject) and same_company_group(doc.company, email_company(r))]
