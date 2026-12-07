@@ -1085,6 +1085,9 @@
     }
     const STATUS_LABEL = {"Awaiting Reply": "Awaiting", "Quotation Received": "Offer received",
         "Technical Clarification": "Clarification", "Not Our Product": "Not our product", "Invalid Email": "Bounced"};
+    // A supplier who wrote back but has no status yet shows as "Replied".
+    const statusText = (t) => __(t.bounced ? "Bounced"
+        : t.status === "Awaiting Reply" && t.replies ? "Replied" : STATUS_LABEL[t.status] || t.status);
     const userTime = (v) => {
         if (!v) return "";
         const [day, time = ""] = frappe.datetime.str_to_user(v).split(" ");
@@ -1188,7 +1191,7 @@
                 $("<span class='ipsol-muted'>").text(__("{0} received · {1} total", [t.replies, t.total]) + (t.has_attachment ? " · 📎" : "")).appendTo(l2);
                 $("<span class='ipsol-badge'>").toggleClass("is-hot", t.unread > 0).text(__("{0} unread", [t.unread])).appendTo(l2);
                 const l3 = $("<span class='ipsol-tile-line'>").appendTo(tile);
-                $("<span class='ipsol-status'>").text(__(t.bounced ? "Bounced" : STATUS_LABEL[t.status] || t.status)).appendTo(l3);
+                $("<span class='ipsol-status'>").text(statusText(t)).appendTo(l3);
                 const extra = (t.quotations || []).map(qq => qq.name).join(", ")
                     || (t.reminders_sent >= 2 ? __("2 reminders sent") : t.reminders_sent ? __("Reminder 1 sent") : "")
                     || (t.next_reminder ? __("Reminder {0}", [userTime(t.next_reminder)]) : "");
@@ -1209,7 +1212,7 @@
             panel.empty();
             const head = $("<div class='ipsol-panel-head'>").appendTo(panel);
             $("<h4>").text(t.supplier).appendTo(head);
-            $("<span class='ipsol-muted'>").text([t.email, __(STATUS_LABEL[t.status] || t.status)].filter(Boolean).join(" · ")).appendTo(head);
+            $("<span class='ipsol-muted'>").text([t.email, statusText(t)].filter(Boolean).join(" · ")).appendTo(head);
             const acts = $("<div class='ipsol-actions'>").appendTo(panel);
             btn("Offer received · create Supplier Quotation", () => setStatus(t, "Quotation Received", (r) => {
                 if (r?.supplier_quotation) {
