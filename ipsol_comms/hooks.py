@@ -4,7 +4,7 @@ app_publisher = "IPSOL International"
 app_description = "Company-aware CRM/RFQ email conversations, supplier invitations, reminders and manager dashboard"
 app_email = ""
 app_license = "MIT"
-app_version = "0.2.12"
+app_version = "0.2.13"
 required_apps = ["erpnext"]
 
 # Never overwrite a standard DocType implementation; extend the RFQ method needed
@@ -19,6 +19,7 @@ doc_events = {
         "on_update": "ipsol_comms.services.matching.on_communication_change"
     },
     "Opportunity": {
+        "before_insert": "ipsol_comms.services.intake.set_company_from_mailbox",
         "after_insert": "ipsol_comms.services.matching.remember_new_opportunity",
         "on_update": "ipsol_comms.services.matching.on_opportunity_change"
     },

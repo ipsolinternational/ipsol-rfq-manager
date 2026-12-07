@@ -20,6 +20,7 @@ FIELD_SPECS = {
         ("custom_emails_today", "Customer Emails Today", "Int", "", "custom_customer_rfq_number"),
         ("custom_unread_emails", "Customer Unread Emails", "Int", "", "custom_emails_today"),
         ("custom_last_email_received", "Last Customer Email Received", "Datetime", "", "custom_unread_emails"),
+        ("custom_ipsol_received_via", "Received Via Mailbox", "Link", "Email Account", "company"),
     ],
     "Request for Quotation": [
         ("custom_internal_rfq_no", "Internal RFQ No", "Data", "", "transaction_date"),
@@ -99,6 +100,8 @@ def ensure_fields():
             }
             if name == "custom_ipsol_creation_email":
                 data.update(read_only=1, no_copy=1, hidden=1)
+            if name == "custom_ipsol_received_via":
+                data.update(read_only=1, no_copy=1)
             if options:
                 data["options"] = options
             if name in LIST_COLUMNS.get(doctype, set()):
@@ -112,6 +115,24 @@ def ensure_fields():
             frappe.get_doc(data).insert(ignore_permissions=True)
             meta = frappe.get_meta(doctype, cached=False)
         frappe.clear_cache(doctype=doctype)
+
+
+def ensure_opportunity_mailbox_field():
+    """Have ERPNext record the receiving mailbox on emailed Opportunities.
+
+    Frappe's inbound mail sets the DocType's recipient_account_field when it
+    creates a new document; services/intake.py reads it to pick the company.
+    An administrator's own choice of a different field is left untouched.
+    """
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+    current = frappe.get_meta("Opportunity", cached=False).get("recipient_account_field")
+    if current and current != "custom_ipsol_received_via":
+        return
+    if not current:
+        make_property_setter("Opportunity", None, "recipient_account_field",
+                             "custom_ipsol_received_via", "Data", for_doctype=True)
+        frappe.clear_cache(doctype="Opportunity")
 
 
 def ensure_unread_filters():
@@ -144,6 +165,7 @@ def seed_settings():
 
 def after_install():
     ensure_fields()
+    ensure_opportunity_mailbox_field()
     ensure_unread_filters()
     seed_settings()
     initialize_history()
@@ -151,6 +173,7 @@ def after_install():
 
 def after_migrate():
     ensure_fields()
+    ensure_opportunity_mailbox_field()
     ensure_unread_filters()
     seed_settings()
     initialize_history()
