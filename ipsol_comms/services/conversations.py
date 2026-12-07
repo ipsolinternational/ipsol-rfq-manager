@@ -182,10 +182,51 @@ def mark_seen(doctype, name, communications):
                 "communication": communication, "scope_doctype": doctype,
                 "scope_name": name, "user": frappe.session.user}).insert(ignore_permissions=True, ignore_if_duplicate=True)
             saved += 1
-    if saved:
-        frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
-                                user=frappe.session.user, after_commit=True)
+    _sync_team_read(doctype, name, set(names), read=True)
+    frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
+                            user=frappe.session.user, after_commit=True)
     return {"marked": saved}
+
+
+def mark_answered(doctype, name, communications, supplier=None, include_earlier=False):
+    """Clear "Needs reply" after our team answered.
+
+    With include_earlier, every older email still waiting in the same
+    conversation (on an RFQ: the same supplier) is answered by this reply too.
+    """
+    targets = set(communications)
+    if include_earlier and targets:
+        latest = max((str(d) for d in frappe.get_all("Communication", filters={"name": ["in", list(targets)]},
+                      pluck="communication_date", limit_page_length=0) if d), default=None)
+        filters = {"scope_doctype": doctype, "scope_name": name, "action_status": "Needs Reply",
+                   "state": "Included"}
+        if doctype == "Request for Quotation":
+            filters["supplier"] = supplier
+        waiting = frappe.get_all("IPSOL Conversation Link", filters=filters, pluck="communication",
+                                 limit_page_length=0)
+        if latest and waiting:
+            targets.update(frappe.get_all("Communication", filters={"name": ["in", waiting],
+                "communication_date": ["<=", latest]}, pluck="name", limit_page_length=0))
+    filters = {"scope_doctype": doctype, "scope_name": name, "communication": ["in", list(targets)],
+               "action_status": "Needs Reply"}
+    if doctype == "Request for Quotation" and supplier:
+        filters["supplier"] = supplier
+    rows = frappe.get_all("IPSOL Conversation Link", filters=filters, pluck="name", limit_page_length=0)
+    for row in rows:
+        frappe.db.set_value("IPSOL Conversation Link", row, "action_status", "Replied",
+                            update_modified=False)
+    return len(rows)
+
+
+def _sync_team_read(doctype, name, communications, read):
+    """Keep the stored Opportunity/RFQ unread counter in step with opened emails."""
+    legacy = "custom_customer_read" if doctype == "Opportunity" else "custom_rfq_read"
+    if frappe.get_meta("Communication").has_field(legacy):
+        for communication in communications:
+            frappe.db.set_value("Communication", communication, legacy, 1 if read else 0,
+                                update_modified=False)
+    from ipsol_comms.services.matching import recount
+    recount(doctype, name)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -198,8 +239,9 @@ def mark_unseen(doctype, name, communication):
     key = key_for(doctype, name, communication, frappe.session.user)
     if frappe.db.exists("IPSOL Email Seen", key):
         frappe.delete_doc("IPSOL Email Seen", key, ignore_permissions=True)
-        frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
-                                user=frappe.session.user, after_commit=True)
+    _sync_team_read(doctype, name, [communication], read=False)
+    frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
+                            user=frappe.session.user, after_commit=True)
     return {"unread": True}
 
 

@@ -125,7 +125,8 @@ def ensure_link(communication, scope_doctype, scope_name, company, supplier=None
     return row
 
 
-def _linked_parents(comm):
+def _parent_communications(comm):
+    """Communications this email replies to (by Message-ID or ERPNext link)."""
     msg_id = str(comm.get("in_reply_to") or "").strip().strip("<>")
     if not msg_id:
         return []
@@ -133,6 +134,11 @@ def _linked_parents(comm):
                              pluck="name", limit_page_length=10)
     if frappe.db.exists("Communication", msg_id):
         parents.append(msg_id)
+    return list(dict.fromkeys(parents))
+
+
+def _linked_parents(comm):
+    parents = _parent_communications(comm)
     if not parents:
         return []
     return frappe.get_all("IPSOL Conversation Link", filters={
@@ -483,6 +489,17 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
                 fields=["name"], limit_page_length=10)
             for row in pending:
                 frappe.db.set_value("IPSOL Conversation Link", row.name, "state", "Excluded")
+    # Our own reply in the thread (also when sent from Outlook) answers the
+    # email it replies to, so that email no longer "Needs reply".
+    if is_internal(comm.sender) and comm.get("in_reply_to") and not internal:
+        parents = _parent_communications(comm)
+        if parents:
+            for row in frappe.get_all("IPSOL Conversation Link", filters={
+                    "communication": ["in", parents], "action_status": "Needs Reply"},
+                    pluck="name", limit_page_length=0):
+                frappe.db.set_value("IPSOL Conversation Link", row, "action_status", "Replied",
+                                    update_modified=False)
+
     # 4) Same subject and same outside people as an email already linked.
     if (not targets and received and not internal and native not in (
             "Request for Quotation", "Supplier Quotation", "Purchase Order", "Purchase Receipt")

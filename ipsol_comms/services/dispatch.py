@@ -474,7 +474,8 @@ def dispatch_summary(rfq):
 
 @frappe.whitelist(methods=["POST"])
 def send_conversation(doctype, name, sender, to, subject, body_html,
-                      cc=None, reply_to_communication=None, attachments=None, supplier=None):
+                      cc=None, reply_to_communication=None, attachments=None, supplier=None,
+                      reply_mode=None):
     doc = safe_scope(doctype, name, "email")
     company = doc.get("company")
     if doctype == "Request for Quotation":
@@ -514,5 +515,9 @@ def send_conversation(doctype, name, sender, to, subject, body_html,
         stage="Direct", sender=sender, to=", ".join(tos), cc=", ".join(ccs),
         subject=subject[:220], html=sanitize_html(body_html or ""), reply_to=reply_to_communication)
     delivery.db_set("attachments_json", json.dumps(files))
+    # Answering an email (Reply / Reply all, not Forward) clears its "Needs reply".
+    if reply_to_communication and reply_mode in ("reply", "replyall"):
+        from ipsol_comms.services.conversations import mark_answered
+        mark_answered(doctype, name, [reply_to_communication], supplier=supplier, include_earlier=True)
     frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
     return {"delivery": delivery.name, "state": delivery.state}

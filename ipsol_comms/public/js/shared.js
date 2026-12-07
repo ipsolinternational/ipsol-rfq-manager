@@ -353,8 +353,9 @@
                             doctype:scope, name:docName, sender:values.sender, to:values.to,
                             cc:values.cc, subject:values.subject, body_html:content,
                             reply_to_communication: original?.name || "", supplier,
-                            attachments:JSON.stringify(attachments),
+                            attachments:JSON.stringify(attachments), reply_mode: mode,
                         });
+                        if (original && (mode === "reply" || mode === "replyall")) original.action_status = "Replied";
                         preview.hide();
                         dlg.hide();
                         alert("Email queued for sending");
