@@ -276,7 +276,7 @@
             return opts;
         };
         let signatureChosen = false;
-        let autoSignature = "none";  // last value set by the window itself
+        let applyingSignature = false;  // the window itself is changing the value
         let currentSignature = "none";
         let historyRequest = 0;
 
@@ -300,9 +300,9 @@
                 {fieldtype:"Select", fieldname:"signature", label:__("Signature"),
                  options: signatureOptions(""), default: "none",
                  onchange: () => {
-                     const picked = dlg.get_value("signature");
-                     if (picked !== autoSignature) signatureChosen = true;
-                     currentSignature = picked || "none";
+                     if (applyingSignature) return;
+                     signatureChosen = true;
+                     currentSignature = dlg.get_value("signature") || "none";
                      renderSignature();
                  },
                  description: __("Choose the mailbox first to see its signature.")},
@@ -389,12 +389,11 @@
             // Until the employee picks one, use their personal signature, else the mailbox's.
             const best = values.includes("personal") ? "personal" : values[values.length - 1];
             const next = signatureChosen && values.includes(current) ? current : best;
-            autoSignature = next;
             currentSignature = next;
-            field.set_input(next);
-            field.value = next;
-            dlg.doc.signature = next;
             renderSignature();
+            applyingSignature = true;
+            Promise.resolve(dlg.set_value("signature", next))
+                .finally(() => { applyingSignature = false; });
         }
         function renderSignature() {
             const area = dlg.fields_dict.signature_preview.$wrapper.addClass("ipsol-comms").empty();
