@@ -1,9 +1,10 @@
 """Permission-checked conversation headers, body, tiles and management actions."""
 
 import re
+from datetime import timedelta
 
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import get_datetime, now_datetime
 from frappe.utils.html_utils import sanitize_html
 
 from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender
@@ -36,13 +37,31 @@ def _links(doctype, name, supplier=None, state="Included"):
                                   "is_internal", "match_reason", "state"], limit_page_length=0)
 
 
+def _creation_email(doc):
+    if doc.get("custom_ipsol_creation_email"):
+        return doc.custom_ipsol_creation_email
+    # Older records predate explicit capture. Require a native incoming email
+    # with the original subject recorded at intake, close to the insert time.
+    if not doc.get("title") or not doc.creation:
+        return None
+    created = get_datetime(doc.creation)
+    rows = frappe.get_all("Communication", filters={"communication_medium": "Email",
+        "sent_or_received": "Received", "reference_doctype": "Opportunity",
+        "reference_name": doc.name, "subject": doc.title,
+        "creation": ["between", [created, created + timedelta(minutes=1)]]},
+        pluck="name", limit_page_length=2)
+    return rows[0] if len(rows) == 1 else None
+
+
 def _base_headers(doctype, name, supplier, start, page_length, section=None):
     links = _links(doctype, name, supplier)
+    intake = (_creation_email(frappe.get_doc("Opportunity", name))
+              if section == "internal" and doctype == "Opportunity" else None)
     if section == "internal":
         # RFQ emails between our team, with no uniquely identified supplier,
         # are kept in a separate internal conversation instead of disappearing.
-        links = [x for x in links if x.is_internal and
-                 (doctype == "Opportunity" or not x.supplier)]
+        links = [x for x in links if x.communication == intake or
+                 (x.is_internal and (doctype == "Opportunity" or not x.supplier))]
     elif section == "customer":
         # The original customer message embedded inside the first internal
         # CRM forward is displayed in Customer Threads as a clearly labelled
@@ -65,7 +84,7 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
     for item in names:
         link = by_comm[item.name]
         item.update({"supplier": link.supplier, "action_status": link.action_status,
-                     "is_internal": link.is_internal, "match_reason": link.match_reason,
+                     "is_internal": link.is_internal, "is_intake": item.name == intake, "match_reason": link.match_reason,
                      "forwarded_copy": bool(section == "customer" and link.is_internal and "forwarded customer inquiry" in (link.match_reason or "")),
                      "unread": bool(item.sent_or_received == "Received" and not link.is_internal and item.name not in seen)})
         result.append(item)
@@ -348,10 +367,11 @@ def customer_summary(opportunity):
     seen = {x.communication for x in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
         "scope_doctype": "Opportunity", "scope_name": opportunity},
         fields=["communication"], limit_page_length=0)}
+    intake = _creation_email(doc)
     return {"unmatched": _unmatched_headers(doc, all_ids), "total": len(links), "customer_received": len(external),
         "unread": len(external - seen),
         "needs_reply": sum(x.action_status == "Needs Reply" for x in links if x.communication in external),
-        "internal": sum(x.is_internal for x in links),
+        "internal": sum(1 for x in links if x.is_internal or x.communication == intake),
         "forwarded_customer": sum(x.is_internal and "forwarded customer inquiry" in (x.match_reason or "") for x in links),
         "review": frappe.db.count("IPSOL Conversation Link", {"scope_doctype": "Opportunity",
             "scope_name": opportunity, "state": "Review"})}

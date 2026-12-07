@@ -1,2 +1,3 @@
 [post_model_sync]
 ipsol_comms.reindex_email_history_v025
+ipsol_comms.reindex_email_history_v026

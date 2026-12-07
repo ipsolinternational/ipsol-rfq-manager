@@ -146,6 +146,7 @@ def _reference_candidates(company, comm, hay, subject, opportunity_ref=None):
     numbered = re.findall(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9._/-]*[0-9])[A-Za-z0-9][A-Za-z0-9._/-]{2,95}", hay)
     tokens = list(dict.fromkeys(priority + ([opportunity_ref] if opportunity_ref else [])
                                 + extract_reference_tokens(subject, 150)
+                                + re.findall(r"(?<![A-Za-z0-9])\d{3,}(?![A-Za-z0-9])", hay)
                                 + [value.rstrip(".,;") for value in numbered]))
     tokens += [x for x in extract_reference_tokens(hay, 800) if x not in tokens]
 
@@ -463,6 +464,20 @@ def backfill_document(doctype, name, task_index=0, offset=0):
     _expand_thread_chains(doctype, name)
     recount(doctype, name)
     return {"processed": matched, "continuation": False}
+
+
+def remember_new_opportunity(doc, method=None):
+    # Email intake inserts the Opportunity and its Communication in one request.
+    frappe.local.ipsol_new_opportunity = doc.name
+
+
+def capture_creation_email(doc, method=None):
+    if (doc.flags.in_receive and doc.communication_medium == "Email"
+            and doc.sent_or_received == "Received" and doc.reference_doctype == "Opportunity"
+            and doc.reference_name and doc.reference_name == getattr(frappe.local, "ipsol_new_opportunity", None)):
+        frappe.db.set_value("Opportunity", doc.reference_name, "custom_ipsol_creation_email",
+                            doc.name, update_modified=False)
+        frappe.local.ipsol_new_opportunity = None
 
 
 def on_communication_change(doc, method=None):

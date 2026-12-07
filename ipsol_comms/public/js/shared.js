@@ -304,8 +304,8 @@
                 const card = $("<article class='ipsol-email ipsol-mail-card'>").appendTo(holder);
                 const head = $("<header class='ipsol-mail-header'>").appendTo(card);
                 const title = $("<div class='ipsol-mail-title'>").appendTo(head);
-                const internal = section === "internal" || (m.is_internal && !m.forwarded_copy);
-                const role = m.forwarded_copy ? "Extracted Customer Inquiry" : internal ? "Internal" :
+                const internal = m.is_internal && !m.forwarded_copy;
+                const role = m.is_intake ? "Opportunity creation email" : m.forwarded_copy ? "Extracted Customer Inquiry" : internal ? "Internal" :
                     scope === "Opportunity" ? "Customer thread" : "Supplier thread";
                 $("<span class='ipsol-role'>").toggleClass("ipsol-internal", !!internal).text(__(role)).appendTo(title);
                 $("<strong>").text(m.subject || __("(No subject)")).appendTo(title);
@@ -538,7 +538,8 @@
                 kpi(kpis,summary.forwarded_customer||0,"Forwarded customer inquiries");
             }).catch(() => reviewTitle.text(__("Unable to load unmatched emails")));
             const box=$("<div class='ipsol-info'>").appendTo(root);
-            box.text([ticket, frm.doc.custom_customer_rfq_number, __("Newest to oldest")].filter(Boolean).join(" · "));
+            const reference = frm.doc.custom_customer_rfq_number;
+            box.text([ticket, reference && __("Customer RFQ Number") + ": " + reference, __("Newest to oldest")].filter(Boolean).join(" · "));
             for (const [section,caption] of [["customer","Customer Email Threads"],["internal","Internal Team Email Threads"]]) {
                 const tile=$("<details class='ipsol-tile'>").appendTo(root);
                 $("<summary>").append($("<strong>").text(__(caption))).appendTo(tile);

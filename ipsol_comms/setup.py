@@ -13,6 +13,7 @@ from ipsol_comms.services.history import initialize_history
 FIELD_SPECS = {
     "Opportunity": [
         ("custom_customer_rfq_number", "Customer RFQ Number", "Data", "", "expected_closing"),
+        ("custom_ipsol_creation_email", "Opportunity Creation Email", "Link", "Communication", "custom_customer_rfq_number"),
         ("custom_customer_quotation_deadline", "Customer Quotation Deadline", "Datetime", "", "custom_customer_rfq_number"),
         ("custom_customer_conversation", "Customer Conversation", "Tab Break", "", "custom_customer_quotation_deadline"),
         ("custom_customer_email_threads", "Customer Email Threads", "HTML", "", "custom_customer_conversation"),
@@ -96,6 +97,8 @@ def ensure_fields():
                 "doctype": "Custom Field", "dt": doctype, "fieldname": name,
                 "label": label, "fieldtype": kind, "insert_after": after if meta.get_field(after) else "",
             }
+            if name == "custom_ipsol_creation_email":
+                data.update(read_only=1, no_copy=1, hidden=1)
             if options:
                 data["options"] = options
             if name in LIST_COLUMNS.get(doctype, set()):

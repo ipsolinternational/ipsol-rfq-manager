@@ -16,7 +16,9 @@ INTERNAL_DOMAINS = ("ipsol-intl.com", "ngt-fzco.ae")
 def addr_list(value):
     if isinstance(value, list):
         value = ",".join(value)
-    return list(dict.fromkeys(email.strip().lower() for _, email in getaddresses([str(value or "")]) if email))
+    # Outlook exports may use semicolons between mailbox addresses.
+    value = re.sub(r'"(?:\\.|[^"\\])*"|;', lambda m: "," if m[0] == ";" else m[0], str(value or ""))
+    return list(dict.fromkeys(email.strip().lower() for _, email in getaddresses([value]) if email))
 
 
 def is_internal(email):
