@@ -392,15 +392,20 @@ def _unmatched_headers(doc, all_ids):
 
 @frappe.whitelist()
 def supplier_tiles(rfq):
+    """Everything the RFQ supplier tiles show, one entry per supplier on the RFQ."""
+    from frappe.utils import add_days, get_datetime
+
     doc = safe_scope("Request for Quotation", rfq)
     links = _links("Request for Quotation", rfq)
+    unique = unique_messages({r.communication for r in links})
+    links = [r for r in links if r.communication in unique]
     link_map = {}
     for row in links:
         if row.supplier:
             link_map.setdefault(row.supplier, []).append(row)
     all_ids = [r.communication for r in links]
     comms = frappe.get_all("Communication", filters={"name": ["in", all_ids]},
-        fields=["name", "sender", "sent_or_received", "communication_date", "creation"],
+        fields=["name", "sender", "sent_or_received", "communication_date", "creation", "has_attachment"],
         limit_page_length=0) if all_ids else []
     by_name = {c.name: c for c in comms}
     seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
@@ -415,35 +420,65 @@ def supplier_tiles(rfq):
     by_supplier_q = {}
     for q in qs:
         by_supplier_q.setdefault(q.supplier, []).append(q)
-    delivery_counts = frappe.get_list("IPSOL Email Delivery", filters={"rfq": rfq},
-        fields=["state", {"COUNT": "name", "as": "total"}], group_by="state", order_by="state",
-        limit_page_length=0) if frappe.has_permission("IPSOL Email Delivery", ptype="read") else []
+    can_see_delivery = frappe.has_permission("IPSOL Email Delivery", ptype="read")
+    deliveries = frappe.get_list("IPSOL Email Delivery", filters={"rfq": rfq},
+        fields=["supplier", "stage", "state", "sent_at", "creation"], order_by="creation asc",
+        limit_page_length=0) if can_see_delivery else []
+    by_supplier_d = {}
+    for d in deliveries:
+        by_supplier_d.setdefault(d.supplier, []).append(d)
+    conf = frappe.get_cached_doc("IPSOL Comms Settings")
+    first_days = int(conf.first_reminder_days or 3)
+    second_days = int(conf.second_reminder_days or 7)
+    health = {r.name: r.custom_ipsol_email_health for r in frappe.get_all("Supplier",
+        filters={"name": ["in", [r.supplier for r in doc.suppliers if r.supplier]]},
+        fields=["name", "custom_ipsol_email_health"], limit_page_length=0)} if doc.suppliers else {}
+
     tiles = []
     for row in doc.suppliers:
         links_for = link_map.get(row.supplier, [])
         messages = [by_name[x.communication] for x in links_for if x.communication in by_name]
         replies = [m for m in messages if m.sent_or_received == "Received" and not is_internal(m.sender)]
         unread = [m for m in replies if m.name not in seen]
-        last = max((str(m.communication_date or m.creation) for m in replies), default="")
+        latest = max(messages, key=lambda m: str(m.communication_date or m.creation), default=None)
+        sent = by_supplier_d.get(row.supplier, [])
+        initial = next((d for d in sent if d.stage == "Initial" and d.state == "Sent"), None)
+        reminders = [{"stage": d.stage, "state": d.state, "sent_at": str(d.sent_at or "")}
+                     for d in sent if d.stage in ("Reminder 1", "Reminder 2")]
+        sent_stages = {r["stage"] for r in reminders if r["state"] == "Sent"}
+        next_reminder = None
+        if not replies and initial and initial.sent_at and conf.reminders_enabled:
+            if "Reminder 1" not in sent_stages:
+                next_reminder = str(add_days(get_datetime(initial.sent_at), first_days))[:16]
+            elif "Reminder 2" not in sent_stages:
+                next_reminder = str(add_days(get_datetime(initial.sent_at), second_days))[:16]
+        bounced = (health.get(row.supplier) == "Permanent Reject"
+                   or any(d.state == "Rejected" for d in sent))
         tiles.append({"supplier": row.supplier, "email": row.email_id,
             "status": row.get("custom_ipsol_response_status") or "Awaiting Reply",
             "replies": len(replies), "total": len(messages), "unread": len(unread),
+            "has_attachment": any(m.has_attachment for m in replies),
             "needs_reply": sum(x.action_status == "Needs Reply" for x in links_for),
-            "last_activity": max((str(m.communication_date or m.creation) for m in messages), default=""),
-            "last_reply": last, "quotations": by_supplier_q.get(row.supplier, []),
+            "last_activity": str(latest.communication_date or latest.creation) if latest else "",
+            "last_from_supplier": bool(latest and latest in replies),
+            "first_sent": str(initial.sent_at) if initial and initial.sent_at else "",
+            "last_reply": max((str(m.communication_date or m.creation) for m in replies), default=""),
+            "reminders": reminders, "reminders_sent": len(sent_stages), "next_reminder": next_reminder,
+            "bounced": bool(bounced), "quotations": by_supplier_q.get(row.supplier, []),
             })
-    # Incoming and outgoing messages both move an active conversation to the top.
-    tiles.sort(key=lambda x: (x["last_activity"], x["unread"] > 0), reverse=True)
+    # Unread first, then the newest activity (incoming or outgoing).
+    tiles.sort(key=lambda x: (x["unread"] > 0, x["last_activity"]), reverse=True)
     unmatched = _unmatched_headers(doc, all_ids)
-    return {"tiles": tiles, "unmatched": unmatched,
-            "delivery_counts": {r.state: r.total for r in delivery_counts},
-            "references": rfq_reference_variants(doc.name, doc.get("custom_internal_rfq_no")), "counts": {
-        "unmatched": len(unmatched),
-        "suppliers": len(tiles), "responded": sum(x["replies"] > 0 for x in tiles),
-        "reply_emails": sum(x["replies"] for x in tiles),
-        "unread": sum(x["unread"] for x in tiles),
-        "quotations": sum(len(x["quotations"]) for x in tiles),
-        "awaiting": sum(x["replies"] == 0 for x in tiles)}}
+    item_groups = sorted({g for g in (i.get("item_group") or frappe.get_cached_value("Item", i.item_code, "item_group")
+                                      for i in doc.items if i.get("item_code")) if g})
+    return {"tiles": tiles, "unmatched": unmatched, "item_groups": item_groups,
+            "reminders_enabled": bool(conf.reminders_enabled), "sending_enabled": bool(conf.dispatch_enabled),
+            "delivery_counts": {}, "references": rfq_reference_variants(doc.name, doc.get("custom_internal_rfq_no")),
+            "counts": {"unmatched": len(unmatched), "suppliers": len(tiles),
+                       "responded": sum(x["replies"] > 0 for x in tiles),
+                       "unread": sum(x["unread"] for x in tiles),
+                       "quotations": sum(len(x["quotations"]) for x in tiles),
+                       "awaiting": sum(x["replies"] == 0 for x in tiles)}}
 
 
 @frappe.whitelist()
