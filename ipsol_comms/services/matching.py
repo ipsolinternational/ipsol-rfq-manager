@@ -32,6 +32,38 @@ def _internal_message(comm):
         comm.get("sent_or_received") == "Received" and _crm_mailbox(comm))
 
 
+def internal_opportunity_companies(comm, mailbox_company):
+    """Limit shared routing to companies mapped to the participating team domains."""
+    companies = {mailbox_company} if mailbox_company else set()
+    addresses = addr_list(comm.get("sender")) + addr_list(comm.get("recipients")) + addr_list(comm.get("cc"))
+    domains = {address.rsplit("@", 1)[-1] for address in addresses}
+    if len(domains) != 2 or not _internal_message(comm):
+        return companies
+    mapped = frappe.get_all("Email Account", filters={"company": ["is", "set"]},
+                            fields=["email_id", "company"], limit_page_length=0)
+    domain_companies = set()
+    for domain in domains:
+        owners = {row.company for row in mapped
+                  if (row.email_id or "").strip().lower().endswith("@" + domain)}
+        if len(owners) == 1:
+            domain_companies.update(owners)
+    if mailbox_company in domain_companies:
+        companies.update(domain_companies)
+    return companies
+
+
+def _internal_opportunities(companies, hay, subject):
+    # SQL narrows the rows before the boundary check, including multi-word
+    # customer references which cannot be recovered by splitting into tokens.
+    rows = frappe.db.sql("""
+        SELECT name, custom_customer_rfq_number FROM `tabOpportunity`
+        WHERE company IN %(companies)s AND LENGTH(TRIM(custom_customer_rfq_number)) >= 3
+          AND LOCATE(LOWER(TRIM(custom_customer_rfq_number)), LOWER(%(text)s)) > 0
+    """, {"companies": tuple(companies), "text": hay}, as_dict=True)
+    return [(r.name, reference_present(subject, r.custom_customer_rfq_number)) for r in rows
+            if reference_present(hay, r.custom_customer_rfq_number)]
+
+
 def ensure_link(communication, scope_doctype, scope_name, company, supplier=None,
                 reason="", state="Included", internal=False, received=True):
     """Idempotent: preserve manual exclusions; upgrade genuine new evidence."""
@@ -139,7 +171,7 @@ def _identify_supplier(rfq, comm, forwarded=None):
     return None, False
 
 
-def _reference_candidates(company, comm, hay, subject, opportunity_ref=None):
+def _reference_candidates(company, comm, hay, subject, opportunity_ref=None, include_opportunities=True):
     """Find indexed company/number candidates, then verify exact boundaries."""
     priority = re.findall(r"(?<![a-z0-9])(?:rfq-\d{4}-)?4500\d+(?![a-z0-9])", hay, re.I)
     # Customer identifiers can occur late in a quoted RFQ or specification.
@@ -176,7 +208,7 @@ def _reference_candidates(company, comm, hay, subject, opportunity_ref=None):
             result["Request for Quotation"].append((row.name,
                 any(reference_present(subject, ref) for ref in refs)))
 
-    if comm.get("reference_doctype") != "Request for Quotation":
+    if include_opportunities and comm.get("reference_doctype") != "Request for Quotation":
         opp_map = {}
         for start in range(0, len(tokens), 100):
             rows = frappe.get_all("Opportunity", filters={"company": company,
@@ -225,6 +257,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
         # document reference is acceptable. No guessed cross-company links.
         return
     internal = _internal_message(comm)
+    opportunity_companies = internal_opportunity_companies(comm, company) if internal else {company}
     plain = strip_html(comm.content or "")
     subject = comm.subject or ""
     hay = subject + " " + plain
@@ -233,16 +266,19 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
         forwarded = None
     received = comm.sent_or_received == "Received"
     targets = {}
+    target_companies = {}
 
     def add(dt, name, supplier=None, why="", review=False):
         if dt not in INTERNAL_REFERENCE_TYPES or not name:
             return
-        if frappe.db.get_value(dt, name, "company") != company:
+        owner = frappe.db.get_value(dt, name, "company")
+        if not owner or owner not in (opportunity_companies if dt == "Opportunity" else {company}):
             return
         if dt == "Request for Quotation" and supplier:
             if not frappe.db.exists("Request for Quotation Supplier", {
                 "parent": name, "parenttype": dt, "supplier": supplier}):
                 return
+        target_companies[(dt, name)] = owner
         key = (dt, name, supplier)
         # Higher confidence (Included) takes priority over Review.
         old = targets.get(key)
@@ -266,7 +302,8 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
     if comm.get("custom_deal_opportunity"):
         add("Opportunity", comm.custom_deal_opportunity, why="existing Opportunity field")
 
-    parents = [r for r in _linked_parents(comm) if r.company == company]
+    parents = [r for r in _linked_parents(comm) if r.company == company or
+               (r.scope_doctype == "Opportunity" and r.company in opportunity_companies)]
     for link in parents:
         add(link.scope_doctype, link.scope_name,
             None if internal and link.scope_doctype == "Request for Quotation" else link.supplier,
@@ -280,7 +317,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
     strong_opp = any(dt == "Opportunity" for dt, _, _ in targets)
     strong_rfq = any(dt == "Request for Quotation" for dt, _, _ in targets)
     candidates = ({"Opportunity": [], "Request for Quotation": []} if strong_opp or strong_rfq
-                  else _reference_candidates(company, comm, hay, subject, opportunity_ref))
+                  else _reference_candidates(company, comm, hay, subject, opportunity_ref, include_opportunities=not internal))
     customer_source = native not in ("Request for Quotation", "Supplier Quotation", "Purchase Order", "Purchase Receipt")
     crm_mailbox = _crm_mailbox(comm)
     rfq_rows = candidates["Request for Quotation"]
@@ -297,7 +334,14 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
     procurement_mail = any(a in {"proc@ngt-fzco.ae", "proc@ipsol-intl.com"}
                            for a in addr_list(comm.sender) + addr_list(comm.recipients) + addr_list(comm.cc))
     subject_is_supplier_rfq = any(supplier and in_subject for _, supplier, _, in_subject in rfq_identities)
-    if customer_source and not strong_opp and not strong_rfq:
+    if internal and not strong_opp:
+        rows = _internal_opportunities(opportunity_companies, hay, subject)
+        candidates["Opportunity"] = rows
+        preferred = [row for row in rows if row[1]] or rows
+        for opp_name, _ in preferred:
+            add("Opportunity", opp_name, why="internal email with exact customer RFQ reference",
+                review=len(preferred) != 1)
+    elif customer_source and not strong_opp and not strong_rfq:
         rows = candidates["Opportunity"]
         preferred = [x for x in rows if x[1]] or rows
         for opp_name, in_subject in preferred:
@@ -333,7 +377,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
     for (dt, name, supplier), (why, review) in targets.items():
         if dt == "Opportunity" and internal and forwarded:
             why += "; forwarded customer inquiry"
-        link = ensure_link(comm.name, dt, name, company, supplier, why,
+        link = ensure_link(comm.name, dt, name, target_companies[(dt, name)], supplier, why,
                            "Review" if review else "Included", internal, received)
         # Old generic review links should no longer show as unresolved after a
         # uniquely identified supplier is included.

@@ -9,7 +9,7 @@ from frappe.utils.html_utils import sanitize_html
 
 from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender
 from ipsol_comms.services.reference_rules import forwarded_customer_excerpt, rfq_reference_variants
-from ipsol_comms.services.matching import ensure_link, recount, _internal_message
+from ipsol_comms.services.matching import ensure_link, recount, _internal_message, internal_opportunity_companies
 
 
 @frappe.whitelist()
@@ -115,7 +115,11 @@ def message(doctype, name, communication, supplier=None, section=None):
         frappe.throw("Message does not belong to this conversation", frappe.PermissionError)
     comm = frappe.get_doc("Communication", communication)
     # Recheck account scope even for a manually linked message.
-    if email_company(comm) != doc.get("company"):
+    mailbox_company = email_company(comm)
+    if mailbox_company != doc.get("company") and not (
+        doctype == "Opportunity" and link[0].is_internal and _internal_message(comm)
+        and doc.company in internal_opportunity_companies(comm, mailbox_company)
+    ):
         frappe.throw("Message belongs to a different company", frappe.PermissionError)
     original_html = comm.content or ""
     if section == "customer" and doctype == "Opportunity" and link[0].is_internal:
@@ -191,7 +195,13 @@ def manual_link(doctype, name, communication, action, supplier=None, reason=None
             supplier not in [r.supplier for r in doc.suppliers]):
         frappe.throw("Choose a supplier from this RFQ")
     comm = frappe.get_doc("Communication", communication)
-    if comm.communication_medium != "Email" or email_company(comm) != doc.get("company"):
+    mailbox_company = email_company(comm)
+    shared_link = (mailbox_company != doc.company and doctype == "Opportunity"
+                   and frappe.db.exists("IPSOL Conversation Link", {
+                       "scope_doctype": doctype, "scope_name": name, "communication": communication,
+                       "is_internal": 1})
+                   and doc.company in internal_opportunity_companies(comm, mailbox_company))
+    if comm.communication_medium != "Email" or (mailbox_company != doc.company and not shared_link):
         frappe.throw("Cannot link an email from another company", frappe.PermissionError)
     internal = _internal_message(comm)
     if action == "Included" and doctype == "Request for Quotation" and not supplier and not internal:
