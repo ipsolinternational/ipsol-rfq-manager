@@ -4,7 +4,7 @@ app_publisher = "IPSOL International"
 app_description = "Company-aware CRM/RFQ email conversations, supplier invitations, reminders and manager dashboard"
 app_email = ""
 app_license = "MIT"
-app_version = "0.3.5"
+app_version = "0.3.6"
 required_apps = ["erpnext"]
 
 # Never overwrite a standard DocType implementation; extend the RFQ method needed
@@ -49,8 +49,10 @@ doctype_list_js = {
     "Opportunity": "public/js/opportunity_list.js",
     "Request for Quotation": "public/js/rfq_list.js",
 }
-app_include_js = "/assets/ipsol_comms/js/shared.js"
-app_include_css = "/assets/ipsol_comms/css/ipsol_comms.css"
+# The version in the address makes every browser load the new files after a
+# deploy instead of a cached copy (the plain path was cached by browsers).
+app_include_js = f"/assets/ipsol_comms/js/shared.js?v={app_version}"
+app_include_css = f"/assets/ipsol_comms/css/ipsol_comms.css?v={app_version}"
 
 scheduler_events = {
     "daily": ["ipsol_comms.services.matching.reset_previous_day_counts"],
