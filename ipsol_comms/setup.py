@@ -7,6 +7,8 @@ runtime because the production schema can change between export and install.
 
 import frappe
 
+from ipsol_comms.services.history import initialize_history
+
 
 FIELD_SPECS = {
     "Opportunity": [
@@ -141,9 +143,11 @@ def after_install():
     ensure_fields()
     ensure_unread_filters()
     seed_settings()
+    initialize_history()
 
 
 def after_migrate():
     ensure_fields()
     ensure_unread_filters()
     seed_settings()
+    initialize_history()

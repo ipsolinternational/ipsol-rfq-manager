@@ -4,7 +4,7 @@ app_publisher = "IPSOL International"
 app_description = "Company-aware CRM/RFQ email conversations, supplier invitations, reminders and manager dashboard"
 app_email = ""
 app_license = "MIT"
-app_version = "0.2.1"
+app_version = "0.2.2"
 required_apps = ["erpnext"]
 
 # Never overwrite a standard DocType implementation; extend the RFQ method needed
@@ -56,6 +56,7 @@ scheduler_events = {
             "ipsol_comms.services.dispatch.process_queue",
             "ipsol_comms.services.dispatch.reconcile_email_queue",
             "ipsol_comms.services.matching.backfill_recent",
+            "ipsol_comms.services.history.schedule_pending",
         ],
         "0 * * * *": [
             "ipsol_comms.services.dispatch.schedule_reminders",

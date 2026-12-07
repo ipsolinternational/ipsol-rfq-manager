@@ -202,7 +202,7 @@ def _crm_mailbox(comm):
     return any(a in ("crm@ipsol-intl.com", "crm@ngt-fzco.ae") for a in addresses)
 
 
-def process_communication(communication):
+def process_communication(communication, recount_scopes=None):
     if not frappe.db.exists("Communication", communication):
         return
     comm = frappe.get_doc("Communication", communication)
@@ -328,8 +328,12 @@ def process_communication(communication):
                 fields=["name"], limit_page_length=10)
             for row in pending:
                 frappe.db.set_value("IPSOL Conversation Link", row.name, "state", "Excluded")
-    for dt, name in {(x[0], x[1]) for x in targets}:
-        recount(dt, name)
+    scopes = {(dt, name) for dt, name, supplier in targets}
+    if recount_scopes is not None:
+        recount_scopes.update(scopes)
+    else:
+        for dt, name in scopes:
+            recount(dt, name)
 
 
 def _enqueue_document(doctype, name, index=0, offset=0):
