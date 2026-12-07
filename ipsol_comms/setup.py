@@ -157,6 +157,8 @@ def seed_settings():
         # Sending stays DISABLED until an administrator validates company mailboxes
         # and performs a real staging test. Installing the app must not send emails.
         "dispatch_enabled": 0,
+        # IPSOL and Nikeon work as one group.
+        "share_conversations_across_companies": 1,
     }
     for key, value in defaults.items():
         if frappe.db.get_single_value("IPSOL Comms Settings", key) is None:

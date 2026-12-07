@@ -7,7 +7,7 @@ import frappe
 from frappe.utils import get_datetime, get_fullname, now_datetime
 from frappe.utils.html_utils import sanitize_html
 
-from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender, unique_messages
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender, same_company_group, unique_messages
 from ipsol_comms.services.reference_rules import forwarded_customer_excerpt, rfq_reference_variants
 from ipsol_comms.services.matching import ensure_link, recount, _internal_message, internal_opportunity_companies
 
@@ -24,7 +24,7 @@ def context(doctype, name):
                     if account.email_id and account.email_id.lower() == preferred]
     user_signature = frappe.db.get_value("User", frappe.session.user, "email_signature") or ""
     return {"company": company, "accounts": [{"name": a.name, "email": a.email_id,
-        "signature": a.signature or ""} for a in accounts], "doctype": doctype,
+        "signature": a.signature or "", "company": a.company} for a in accounts], "doctype": doctype,
         "preferred_sender": preferred, "name": name,
         # Shown only to its owner in the reply window's signature picker.
         "user_signature": user_signature,
@@ -132,7 +132,7 @@ def message(doctype, name, communication, supplier=None, section=None):
     comm = frappe.get_doc("Communication", communication)
     # Recheck account scope even for a manually linked message.
     mailbox_company = email_company(comm)
-    if mailbox_company != doc.get("company") and not (
+    if not same_company_group(doc.get("company"), mailbox_company) and not (
         doctype == "Opportunity" and link[0].is_internal and _internal_message(comm)
         and doc.company in internal_opportunity_companies(comm, mailbox_company)
     ):
@@ -227,12 +227,13 @@ def manual_link(doctype, name, communication, action, supplier=None, reason=None
         frappe.throw("Choose a supplier from this RFQ")
     comm = frappe.get_doc("Communication", communication)
     mailbox_company = email_company(comm)
-    shared_link = (mailbox_company != doc.company and doctype == "Opportunity"
+    shared_link = (not same_company_group(doc.company, mailbox_company) and doctype == "Opportunity"
                    and frappe.db.exists("IPSOL Conversation Link", {
                        "scope_doctype": doctype, "scope_name": name, "communication": communication,
                        "is_internal": 1})
                    and doc.company in internal_opportunity_companies(comm, mailbox_company))
-    if comm.communication_medium != "Email" or (mailbox_company != doc.company and not shared_link):
+    if comm.communication_medium != "Email" or (
+            not same_company_group(doc.company, mailbox_company) and not shared_link):
         frappe.throw("Cannot link an email from another company", frappe.PermissionError)
     internal = _internal_message(comm)
     if action == "Included" and doctype == "Request for Quotation" and not supplier and not internal:
@@ -293,7 +294,7 @@ def excluded_headers(doctype, name):
         limit_page_length=100)
     flagged = {row.communication: bool(row.is_internal) for row in rows}
     return [{**dict(row), "is_internal": flagged.get(row.name, False)}
-            for row in messages if email_company(row) == doc.company]
+            for row in messages if same_company_group(doc.company, email_company(row))]
 
 
 @frappe.whitelist()
@@ -319,7 +320,7 @@ def candidates(doctype, name, term):
                 for row in rows:
                     plain = strip_html(row.get(field) or "")
                     found = reference_present(plain, token) if exact else token.casefold() in plain.casefold()
-                    if found and email_company(row) == doc.company:
+                    if found and same_company_group(doc.company, email_company(row)):
                         matches[row.name] = {k: row.get(k) for k in ("name","sender","subject","communication_date")}
                 if len(rows) < 80:
                     break
@@ -336,7 +337,7 @@ def _unmatched_headers(doc, all_ids):
         limit_page_length=0) if review_ids else []
     unmatched = [{"name": r.name, "subject": r.subject, "sender": r.sender,
                   "date": str(r.communication_date or r.creation)} for r in review_rows
-                 if email_company(r) == doc.company]
+                 if same_company_group(doc.company, email_company(r))]
     unmatched.sort(key=lambda r: (r["date"], r["name"]), reverse=True)
     return unmatched
 
@@ -476,4 +477,4 @@ def possible_replies(rfq):
     return [{"name": r.name, "sender": r.sender, "subject": r.subject,
              "supplier": email_to_supplier.get(str(r.sender or "").lower()),
              "communication_date": r.communication_date}
-            for r in recent if r.name not in known and email_company(r) == doc.company]
+            for r in recent if r.name not in known and same_company_group(doc.company, email_company(r))]

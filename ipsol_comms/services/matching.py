@@ -13,7 +13,7 @@ import re
 import frappe
 from frappe.utils import now_datetime, strip_html
 
-from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, unique_messages
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, related_companies, unique_messages
 from ipsol_comms.services.reference_rules import (
     extract_reference_tokens, forwarded_original_sender, reference_present,
     rfq_reference_variants, supplier_by_identity, supplier_by_unique_domain,
@@ -191,20 +191,21 @@ def _reference_candidates(company, comm, hay, subject, opportunity_ref=None, inc
     result = {"Opportunity": [], "Request for Quotation": []}
     if not tokens:
         return result
+    companies = ["in", sorted(related_companies(company))]
     # Candidate RFQs by entire name, saved internal number, or numeric final
     # component of ERPNext's named RFQ (e.g. RFQ-2026-4500010 -> 4500010).
     rfq_map = {}
     for field in ("name", "custom_internal_rfq_no"):
         for start in range(0, len(tokens), 100):
             rows = frappe.get_all("Request for Quotation", filters={
-                "company": company, field: ["in", tokens[start:start+100]]},
+                "company": companies, field: ["in", tokens[start:start+100]]},
                 fields=["name", "custom_internal_rfq_no"], limit_page_length=100)
             for row in rows:
                 rfq_map[row.name] = row
     digits = list(dict.fromkeys(x for x in tokens if re.fullmatch(r"4500\d+", x)))
     for ref in digits:
         rows = frappe.get_all("Request for Quotation", filters={
-            "company": company, "name": ["like", "%" + ref]},
+            "company": companies, "name": ["like", "%" + ref]},
             fields=["name", "custom_internal_rfq_no"], limit_page_length=0)
         for row in rows:
             rfq_map[row.name] = row
@@ -217,7 +218,7 @@ def _reference_candidates(company, comm, hay, subject, opportunity_ref=None, inc
     if include_opportunities and comm.get("reference_doctype") != "Request for Quotation":
         opp_map = {}
         for start in range(0, len(tokens), 100):
-            rows = frappe.get_all("Opportunity", filters={"company": company,
+            rows = frappe.get_all("Opportunity", filters={"company": companies,
                 "custom_customer_rfq_number": ["in", tokens[start:start+100]]},
                 fields=["name", "custom_customer_rfq_number", "contact_email"],
                 limit_page_length=100)
@@ -227,7 +228,7 @@ def _reference_candidates(company, comm, hay, subject, opportunity_ref=None, inc
         # Only CRM-addressed correspondence needs this bounded fallback; RFQ
         # bulk sends must not scan the Opportunity master 500 times.
         if not opp_map and _crm_mailbox(comm):
-            other = frappe.get_all("Opportunity", filters={"company": company,
+            other = frappe.get_all("Opportunity", filters={"company": companies,
                 "custom_customer_rfq_number": ["is", "set"]},
                 fields=["name", "custom_customer_rfq_number", "contact_email"],
                 limit_page_length=1500)
@@ -315,7 +316,8 @@ def same_subject_opportunity(comm, company):
     if not similar:
         return None
     owners = set(frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": "Opportunity",
-        "state": "Included", "company": company, "communication": ["in", [x.name for x in similar]]},
+        "state": "Included", "company": ["in", sorted(related_companies(company))],
+        "communication": ["in", [x.name for x in similar]]},
         pluck="scope_name", limit_page_length=50))
     return owners.pop() if len(owners) == 1 else None
 
@@ -336,7 +338,8 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
         mark_processed(comm.name)
         return
     internal = _internal_message(comm)
-    opportunity_companies = internal_opportunity_companies(comm, company) if internal else {company}
+    group = related_companies(company)
+    opportunity_companies = (internal_opportunity_companies(comm, company) if internal else {company}) | group
     plain = strip_html(comm.content or "")
     subject = comm.subject or ""
     hay = subject + " " + plain
@@ -353,7 +356,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
         if dt not in INTERNAL_REFERENCE_TYPES or not name:
             return
         owner = frappe.db.get_value(dt, name, "company")
-        if not owner or owner not in (opportunity_companies if dt == "Opportunity" else {company}):
+        if not owner or owner not in (opportunity_companies if dt == "Opportunity" else group):
             return
         if dt == "Request for Quotation" and supplier:
             if not frappe.db.exists("Request for Quotation Supplier", {
@@ -383,7 +386,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
     if comm.get("custom_deal_opportunity"):
         add("Opportunity", comm.custom_deal_opportunity, why="existing Opportunity field")
 
-    parents = [r for r in _linked_parents(comm) if r.company == company or
+    parents = [r for r in _linked_parents(comm) if r.company in group or
                (r.scope_doctype == "Opportunity" and r.company in opportunity_companies)]
     for link in parents:
         add(link.scope_doctype, link.scope_name,

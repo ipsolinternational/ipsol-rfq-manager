@@ -54,3 +54,28 @@ def test_extra_domains_and_addresses_from_settings(monkeypatch):
     assert not common.is_internal("other@partner.ae")
     # Every address must be ours: a customer in the list makes it external.
     assert not common.is_internal("ops@sister-co.com, buyer@customer.com")
+
+
+def load_group(monkeypatch, share):
+    fake = SimpleNamespace(
+        cache=lambda: Cache(),
+        db=SimpleNamespace(get_single_value=lambda dt, field: share),
+        get_all=lambda dt, **kw: ["IPSOL INTERNATIONAL (PRIVATE) LIMITED", "NIKEON GENERAL TRADING - FZCO"]
+            if dt == "Company" else [],
+    )
+    monkeypatch.setitem(sys.modules, "frappe", fake)
+    source = Path(__file__).parents[1] / "services" / "common.py"
+    spec = importlib.util.spec_from_file_location("ipsol_common_group", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_ipsol_and_nikeon_share_conversations_by_default(monkeypatch):
+    for share in (None, 1, "1"):
+        common = load_group(monkeypatch, share)
+        assert common.same_company_group("NIKEON GENERAL TRADING - FZCO", "IPSOL INTERNATIONAL (PRIVATE) LIMITED")
+    common = load_group(monkeypatch, 0)
+    assert not common.same_company_group("NIKEON GENERAL TRADING - FZCO", "IPSOL INTERNATIONAL (PRIVATE) LIMITED")
+    assert common.same_company_group("NIKEON GENERAL TRADING - FZCO", "NIKEON GENERAL TRADING - FZCO")
+    assert not common.same_company_group("NIKEON GENERAL TRADING - FZCO", None)

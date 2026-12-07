@@ -88,12 +88,37 @@ def company_of(doc):
     return doc.get("company") or None
 
 
+def related_companies(company):
+    """Companies whose email conversations are shared with ``company``.
+
+    IPSOL International and Nikeon General Trading work as one group
+    (Nikeon is IPSOL's international trading arm), so by default every
+    company on the site shares conversations. Turning off "Share Email
+    Conversations Between Companies" in IPSOL Comms Settings restores strict
+    one-company-per-mailbox separation.
+    """
+    if not company:
+        return set()
+    if not hasattr(getattr(frappe, "db", None), "get_single_value"):  # unit tests without Frappe
+        return {company}
+    share = frappe.db.get_single_value("IPSOL Comms Settings", "share_conversations_across_companies")
+    if share is None or str(share) not in ("0", "False", "false"):
+        return set(frappe.get_all("Company", pluck="name", limit_page_length=0)) | {company}
+    return {company}
+
+
+def same_company_group(a, b):
+    return bool(a) and bool(b) and (a == b or b in related_companies(a))
+
+
 def outgoing_accounts(company):
     if not company:
         return []
-    # Access is limited to outgoing accounts explicitly mapped to this company.
-    rows = frappe.get_all("Email Account", filters={"company": company, "enable_outgoing": 1},
-                           fields=["name", "email_id", "signature"], limit_page_length=100)
+    # Mailboxes of this company first, then those of companies sharing conversations.
+    companies = related_companies(company)
+    rows = frappe.get_all("Email Account", filters={"company": ["in", sorted(companies)], "enable_outgoing": 1},
+                           fields=["name", "email_id", "signature", "company"], limit_page_length=100)
+    rows.sort(key=lambda r: (r.company != company, (r.email_id or "").lower()))
     return [r for r in rows if r.email_id]
 
 

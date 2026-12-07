@@ -44,6 +44,13 @@
    "label": "Extra Internal Email Domains or Addresses",
    "fieldtype": "Small Text",
    "description": "One per line, for example sister-company.com or a staff member's other address. ipsol-intl.com, ngt-fzco.ae and every active ERPNext staff user are always internal."
+  },
+  {
+   "fieldname": "share_conversations_across_companies",
+   "label": "Share Email Conversations Between Companies",
+   "fieldtype": "Check",
+   "default": "1",
+   "description": "On: emails from any company's mailboxes (for example IPSOL and its trading arm Nikeon) can be linked, opened and answered on either company's Opportunities and RFQs. Off: each mailbox only serves its own company."
   }
  ],
  "permissions": [
