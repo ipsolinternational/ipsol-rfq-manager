@@ -277,6 +277,7 @@
         };
         let signatureChosen = false;
         let autoSignature = "none";  // last value set by the window itself
+        let currentSignature = "none";
         let historyRequest = 0;
 
         const title = mode === "new" ? (internalMode ? "New internal email" : "New email")
@@ -299,7 +300,9 @@
                 {fieldtype:"Select", fieldname:"signature", label:__("Signature"),
                  options: signatureOptions(""), default: "none",
                  onchange: () => {
-                     if (dlg.get_value("signature") !== autoSignature) signatureChosen = true;
+                     const picked = dlg.get_value("signature");
+                     if (picked !== autoSignature) signatureChosen = true;
+                     currentSignature = picked || "none";
                      renderSignature();
                  },
                  description: __("Choose the mailbox first to see its signature.")},
@@ -327,7 +330,7 @@
                 dlg.disable_primary_action();
                 try {
                     let content = values.body_html;
-                    const signature = signatureFor(values.signature, values.sender);
+                    const signature = signatureFor(currentSignature, values.sender);
                     if (signature) content += "<br>" + signature;
                     content += await historyHtml(values.history);
                     confirmAndSend(values, content);
@@ -387,6 +390,7 @@
             const best = values.includes("personal") ? "personal" : values[values.length - 1];
             const next = signatureChosen && values.includes(current) ? current : best;
             autoSignature = next;
+            currentSignature = next;
             field.set_input(next);
             field.value = next;
             dlg.doc.signature = next;
@@ -394,7 +398,7 @@
         }
         function renderSignature() {
             const area = dlg.fields_dict.signature_preview.$wrapper.addClass("ipsol-comms").empty();
-            const html = signatureFor(dlg.get_value("signature"), dlg.get_value("sender"));
+            const html = signatureFor(currentSignature, dlg.get_value("sender"));
             if (!html) { $("<p class='ipsol-muted'>").text(__("No signature will be added.")).appendTo(area); return; }
             frameWithHTML(area, html, false);
         }
