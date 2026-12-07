@@ -724,13 +724,13 @@
             : section === "internal" ? "internal" : (m.from_us || m.sent_or_received === "Sent") ? "sent" : "customer";
         const KIND_LABEL = {intake: "Original inquiry from sales", extracted: "Customer's original RFQ",
             internal: "Internal", sent: "Sent by us", customer: "From customer"};
+        // Today: "Today 14:20"; other days: "03-12-2026 14:20" (system date format).
         const shortDate = (v) => {
             if (!v) return "";
-            const d = frappe.datetime.str_to_obj(v);
-            const today = frappe.datetime.get_today();
-            return frappe.datetime.obj_to_str(d).slice(0, 10) === today
-                ? frappe.datetime.str_to_user(v).split(" ").slice(1).join(" ").slice(0, 5)
-                : frappe.datetime.str_to_user(v).split(" ")[0];
+            const [day, time = ""] = frappe.datetime.str_to_user(v).split(" ");
+            const hhmm = time.slice(0, 5);
+            const today = text(v).slice(0, 10) === frappe.datetime.get_today();
+            return (today ? __("Today") : day) + (hhmm ? " " + hhmm : "");
         };
         const displayName = (m) => m.forwarded_copy ? __("Customer (from forward)")
             : (m.sender_full_name || text(m.sender).replace(/<.*>/, "").trim() || m.sender || __("Unknown sender"));

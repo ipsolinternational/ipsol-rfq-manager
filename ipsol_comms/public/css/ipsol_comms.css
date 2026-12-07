@@ -105,7 +105,7 @@
 .ipsol-comms .ipsol-split-row.is-unread .ipsol-split-from,.ipsol-comms .ipsol-split-row.is-unread .ipsol-split-subject { font-weight:700; }
 .ipsol-comms .ipsol-split-line { display:flex; justify-content:space-between; gap:8px; }
 .ipsol-comms .ipsol-split-from { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.ipsol-comms .ipsol-split-date { flex:none; font-size:11px; color:var(--text-muted,#526579); }
+.ipsol-comms .ipsol-split-date { flex:none; font-size:11px; color:var(--text-muted,#526579); white-space:nowrap; }
 .ipsol-comms .ipsol-split-subject { font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin:2px 0 4px; }
 .ipsol-comms .ipsol-split-tags { display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:11px; }
 .ipsol-comms .ipsol-split-row .ipsol-type-label,.ipsol-comms .ipsol-split-head .ipsol-type-label { --role:#2363a4; font-size:11px; }
