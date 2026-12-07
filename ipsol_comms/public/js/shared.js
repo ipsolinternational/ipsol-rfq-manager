@@ -247,32 +247,36 @@
             return parts.join("");
         }
 
-        const HISTORY = {none: __("Don't include earlier emails"),
-            selected: __("Include the email I'm replying to"), all: __("Include the whole conversation")};
+        // Select values are plain keys; ERPNext escapes quotes and other
+        // characters in option text, so labels are never compared.
+        const HISTORY_OPTIONS = [{value: "none", label: __("Do not include earlier emails")},
+            ...(original ? [{value: "selected", label: __("Include the email you are replying to")}] : []),
+            {value: "all", label: __("Include the whole conversation")}];
         const historyCache = {};
         async function historyHtml(choice) {
-            if (choice === HISTORY.none) return "";
+            if (!choice || choice === "none") return "";
             if (!(choice in historyCache)) {
-                historyCache[choice] = choice === HISTORY.all ? await threadHistory()
-                    : original ? await quoteMessage(original, false) : "";
+                historyCache[choice] = choice === "all" ? threadHistory()
+                    : original ? quoteMessage(original, false) : Promise.resolve("");
             }
             return historyCache[choice];
         }
 
-        const NO_SIGNATURE = __("No signature");
-        const MY_SIGNATURE = __("My signature") + (ctx.user_full_name ? ` (${ctx.user_full_name})` : "");
         const signatureFor = (choice, senderEmail) => {
-            if (choice === MY_SIGNATURE) return ctx.user_signature || "";
-            const account = accounts.find(a => a.email === senderEmail);
-            return choice === NO_SIGNATURE ? "" : (account?.signature || "");
+            if (choice === "personal") return ctx.user_signature || "";
+            if (choice === "mailbox") return accounts.find(a => a.email === senderEmail)?.signature || "";
+            return "";
         };
         const signatureOptions = (senderEmail) => {
-            const opts = [NO_SIGNATURE];
+            const opts = [{value: "none", label: __("No signature")}];
             const account = accounts.find(a => a.email === senderEmail);
-            if (account?.signature) opts.push(__("Mailbox signature") + ` (${account.email})`);
-            if (ctx.user_signature) opts.push(MY_SIGNATURE);
+            if (account?.signature) opts.push({value: "mailbox", label: __("Mailbox signature ({0})", [account.email])});
+            if (ctx.user_signature) opts.push({value: "personal",
+                label: __("My signature") + (ctx.user_full_name ? ` (${ctx.user_full_name})` : "")});
             return opts;
         };
+        let signatureChosen = false;
+        let historyRequest = 0;
 
         const title = mode === "new" ? (internalMode ? "New internal email" : "New email")
             : mode === "replyall" ? "Reply all" : mode === "forward" ? "Forward" : "Reply";
@@ -282,6 +286,7 @@
             fields: [
                 {fieldtype:"Select", fieldname:"sender", label:__("Send from"), reqd:1,
                  options: ["", ...accounts.map(x => x.email)].join("\n"),
+                 onchange: () => refreshSignature(),
                  description: __("Choose which mailbox sends this email. Only {0} mailboxes are listed.",
                     [ctx.company || __("company")])},
                 {fieldtype:"Data", fieldname:"to", label:__("To"), reqd:1, default:to},
@@ -291,13 +296,14 @@
                 {fieldtype:"HTML", fieldname:"attachment_area"},
                 {fieldtype:"Section Break", label:__("Signature")},
                 {fieldtype:"Select", fieldname:"signature", label:__("Signature"),
-                 options: NO_SIGNATURE, default: NO_SIGNATURE,
+                 options: signatureOptions(""), default: "none",
+                 onchange: () => { signatureChosen = true; renderSignature(); },
                  description: __("Choose the mailbox first to see its signature.")},
                 {fieldtype:"HTML", fieldname:"signature_preview"},
                 {fieldtype:"Section Break", label:__("Earlier emails")},
                 {fieldtype:"Select", fieldname:"history", label:__("Earlier emails in this message"),
-                 options:[HISTORY.none, ...(original ? [HISTORY.selected] : []), HISTORY.all].join("\n"),
-                 default: original ? HISTORY.selected : HISTORY.none},
+                 options: HISTORY_OPTIONS, default: original ? "selected" : "none",
+                 onchange: () => renderHistory()},
                 {fieldtype:"HTML", fieldname:"history_preview"},
             ],
             primary_action_label: __("Preview and send"),
@@ -368,13 +374,17 @@
             const sender = dlg.get_value("sender");
             const field = dlg.fields_dict.signature;
             const opts = signatureOptions(sender);
-            field.df.options = opts.join("\n");
+            field.df.options = opts;
             field.df.description = sender ? "" : __("Choose the mailbox first to see its signature.");
             field.refresh();
+            const values = opts.map(o => o.value);
             const current = dlg.get_value("signature");
-            if (!opts.includes(current)) {
-                dlg.set_value("signature", ctx.user_signature ? MY_SIGNATURE : opts[opts.length - 1]);
-            }
+            // Until the employee picks one, use their personal signature, else the mailbox's.
+            const best = values.includes("personal") ? "personal" : values[values.length - 1];
+            const next = signatureChosen && values.includes(current) ? current : best;
+            field.set_input(next);
+            field.value = next;
+            dlg.doc.signature = next;
             renderSignature();
         }
         function renderSignature() {
@@ -386,26 +396,26 @@
         async function renderHistory() {
             const area = dlg.fields_dict.history_preview.$wrapper.addClass("ipsol-comms").empty();
             const choice = dlg.get_value("history");
-            if (choice === HISTORY.none) {
+            const request = ++historyRequest;
+            if (!choice || choice === "none") {
                 $("<p class='ipsol-muted'>").text(__("Only your new message will be sent.")).appendTo(area); return;
             }
             area.append($("<p class='ipsol-muted'>").text(__("Loading earlier emails…")));
             try {
                 const html = await historyHtml(choice);
-                if (dlg.get_value("history") !== choice) return;
+                if (request !== historyRequest) return;
                 area.empty();
                 if (!html) { $("<p class='ipsol-muted'>").text(__("There are no earlier emails to include.")).appendTo(area); return; }
                 $("<p class='ipsol-muted'>").text(__("These earlier emails will be quoted below your message:")).appendTo(area);
                 frameWithHTML(area, html, false);
             } catch (e) {
-                area.empty().append(btn("Retry loading earlier emails", renderHistory));
+                delete historyCache[choice];
+                if (request === historyRequest)
+                    area.empty().append(btn("Retry loading earlier emails", renderHistory));
             }
         }
 
         dlg.show();
-        dlg.fields_dict.sender.$input.on("change", refreshSignature);
-        dlg.fields_dict.signature.$input.on("change", renderSignature);
-        dlg.fields_dict.history.$input.on("change", renderHistory);
         refreshSignature();
         renderHistory();
 
