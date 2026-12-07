@@ -161,3 +161,26 @@ def default_rfq_account(company):
         return None
     row = resolve_sender(company, email)
     return row.name
+
+
+def unique_messages(ids):
+    """One entry per real email.
+
+    ERPNext stores a separate Communication for every company mailbox that
+    received the same email (for example crm@ and a staff mailbox). Keep the
+    earliest copy of each Message-ID so a conversation never shows doubles.
+    """
+    if not ids:
+        return set()
+    rows = frappe.get_all("Communication", filters={"name": ["in", list(ids)]},
+                          fields=["name", "message_id", "creation"], order_by="creation asc, name asc",
+                          limit_page_length=0)
+    keep, seen = set(), set()
+    for row in rows:
+        key = str(row.message_id or "").strip().strip("<>").lower()
+        if key and key in seen:
+            continue
+        if key:
+            seen.add(key)
+        keep.add(row.name)
+    return keep

@@ -13,7 +13,7 @@ import re
 import frappe
 from frappe.utils import now_datetime, strip_html
 
-from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, unique_messages
 from ipsol_comms.services.reference_rules import (
     extract_reference_tokens, forwarded_original_sender, reference_present,
     rfq_reference_variants, supplier_by_identity, supplier_by_unique_domain,
@@ -272,7 +272,9 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
     forwarded = forwarded_original_sender(plain, subject) if internal else None
     if forwarded and is_internal(forwarded):
         forwarded = None
-    received = comm.sent_or_received == "Received"
+    # Only a customer's or supplier's own email can need a reply; a copy of
+    # our sales team's email arriving in another mailbox cannot.
+    received = comm.sent_or_received == "Received" and not is_internal(comm.sender)
     targets = {}
     target_companies = {}
 
@@ -595,7 +597,7 @@ def recount(doctype, name):
     links = frappe.get_all("IPSOL Conversation Link", filters={
         "scope_doctype": doctype, "scope_name": name, "state": "Included"},
         fields=["communication", "is_internal", "supplier"], limit_page_length=0)
-    names = list({x.communication for x in links if not x.is_internal})
+    names = list(unique_messages({x.communication for x in links if not x.is_internal}))
     legacy = "custom_customer_read" if doctype == "Opportunity" else "custom_rfq_read"
     comms = frappe.get_all("Communication", filters={"name": ["in", names],
         "sent_or_received": "Received"}, fields=["name", "sender", "communication_date", "creation", legacy],

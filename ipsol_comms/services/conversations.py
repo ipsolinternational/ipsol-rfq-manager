@@ -7,7 +7,7 @@ import frappe
 from frappe.utils import get_datetime, get_fullname, now_datetime
 from frappe.utils.html_utils import sanitize_html
 
-from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender
+from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender, unique_messages
 from ipsol_comms.services.reference_rules import forwarded_customer_excerpt, rfq_reference_variants
 from ipsol_comms.services.matching import ensure_link, recount, _internal_message, internal_opportunity_companies
 
@@ -81,7 +81,7 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
         links = [x for x in links if not x.is_internal or
                  (x.is_internal and "forwarded customer inquiry" in (x.match_reason or ""))]
     by_comm = {r.communication: r for r in links}
-    ids = list(by_comm)
+    ids = list(unique_messages(by_comm))
     if not ids:
         return [], 0
     names = frappe.get_all("Communication", filters={"name": ["in", ids],
@@ -95,12 +95,14 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
     result = []
     for item in names:
         link = by_comm[item.name]
+        from_us = bool(item.sent_or_received == "Sent" or is_internal(item.sender))
         item.update({"supplier": link.supplier, "action_status": link.action_status,
                      "is_internal": link.is_internal, "is_intake": item.name == intake, "match_reason": link.match_reason,
                      "forwarded_copy": bool(section == "customer" and link.is_internal and "forwarded customer inquiry" in (link.match_reason or "")),
-                     "unread": bool(item.sent_or_received == "Received" and not link.is_internal and item.name not in seen),
                      # Our own team wrote it (sent from ERPNext or from a staff mailbox).
-                     "from_us": bool(item.sent_or_received == "Sent" or is_internal(item.sender))})
+                     "from_us": from_us,
+                     "unread": bool(item.sent_or_received == "Received" and not link.is_internal
+                                    and not from_us and item.name not in seen)})
         result.append(item)
     return result, len(ids)
 
@@ -399,6 +401,9 @@ def supplier_tiles(rfq):
 def customer_summary(opportunity):
     doc = safe_scope("Opportunity", opportunity)
     links = _links("Opportunity", opportunity)
+    linked_ids = [x.communication for x in links]
+    unique = unique_messages(linked_ids)
+    links = [x for x in links if x.communication in unique]
     all_ids = [x.communication for x in links]
     received = frappe.get_all("Communication", filters={"name": ["in", all_ids],
         "sent_or_received": "Received"}, fields=["name", "sender"], limit_page_length=0) if all_ids else []
@@ -407,7 +412,7 @@ def customer_summary(opportunity):
         "scope_doctype": "Opportunity", "scope_name": opportunity},
         fields=["communication"], limit_page_length=0)}
     intake = _creation_email(doc)
-    return {"unmatched": _unmatched_headers(doc, all_ids), "total": len(links), "customer_received": len(external),
+    return {"unmatched": _unmatched_headers(doc, linked_ids), "total": len(links), "customer_received": len(external),
         "unread": len(external - seen),
         "needs_reply": sum(x.action_status == "Needs Reply" for x in links if x.communication in external),
         "internal": sum(1 for x in links if x.is_internal or x.communication == intake),

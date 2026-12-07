@@ -13,14 +13,17 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
     db.executescript("""
         create table docs(name text, modified int, visible int);
         insert into docs values ('A',2,1), ('B',1,1), ('C',3,1), ('private',4,0);
-        create table Communication(name text, sent_or_received text, communication_medium text);
-        insert into Communication values ('a','Received','Email'), ('b','Received','Email'),
-            ('internal','Received','Email'), ('sent','Sent','Email');
+        create table Communication(name text, sent_or_received text, communication_medium text,
+            message_id text);
+        insert into Communication values ('a','Received','Email','mid-a'), ('b','Received','Email','mid-b'),
+            ('internal','Received','Email',null), ('sent','Sent','Email',null),
+            ('b-copy','Received','Email','mid-b');
         create table "IPSOL Conversation Link"(scope_name text, scope_doctype text,
             communication text, state text, is_internal int);
         insert into "IPSOL Conversation Link" values
             ('A','Opportunity','a','Included',0), ('A','Opportunity','a','Included',0),
-            ('B','Opportunity','b','Included',0), ('C','Opportunity','internal','Included',1),
+            ('B','Opportunity','b','Included',0), ('B','Opportunity','b-copy','Included',0),
+            ('C','Opportunity','internal','Included',1),
             ('C','Opportunity','sent','Included',0), ('C','Opportunity','a','Excluded',0),
             ('private','Opportunity','a','Included',0);
         create table "IPSOL Email Seen"(name text, user text, scope_name text,
@@ -46,6 +49,7 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
                            start=0, page_length=1, limit=0)
     def page():
         return db.execute(str(module.page_query(args))).fetchall()
+    # 'b' and 'b-copy' are one email stored by two mailboxes: counted once.
     assert page() == [("B", 1)]
     args.start = 1
     assert page() == [("C", 0)]

@@ -13,7 +13,7 @@ COMPARISONS = {"=": operator.eq, "!=": operator.ne, ">": operator.gt,
 
 
 def counts_query(doctype):
-    from frappe.query_builder.functions import Count
+    from frappe.query_builder.functions import Coalesce, Count
 
     link = frappe.qb.DocType("IPSOL Conversation Link")
     mail = frappe.qb.DocType("Communication")
@@ -28,7 +28,9 @@ def counts_query(doctype):
                    & (link.is_internal == 0) & (mail.sent_or_received == "Received")
                    & (mail.communication_medium == "Email") & seen.name.isnull())
             .groupby(link.scope_name)
-            .select(link.scope_name, Count(link.communication).distinct().as_("unread")))
+            # One email received by two company mailboxes is stored twice;
+            # count it once by Message-ID.
+            .select(link.scope_name, Count(Coalesce(mail.message_id, mail.name)).distinct().as_("unread")))
 
 
 def apply_counts(doctype, rows):
