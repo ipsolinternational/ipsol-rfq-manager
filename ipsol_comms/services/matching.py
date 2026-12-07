@@ -249,6 +249,77 @@ def _crm_mailbox(comm):
     return any(a in ("crm@ipsol-intl.com", "crm@ngt-fzco.ae") for a in addresses)
 
 
+OPPORTUNITY_ID = re.compile(r"(?<![A-Za-z0-9])CRM-OPP-\d{4}-\d{3,6}(?![A-Za-z0-9])", re.I)
+QUOTATION_ID = re.compile(r"(?<![A-Za-z0-9])SAL-QTN-\d{4}-\d{3,6}(?![A-Za-z0-9])", re.I)
+REPLY_PREFIX = re.compile(r"^\s*((re|fw|fwd|aw|wg|tr|sv|vs)\s*(\[\d+\])?\s*:\s*)+", re.I)
+
+
+def opportunities_by_number(subject, body):
+    """Opportunities named in the email by Opportunity or Quotation number.
+
+    The subject wins: our own outgoing subjects carry "[CRM-OPP-…]", while a
+    body can quote older, unrelated emails. Returns (names, found_in_subject).
+    """
+    for text, in_subject in ((subject or "", True), (body or "", False)):
+        opportunities = {m.upper() for m in OPPORTUNITY_ID.findall(text)}
+        quotations = {m.upper() for m in QUOTATION_ID.findall(text)}
+        names = set()
+        if opportunities:
+            names.update(frappe.get_all("Opportunity", filters={"name": ["in", sorted(opportunities)]},
+                                        pluck="name", limit_page_length=20))
+        if quotations:
+            names.update(frappe.get_all("Quotation", filters={"name": ["in", sorted(quotations)],
+                "opportunity": ["is", "set"]}, pluck="opportunity", limit_page_length=20))
+        if names:
+            return sorted(names), in_subject
+    return [], False
+
+
+def is_supplier_mail(comm):
+    """True when an outside party on the email is one of our suppliers."""
+    outside = [a for a in addr_list(comm.get("sender")) + addr_list(comm.get("recipients"))
+               + addr_list(comm.get("cc")) if not is_internal(a)]
+    if not outside:
+        return False
+    return bool(frappe.get_all("Supplier", filters={"email_id": ["in", outside]}, limit_page_length=1)
+                or frappe.get_all("Request for Quotation Supplier", filters={"email_id": ["in", outside]},
+                                  limit_page_length=1))
+
+
+def normalized_subject(subject):
+    """Subject without Re:/Fwd: prefixes, our [CRM-OPP-…] tag and extra spaces."""
+    text = REPLY_PREFIX.sub("", subject or "")
+    text = re.sub(r"\[\s*CRM-OPP-\d{4}-\d{3,6}\s*\]", " ", text, flags=re.I)
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def same_subject_opportunity(comm, company):
+    """Last resort for customers whose email program drops reply headers.
+
+    Links only when one Opportunity already holds an email with the same
+    subject AND at least one outside person on this email took part in it.
+    """
+    core = normalized_subject(comm.get("subject"))
+    if len(core) < 15:
+        return None
+    people = {a for a in addr_list(comm.get("sender")) + addr_list(comm.get("recipients"))
+              + addr_list(comm.get("cc")) if not is_internal(a)}
+    if not people:
+        return None
+    similar = frappe.get_all("Communication", filters={"communication_medium": "Email",
+        "name": ["!=", comm.name], "subject": ["like", "%" + core[:120] + "%"]},
+        fields=["name", "subject", "sender", "recipients", "cc"], order_by="creation desc",
+        limit_page_length=50)
+    similar = [x for x in similar if normalized_subject(x.subject) == core
+               and people & set(addr_list(x.sender) + addr_list(x.recipients) + addr_list(x.cc))]
+    if not similar:
+        return None
+    owners = set(frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": "Opportunity",
+        "state": "Included", "company": company, "communication": ["in", [x.name for x in similar]]},
+        pluck="scope_name", limit_page_length=50))
+    return owners.pop() if len(owners) == 1 else None
+
+
 def process_communication(communication, recount_scopes=None, opportunity_ref=None):
     if not frappe.db.exists("Communication", communication):
         return
@@ -318,6 +389,17 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
         add(link.scope_doctype, link.scope_name,
             None if internal and link.scope_doctype == "Request for Quotation" else link.supplier,
             "In-Reply-To thread")
+
+    # 2) Opportunity or Quotation number written in the email. Supplier
+    # correspondence that mentions our numbers stays with the supplier RFQ.
+    supplier_side = native in ("Request for Quotation", "Supplier Quotation", "Purchase Order",
+                               "Purchase Receipt") or is_supplier_mail(comm)
+    if not supplier_side and not any(dt == "Opportunity" for dt, _, _ in targets):
+        numbered, in_subject = opportunities_by_number(subject, plain)
+        for opportunity in numbered:
+            add("Opportunity", opportunity,
+                why="Opportunity number in email " + ("subject" if in_subject else "body"),
+                review=len(numbered) != 1)
 
     # Native first-message forwards carry the original customer enquiry in their
     # body. Their real sender stays Internal; customer view labels the forwarded
@@ -398,6 +480,17 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
                 fields=["name"], limit_page_length=10)
             for row in pending:
                 frappe.db.set_value("IPSOL Conversation Link", row.name, "state", "Excluded")
+    # 4) Same subject and same outside people as an email already linked.
+    if (not targets and received and not internal and native not in (
+            "Request for Quotation", "Supplier Quotation", "Purchase Order", "Purchase Receipt")
+            and not is_supplier_mail(comm)):
+        opportunity = same_subject_opportunity(comm, company)
+        if opportunity:
+            add("Opportunity", opportunity, why="same subject and participants as a linked email")
+            for (dt, name, supplier), (why, review) in targets.items():
+                ensure_link(comm.name, dt, name, target_companies[(dt, name)], supplier, why,
+                            "Review" if review else "Included", internal, received)
+
     mark_processed(comm.name)
     scopes = {(dt, name) for dt, name, supplier in targets}
     if recount_scopes is not None:
