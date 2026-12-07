@@ -326,7 +326,7 @@ def supplier_tiles(rfq):
     for q in qs:
         by_supplier_q.setdefault(q.supplier, []).append(q)
     delivery_counts = frappe.get_list("IPSOL Email Delivery", filters={"rfq": rfq},
-        fields=["state", "count(name) as total"], group_by="state", order_by="state",
+        fields=["state", {"COUNT": "name", "as": "total"}], group_by="state", order_by="state",
         limit_page_length=0) if frappe.has_permission("IPSOL Email Delivery", ptype="read") else []
     tiles = []
     for row in doc.suppliers:
