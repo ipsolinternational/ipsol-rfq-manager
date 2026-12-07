@@ -56,4 +56,9 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
     session.user = "rafia"
     assert page() == [("A", 1), ("B", 1)]
     assert len(db.execute(str(module.page_query(args, count_only=True))).fetchall()) == 2
+    db.execute("alter table docs add column status text")
+    db.execute("update docs set status=case when name='A' then 'Open' else 'Closed' end")
+    args.filters = []
+    args.order_by = "`tabOpportunity`.`status_field` asc, `tabOpportunity`.`name` asc"
+    assert page() == [("B", 1), ("A", 1), ("C", 0)]
     db.close()

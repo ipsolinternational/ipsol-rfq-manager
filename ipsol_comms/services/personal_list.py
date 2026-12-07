@@ -58,7 +58,8 @@ def page_query(args, count_only=False):
                         r")\.)?`?(\w+)`?(?:\s+(asc|desc))?", sort_text, re.I)
     if not sort:
         frappe.throw("Choose one document field for list sorting")
-    field = sort[1]
+    # Desk can persist its status selector under the virtual name status_field.
+    field = "status" if sort[1] == "status_field" else sort[1]
     # Build the candidate subquery through Frappe so shares, roles, company
     # permissions and child-table filters are applied before we return names.
     fields = ["name"] if count_only or field in ("name", UNREAD) else ["name", field]
@@ -100,11 +101,11 @@ def get():
     original = frappe.local.form_dict
     try:
         frappe.local.form_dict = frappe._dict({key: original[key] for key in (
-            "doctype", "fields", "filters", "order_by", "group_by", "view",
+            "doctype", "fields", "filters", "group_by", "view",
             "with_comment_count", "with_link_titles") if key in original})
         filters = [r for r in (args.filters or []) if not unread_filter(r, args.doctype)]
         frappe.local.form_dict.update(filters=frappe.as_json(filters + [[args.doctype, "name", "in", names]]),
-                                      start=0, page_length=len(names))
+                                      order_by="name asc", start=0, page_length=len(names))
         data = reportview.get()
     finally:
         frappe.local.form_dict = original
