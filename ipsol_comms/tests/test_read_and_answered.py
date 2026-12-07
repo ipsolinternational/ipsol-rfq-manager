@@ -48,3 +48,8 @@ def test_possible_replies_skip_emails_filed_elsewhere_or_naming_another_rfq():
     body = function("services/conversations.py", "possible_replies")
     assert '"state": "Included"' in body and "r.name not in elsewhere" in body
     assert "names_other_rfq(r.subject)" in body
+
+
+def test_possible_replies_must_name_this_rfq():
+    body = function("services/conversations.py", "possible_replies")
+    assert "names_this_rfq(r)" in body and "reference_present(text, ref)" in body
