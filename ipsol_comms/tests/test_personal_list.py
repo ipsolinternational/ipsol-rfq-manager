@@ -35,7 +35,7 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
     def permitted(doctype, fields, **kwargs):
         return Query.from_(docs).select(*(docs[f] for f in fields)).where(docs.visible == 1)
     session = SimpleNamespace(user="ahmad")
-    fake = SimpleNamespace(whitelist=lambda: lambda f: f, session=session,
+    fake = SimpleNamespace(whitelist=lambda: lambda f: f, session=session, _dict=lambda **kw: SimpleNamespace(**kw),
                            qb=SimpleNamespace(DocType=Table, from_=Query.from_))
     monkeypatch.setitem(sys.modules, "frappe", fake)
     monkeypatch.setitem(sys.modules, "frappe.desk", SimpleNamespace(reportview=SimpleNamespace(execute=permitted)))
@@ -60,6 +60,8 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
     session.user = "rafia"
     assert page() == [("A", 1), ("B", 1)]
     assert len(db.execute(str(module.page_query(args, count_only=True))).fetchall()) == 2
+    # The "Unread emails (N)" button: Opportunities with unread email, and unread emails.
+    assert db.execute(str(module.unread_total_query("Opportunity"))).fetchall() == [(2, 2)]
     db.execute("alter table docs add column status text")
     db.execute("update docs set status=case when name='A' then 'Open' else 'Closed' end")
     args.filters = []

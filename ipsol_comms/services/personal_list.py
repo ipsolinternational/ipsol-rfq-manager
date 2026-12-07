@@ -136,3 +136,21 @@ def get_count():
             query = page_query(reportview.get_form_params(), count_only=True)
             return frappe.qb.from_(query.as_("matching_docs")).select(Count("*")).run()[0][0]
     return reportview.get_count()
+
+
+def unread_total_query(doctype):
+    from frappe.query_builder.functions import Count, Sum
+
+    if doctype not in SCOPES:
+        frappe.throw("Unsupported communication list")
+    args = frappe._dict(doctype=doctype, filters=[[doctype, UNREAD, ">", 0]],
+                        order_by="modified desc", limit=0)
+    matching = page_query(args, count_only=True).as_("matching_docs")
+    return frappe.qb.from_(matching).select(Count("*"), Sum(matching.unread))
+
+
+@frappe.whitelist()
+def unread_total(doctype):
+    """Documents with unread email, and unread emails, for the signed-in user."""
+    documents, emails = unread_total_query(doctype).run()[0]
+    return {"documents": int(documents or 0), "emails": int(emails or 0)}
