@@ -150,7 +150,7 @@ def ensure_unread_filters():
 def seed_settings():
     defaults = {
         "rfq_hourly_limit": 120,
-        "domain_hourly_limit": 180,
+        "domain_hourly_limit": 60,
         "reminders_enabled": 1,
         "first_reminder_days": 3,
         "second_reminder_days": 7,

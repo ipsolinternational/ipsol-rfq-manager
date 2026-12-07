@@ -177,7 +177,7 @@ def _quota_available(delivery, conf):
         "state": ["in", active]}, fields=["from_email", "stage", "recipient_count"], limit_page_length=0)
     return allow_attempt([(x.from_email, x.stage, x.recipient_count or 1) for x in rows],
                          delivery.from_email, delivery.stage,
-                         int(conf.domain_hourly_limit or 180),
+                         int(conf.domain_hourly_limit or 60),
                          int(conf.rfq_hourly_limit or 120),
                          delivery.recipient_count or 1)
 
@@ -467,7 +467,7 @@ def dispatch_summary(rfq):
     conf = settings()
     return {"rows": rows, "sending_enabled": bool(conf.dispatch_enabled),
         "rfq_limit": int(conf.rfq_hourly_limit or 120),
-        "domain_limit": int(conf.domain_hourly_limit or 180),
+        "normal_limit": int(conf.domain_hourly_limit or 60),
         "counts": {s: sum(row.state == s for row in rows) for s in
         ("Pending", "Queued", "Sent", "Error", "Rejected", "Cancelled")}}
 

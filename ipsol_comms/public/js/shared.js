@@ -1041,8 +1041,8 @@
         d.show();
         const area=d.fields_dict.monitor.$wrapper.addClass("ipsol-comms").empty();
         $("<p class='ipsol-info'>").text(data.sending_enabled
-            ? `Controlled sending enabled: ${data.rfq_limit}/hour RFQ and ${data.domain_limit}/hour application domain limits.`
-            : "Email dispatch is PAUSED in IPSOL Comms Settings. Submitting an RFQ only creates pending invitations.")
+            ? __("Sending is on. Limits per sending domain each hour: {0} RFQ emails, {1} normal emails.", [data.rfq_limit, data.normal_limit])
+            : __("Sending is paused in IPSOL Comms Settings. Emails wait in the queue until it is switched on."))
             .appendTo(area);
         const kpis=$("<div class='ipsol-kpis'>").appendTo(area);
         Object.entries(data.counts||{}).forEach(([name,count])=>kpi(kpis,count,name));

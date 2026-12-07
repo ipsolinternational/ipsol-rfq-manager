@@ -12,17 +12,20 @@
   {
    "fieldname": "dispatch_enabled",
    "label": "Enable Controlled Sending",
-   "fieldtype": "Check"
+   "fieldtype": "Check",
+   "description": "Master switch: when off, emails written in the app wait in the queue and nothing is sent."
   },
   {
    "fieldname": "rfq_hourly_limit",
-   "label": "RFQ Recipient Attempts Per Hour",
-   "fieldtype": "Int"
+   "label": "RFQ Emails Per Domain Per Hour",
+   "fieldtype": "Int",
+   "description": "RFQ invitations and reminders, counted per recipient, separately for each sending domain (ipsol-intl.com, ngt-fzco.ae). Default 120."
   },
   {
    "fieldname": "domain_hourly_limit",
-   "label": "App-Controlled Domain Attempts Per Hour",
-   "fieldtype": "Int"
+   "label": "Normal Emails Per Domain Per Hour",
+   "fieldtype": "Int",
+   "description": "Replies, forwards and new emails to customers and suppliers, counted per recipient, separately for each sending domain. Default 60."
   },
   {
    "fieldname": "reminders_enabled",
