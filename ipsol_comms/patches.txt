@@ -1,1 +1,2 @@
-# No destructive patches. Schema is add-only through after_install/after_migrate.
+[post_model_sync]
+ipsol_comms.reindex_email_history_v025

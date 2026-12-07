@@ -28,18 +28,7 @@
         const last = state.get(key) || 0;
         if (Date.now() - last < 300000) return;
         state.set(key, Date.now());
-        call("matching.request_backfill", {doctype, name}).then(() => {
-            [4500, 13000].forEach(delay => setTimeout(() => {
-                if (window.cur_frm !== frm || frm.doc.name !== name || frm.is_dirty()) return;
-                // Keep an actively read email open; otherwise refresh counters
-                // after background matching has indexed older correspondence.
-                const field = doctype === "Opportunity" ? "custom_customer_email_threads" : "custom_supplier_email_threads";
-                const root = frm.fields_dict[field]?.$wrapper;
-                if (!root || root.find(".ipsol-tile[open] .ipsol-email-frame").length) return;
-                if (doctype === "Opportunity") renderCustomer(frm);
-                else renderRFQ(frm);
-            }, delay));
-        }).catch(() => { /* Conversation still loads using already-linked emails. */ });
+        call("matching.request_backfill", {doctype, name}).catch(() => state.delete(key));
     }
 
     // One realtime listener per Desk browser tab. New matched emails update
@@ -309,14 +298,7 @@
         const rows = prefetched || await call("conversations.headers", {doctype:scope, name:frm.doc.name,
             supplier, section, start:0, page_length:40});
         holder.empty();
-        const observer = new IntersectionObserver(entries => {
-            for (const entry of entries) {
-                if (!entry.isIntersecting || !entry.target.closest("details[open]")) continue;
-                observer.unobserve(entry.target);
-                const body = $(entry.target);
-                showMessage(frm, scope, supplier, body.data("message"), body);
-            }
-        });
+        let firstMessage = true;
         async function addRows(data) {
             for (const m of data) {
                 const card = $("<article class='ipsol-email ipsol-mail-card'>").appendTo(holder);
@@ -369,9 +351,18 @@
                     teamAction.text(__(status === "Needs Reply" ? "Mark Answered" : "Needs Reply"));
                     alert("Team action status updated");
                 }).appendTo(actions);
-                const body = $("<div class='ipsol-mail-body'>").data("message", m)
-                    .text(__("Loading email…")).appendTo(card);
-                observer.observe(body[0]);
+                const body = $("<div class='ipsol-mail-body'>").appendTo(card);
+                if (firstMessage) {
+                    firstMessage = false;
+                    showMessage(frm, scope, supplier, m, body);
+                } else {
+                    body.hide();
+                    const read = btn("Read Email", () => {
+                        body.show();
+                        read.remove();
+                        showMessage(frm, scope, supplier, m, body);
+                    }).prependTo(actions);
+                }
             }
         }
         await addRows(rows.rows || []);
@@ -514,11 +505,10 @@
         const root=shell(frm,"custom_customer_email_threads"); if (!root) return;
         autoSync(frm,"Opportunity");
         const ticket=frm.doc.name;
-        root.empty().append($("<p class='ipsol-muted'>").text(__("Loading customer conversations...")));
+        root.empty();
         try {
-            const summary=await call("conversations.customer_summary",{opportunity:ticket});
-            if(frm.doc.name!==ticket) return;
-            root.empty();
+            const review = $("<section class='ipsol-rfq-review'>").appendTo(root);
+            const reviewTitle = $("<strong>").text(__("Unmatched emails")).appendTo(review);
             const top=$("<div class='ipsol-top'>").appendTo(root);
             $("<h4>").text(__("Customer Conversation")).appendTo(top);
             const actions=$("<div class='ipsol-actions'>").appendTo(top);
@@ -528,16 +518,27 @@
             btn("Link Email (Manual)",()=>searchAndLink(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
             btn("Restore Unlinked",()=>restoreUnlinked(frm,"Opportunity"),"btn-default btn-sm").appendTo(actions);
             const kpis=$("<div class='ipsol-kpis'>").appendTo(root);
-            kpi(kpis,summary.customer_received,"Customer replies");
-            kpi(kpis,summary.unread,"My unread");
-            kpi(kpis,summary.needs_reply,"Needs team reply");
-            kpi(kpis,summary.internal,"Internal emails");
-            kpi(kpis,summary.forwarded_customer||0,"Forwarded customer inquiries");
+            call("conversations.customer_summary",{opportunity:ticket}).then(summary => {
+                if (!review[0].isConnected) return;
+                reviewTitle.text(__("Unmatched emails") + " (" + summary.unmatched.length + ")");
+                for (const mail of summary.unmatched) {
+                    const line = $("<div>").appendTo(review);
+                    $("<a>").attr("href",frappe.utils.get_form_link("Communication",mail.name))
+                        .text([mail.subject, mail.sender, mail.date].filter(Boolean).join(" · ")).appendTo(line);
+                    btn("Link to Opportunity", async () => {
+                        await call("conversations.manual_link",{doctype:"Opportunity",name:ticket,
+                            communication:mail.name,action:"Included",reason:"Reviewed on Opportunity"});
+                        renderCustomer(frm);
+                    }).appendTo(line);
+                }
+                kpi(kpis,summary.customer_received,"Customer replies");
+                kpi(kpis,summary.unread,"My unread");
+                kpi(kpis,summary.needs_reply,"Needs team reply");
+                kpi(kpis,summary.internal,"Internal emails");
+                kpi(kpis,summary.forwarded_customer||0,"Forwarded customer inquiries");
+            }).catch(() => reviewTitle.text(__("Unable to load unmatched emails")));
             const box=$("<div class='ipsol-info'>").appendTo(root);
             box.text([ticket, frm.doc.custom_customer_rfq_number, __("Newest to oldest")].filter(Boolean).join(" · "));
-            const previews = new Map(["internal","customer"].map(section => [section,
-                call("conversations.headers", {doctype:"Opportunity",name:ticket,
-                    section,start:0,page_length:40}).catch(()=>null)]));
             for (const [section,caption] of [["customer","Customer Email Threads"],["internal","Internal Team Email Threads"]]) {
                 const tile=$("<details class='ipsol-tile'>").appendTo(root);
                 $("<summary>").append($("<strong>").text(__(caption))).appendTo(tile);
@@ -545,11 +546,15 @@
                 let loaded=false;
                 const load=async()=>{
                     if(loaded)return;loaded=true;
-                    await messageList(frm,"Opportunity",null,list,section,
-                        await previews.get(section));
+                    try {
+                        await messageList(frm,"Opportunity",null,list,section);
+                    } catch {
+                        loaded=false;
+                        list.empty().append(btn("Retry loading conversation", load));
+                    }
                 };
                 tile.on("toggle",()=>{if(tile.prop("open"))load();});
-                if (section === "customer") tile.prop("open", true);
+
 
             }
         }catch(err){root.empty().text(__("Unable to load Customer Conversation. Check Email Account configuration and permissions."));}
@@ -589,10 +594,7 @@
         const ticket=frm.doc.name;
         root.empty().append($("<p class='ipsol-muted'>").text(__("Loading supplier conversation summaries...")));
         try {
-            const [summary,deliveries]=await Promise.all([
-                call("conversations.supplier_tiles", {rfq:ticket}),
-                call("dispatch.dispatch_summary",{rfq:ticket})
-            ]);
+            const summary = await call("conversations.supplier_tiles", {rfq:ticket});
             if(frm.doc.name!==ticket)return;
             root.empty();
             const top=$("<div class='ipsol-top'>").appendTo(root);
@@ -611,14 +613,14 @@
             kpi(kpis,summary.counts.unread,"My unread");
             kpi(kpis,summary.counts.quotations,"Supplier quotations");
             kpi(kpis,summary.counts.unmatched||0,"Unmatched for review");
-            kpi(kpis,deliveries.counts.Sent||0,"Emails sent");
-            kpi(kpis,deliveries.counts.Pending||0,"Emails pending");
-            kpi(kpis,deliveries.counts.Error||0,"Sending errors");
+            kpi(kpis,summary.delivery_counts.Sent||0,"Emails sent");
+            kpi(kpis,summary.delivery_counts.Pending||0,"Emails pending");
+            kpi(kpis,summary.delivery_counts.Error||0,"Sending errors");
             const info=$("<div class='ipsol-info'>").appendTo(root);
             info.text(__("Zero-reply suppliers receive only Day 3 / Day 7 reminders, maximum two. Sending quota: 120 RFQ recipient attempts/hour and 180 app-controlled domain attempts/hour."));
             $("<div class='ipsol-muted'>").text(__("RFQ matching references") + ": " +
                 summary.references.join(" · ")).appendTo(root);
-            const review = $("<section class='ipsol-rfq-review'>").appendTo(root);
+            const review = $("<section class='ipsol-rfq-review'>").prependTo(root);
             $("<strong>").text(__("Unmatched emails") + " (" + summary.unmatched.length + ")").appendTo(review);
             if (!summary.unmatched.length) $("<div class='ipsol-muted'>").text(__("No emails awaiting review.")).appendTo(review);
             for (const mail of summary.unmatched) {
@@ -636,38 +638,33 @@
                     }, __("Link supplier email"), __("Link"));
                 }).appendTo(line);
             }
+            call("conversations.possible_replies", {rfq:ticket}).then(rows => {
+                if (!review[0].isConnected || !rows.length) return;
+                $("<strong>").text(__("Possible replies by sender")).appendTo(review);
+                for (const mail of rows) {
+                    const line = $("<div class='ipsol-email'>").appendTo(review);
+                    $("<a>").attr("href", frappe.utils.get_form_link("Communication", mail.name))
+                        .text([mail.subject, mail.sender].filter(Boolean).join(" · ")).appendTo(line);
+                    btn("Link to supplier", async () => {
+                        await call("conversations.manual_link", {doctype:"Request for Quotation",name:ticket,
+                            communication:mail.name,supplier:mail.supplier,action:"Included",reason:"Reviewed possible reply"});
+                        if (frm.doc.name === ticket) renderRFQ(frm);
+                    }).appendTo(line);
+                }
+            }).catch(() => {/* The Possible Replies action remains available to retry. */});
             if(!summary.tiles.length){$("<p>").text(__("No suppliers selected. Use Fetch Suppliers before submitting.")) .appendTo(root);}
             const tiles = summary.tiles || [];
             // Preload headers for the most active supplier tiles in the
             // background, not 500 complete email bodies at page load.
-            const prefetched = new Map();
-            function preload(s) {
-                if (prefetched.has(s.supplier) || !s.total) return;
-                prefetched.set(s.supplier, call("conversations.headers", {
-                    doctype:"Request for Quotation",name:ticket,supplier:s.supplier,
-                    start:0,page_length:40
-                }).catch(()=>null));
-            }
-            for (const s of tiles.slice(0, 6)) preload(s);
-            const visibleTiles = new IntersectionObserver(entries => {
-                for (const entry of entries) {
-                    if (!entry.isIntersecting) continue;
-                    preload($(entry.target).data("supplierTile"));
-                    visibleTiles.unobserve(entry.target);
-                }
-            }, {rootMargin:"150px"});
             const internalTile=$('<details class="ipsol-tile">').appendTo(root);
             $("<summary>").append($("<strong>").text(__("Internal RFQ Team Discussion")))
                 .appendTo(internalTile);
             const internalBody=$("<div class='ipsol-detail'>").appendTo(internalTile);
-            const internalPreload=call("conversations.headers", {doctype:"Request for Quotation",
-                name:ticket,section:"internal",start:0,page_length:40}).catch(()=>null);
             let internalLoaded=false;
             internalTile.on("toggle",async()=>{
                 if (!internalTile.prop("open") || internalLoaded) return;
                 internalLoaded=true;
-                await messageList(frm,"Request for Quotation",null,internalBody,"internal",
-                    await internalPreload);
+                await messageList(frm,"Request for Quotation",null,internalBody,"internal");
             });
             // All supplier headers are available immediately. Only mail headers
             // for recently active tiles are prefetched; email bodies remain lazy.
@@ -698,7 +695,7 @@
             for(const s of tiles) {
                 const tile=$("<details class='ipsol-tile'>").appendTo(supplierList);
                 tile.data("supplierTile", s);
-                visibleTiles.observe(tile[0]);
+
                 entries.push({tile,status:s.status||"Awaiting Reply",
                     key:`${s.supplier||""} ${s.email||""} ${s.status||""} ${(s.quotations||[]).map(q=>q.name).join(" ")}`.toLowerCase()});
                 const head=$("<summary>").appendTo(tile);
@@ -722,32 +719,32 @@
                 $("<span class='ipsol-new-count'>").data("count", s.unread || 0).text(`${s.unread||0} new / unread`)
                     .toggleClass("ipsol-has-unread",Boolean(s.unread)).appendTo(meta);
                 const detail=$("<div class='ipsol-detail'>").appendTo(tile);
-                const buttons=$("<div class='ipsol-actions'>").appendTo(detail);
-                btn("Compose",()=>compose(frm,"Request for Quotation",s.supplier,null,"new"),"btn-primary btn-xs")
-                    .appendTo(buttons);
-                btn("Response Status",()=>changeSupplierStatus(frm,s.supplier,s.status)).appendTo(buttons);
-                btn("Manage Classification",()=>classifySupplier(frm,s.supplier)).appendTo(buttons);
-                if(!s.replies) btn("Send Reminder Now",()=>manualReminder(frm,s.supplier)).appendTo(buttons);
-                btn("Supplier Quotations",()=>{
-                    const dlg=new frappe.ui.Dialog({title:__("Supplier Quotations: ")+s.supplier,
-                        fields:[{fieldtype:"HTML",fieldname:"items"}]});dlg.show();
-                    const area=dlg.fields_dict.items.$wrapper.empty();
-                    if(!(s.quotations||[]).length)area.text(__("No quotation yet. Mark Quotation Received to create a draft."));
-                    for(const q of s.quotations||[]) {
-                        $("<div class='ipsol-email'>").append($("<a>")
-                            .attr("href",frappe.utils.get_form_link("Supplier Quotation",q.name))
-                            .text(`${q.name} (${q.docstatus===0?"Draft":"Submitted"})`)).appendTo(area);
-                    }
-                }).appendTo(buttons);
-                const messages=$("<div>").appendTo(detail);
                 let loaded=false;
                 tile.on("toggle",async()=>{
                     if(!tile.prop("open")||loaded)return;
                     loaded=true;
+                    detail.empty();
+                    const buttons=$("<div class='ipsol-actions'>").appendTo(detail);
+                    btn("Compose",()=>compose(frm,"Request for Quotation",s.supplier,null,"new"),"btn-primary btn-xs")
+                        .appendTo(buttons);
+                    btn("Response Status",()=>changeSupplierStatus(frm,s.supplier,s.status)).appendTo(buttons);
+                    btn("Manage Classification",()=>classifySupplier(frm,s.supplier)).appendTo(buttons);
+                    if(!s.replies) btn("Send Reminder Now",()=>manualReminder(frm,s.supplier)).appendTo(buttons);
+                    btn("Supplier Quotations",()=>{
+                        const dlg=new frappe.ui.Dialog({title:__("Supplier Quotations: ")+s.supplier,
+                            fields:[{fieldtype:"HTML",fieldname:"items"}]});dlg.show();
+                        const area=dlg.fields_dict.items.$wrapper.empty();
+                        if(!(s.quotations||[]).length)area.text(__("No quotation yet. Mark Quotation Received to create a draft."));
+                        for(const q of s.quotations||[]) {
+                            $("<div class='ipsol-email'>").append($("<a>")
+                                .attr("href",frappe.utils.get_form_link("Supplier Quotation",q.name))
+                                .text(`${q.name} (${q.docstatus===0?"Draft":"Submitted"})`)).appendTo(area);
+                        }
+                    }).appendTo(buttons);
+                    const messages=$("<div>").appendTo(detail);
                     messages.text(__("Opening conversation..."));
                     try {
-                        await messageList(frm,"Request for Quotation",s.supplier,messages,null,
-                            prefetched.has(s.supplier) ? await prefetched.get(s.supplier) : null);
+                        await messageList(frm,"Request for Quotation",s.supplier,messages);
                     }catch(err){ loaded=false;messages.text(__("Cannot open conversation; retry by closing and reopening tile.")); }
                 });
             }
@@ -774,7 +771,7 @@
     }
 
     function searchAndLink(frm,scope) {
-        frappe.prompt([{fieldtype:"Data",fieldname:"term",label:__("RFQ / email subject reference"),reqd:1}],async(v)=>{
+        frappe.prompt([{fieldtype:"Data",fieldname:"term",label:__("RFQ reference or keyword"),default:scope === "Request for Quotation" ? frm.doc.name : frm.doc.custom_customer_rfq_number,reqd:1}],async(v)=>{
             const found=await call("conversations.candidates",{doctype:scope,name:frm.doc.name,term:v.term});
             const d=new frappe.ui.Dialog({title:__("Review Email Matching Candidates"),size:"large",
                 fields:[{fieldname:"results",fieldtype:"HTML"}]}); d.show();

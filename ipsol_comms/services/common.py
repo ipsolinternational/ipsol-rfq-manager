@@ -75,6 +75,15 @@ def email_company(comm):
         result = frappe.db.get_value(comm.reference_doctype, comm.reference_name, "company")
         if result:
             return result
+    # Some intake mail retains only an Opportunity timeline link. Require a
+    # single company across those recorded links before using that evidence.
+    opportunities = [r.link_name for r in comm.get("timeline_links") or []
+                     if r.link_doctype == "Opportunity" and r.link_name]
+    if opportunities:
+        companies = set(frappe.get_all("Opportunity", filters={"name": ["in", opportunities]},
+                                       pluck="company", limit_page_length=0))
+        if len(companies) == 1:
+            return companies.pop()
     # Legacy Communications may predate the Email Account.company field. Resolve
     # only through a UNIQUE configured company mailbox actually participating in
     # this message; never guess solely from a text reference or external domain.

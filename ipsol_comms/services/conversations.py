@@ -56,7 +56,7 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
     names = frappe.get_all("Communication", filters={"name": ["in", ids],
         "communication_medium": "Email"}, fields=["name", "sender", "sender_full_name", "recipients",
         "cc", "subject", "sent_or_received", "communication_date", "creation", "has_attachment",
-        "in_reply_to", "message_id"], order_by="communication_date desc", limit_start=start,
+        "in_reply_to", "message_id"], order_by="communication_date desc, creation desc, name desc", limit_start=start,
         limit_page_length=page_length)
     seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
         "scope_doctype": doctype, "scope_name": name, "communication": ["in", [x.name for x in names]]},
@@ -130,7 +130,9 @@ def mark_seen(doctype, name, communications):
     names = frappe.parse_json(communications)
     if not isinstance(names, list) or not 1 <= len(names) <= 100:
         frappe.throw("Select 1 to 100 messages")
-    allowed = {x.communication for x in _links(doctype, name)}
+    allowed = set(frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": doctype,
+        "scope_name": name, "state": "Included", "communication": ["in", names]},
+        pluck="communication", limit_page_length=0))
     saved = 0
     for communication in set(names):
         if communication not in allowed:
@@ -240,16 +242,43 @@ def candidates(doctype, name, term):
     term = (term or "").strip()
     if len(term) < 4 or len(term) > 80:
         frappe.throw("Search term must have 4-80 characters")
-    result = []
-    for field in ("subject", "content"):
-        rows = frappe.get_list("Communication", filters={"communication_medium": "Email",
-            field: ["like", "%" + term + "%"]},
-            fields=["name", "sender", "subject", "communication_date", "email_account", "company"],
-            order_by="creation desc", limit_page_length=50)
-        for r in rows:
-            if email_company(r) == doc.get("company") and r.name not in {x.name for x in result}:
-                result.append(r)
-    return result[:80]
+    from frappe.utils import strip_html
+    from ipsol_comms.services.reference_rules import reference_present
+    terms = rfq_reference_variants(term) if doctype == "Request for Quotation" else [term]
+    exact = bool(re.search(r"\d", term))
+    matches = {}
+    for token in terms:
+        for field in ("subject", "content"):
+            offset = 0
+            while len(matches) < 80:
+                rows = frappe.get_list("Communication", filters={"communication_medium": "Email",
+                    field: ["like", "%" + token + "%"]}, fields=["name", "sender", "recipients", "cc",
+                    "subject", "content", "communication_date", "email_account", "company",
+                    "reference_doctype", "reference_name"], order_by="creation desc, name desc",
+                    limit_start=offset, limit_page_length=80)
+                for row in rows:
+                    plain = strip_html(row.get(field) or "")
+                    found = reference_present(plain, token) if exact else token.casefold() in plain.casefold()
+                    if found and email_company(row) == doc.company:
+                        matches[row.name] = {k: row.get(k) for k in ("name","sender","subject","communication_date")}
+                if len(rows) < 80:
+                    break
+                offset += len(rows)
+    return sorted(matches.values(), key=lambda r: str(r["communication_date"] or ""), reverse=True)[:80]
+
+
+def _unmatched_headers(doc, all_ids):
+    review_ids = {r.communication for r in _links(doc.doctype, doc.name, state="Review")}
+    review_ids.difference_update(all_ids)
+    review_rows = frappe.get_all("Communication", filters={"name": ["in", list(review_ids)],
+        "communication_medium": "Email"}, fields=["name", "subject", "sender", "recipients", "cc",
+        "communication_date", "creation", "email_account", "company", "reference_doctype", "reference_name"],
+        limit_page_length=0) if review_ids else []
+    unmatched = [{"name": r.name, "subject": r.subject, "sender": r.sender,
+                  "date": str(r.communication_date or r.creation)} for r in review_rows
+                 if email_company(r) == doc.company]
+    unmatched.sort(key=lambda r: (r["date"], r["name"]), reverse=True)
+    return unmatched
 
 
 @frappe.whitelist()
@@ -277,11 +306,9 @@ def supplier_tiles(rfq):
     by_supplier_q = {}
     for q in qs:
         by_supplier_q.setdefault(q.supplier, []).append(q)
-    deliveries = frappe.get_all("IPSOL Email Delivery", filters={"rfq": rfq},
-        fields=["supplier", "stage", "state", "sent_at"], limit_page_length=0)
-    by_supplier_d = {}
-    for d in deliveries:
-        by_supplier_d.setdefault(d.supplier, []).append(d)
+    delivery_counts = frappe.get_list("IPSOL Email Delivery", filters={"rfq": rfq},
+        fields=["state", "count(name) as total"], group_by="state", order_by="state",
+        limit_page_length=0) if frappe.has_permission("IPSOL Email Delivery", ptype="read") else []
     tiles = []
     for row in doc.suppliers:
         links_for = link_map.get(row.supplier, [])
@@ -295,20 +322,12 @@ def supplier_tiles(rfq):
             "needs_reply": sum(x.action_status == "Needs Reply" for x in links_for),
             "last_activity": max((str(m.communication_date or m.creation) for m in messages), default=""),
             "last_reply": last, "quotations": by_supplier_q.get(row.supplier, []),
-            "deliveries": by_supplier_d.get(row.supplier, [])})
+            })
     # Incoming and outgoing messages both move an active conversation to the top.
     tiles.sort(key=lambda x: (x["last_activity"], x["unread"] > 0), reverse=True)
-    review_ids = {r.communication for r in _links("Request for Quotation", rfq, state="Review")}
-    review_ids.difference_update(all_ids)
-    review_rows = frappe.get_all("Communication", filters={"name": ["in", list(review_ids)],
-        "communication_medium": "Email"}, fields=["name", "subject", "sender", "recipients", "cc",
-        "communication_date", "creation", "email_account", "company", "reference_doctype", "reference_name"],
-        limit_page_length=0) if review_ids else []
-    unmatched = [{"name": r.name, "subject": r.subject, "sender": r.sender,
-                  "date": str(r.communication_date or r.creation)} for r in review_rows
-                 if email_company(r) == doc.company]
-    unmatched.sort(key=lambda r: (r["date"], r["name"]), reverse=True)
+    unmatched = _unmatched_headers(doc, all_ids)
     return {"tiles": tiles, "unmatched": unmatched,
+            "delivery_counts": {r.state: r.total for r in delivery_counts},
             "references": rfq_reference_variants(doc.name, doc.get("custom_internal_rfq_no")), "counts": {
         "unmatched": len(unmatched),
         "suppliers": len(tiles), "responded": sum(x["replies"] > 0 for x in tiles),
@@ -329,7 +348,7 @@ def customer_summary(opportunity):
     seen = {x.communication for x in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
         "scope_doctype": "Opportunity", "scope_name": opportunity},
         fields=["communication"], limit_page_length=0)}
-    return {"total": len(links), "customer_received": len(external),
+    return {"unmatched": _unmatched_headers(doc, all_ids), "total": len(links), "customer_received": len(external),
         "unread": len(external - seen),
         "needs_reply": sum(x.action_status == "Needs Reply" for x in links if x.communication in external),
         "internal": sum(x.is_internal for x in links),
@@ -376,8 +395,11 @@ def attach_offer(rfq, supplier, quotation, communication):
 def possible_replies(rfq):
     """Unlinked supplier-sender email candidates; never auto-assign by address alone."""
     doc = safe_scope("Request for Quotation", rfq)
-    email_to_supplier = {str(r.email_id or "").strip().lower(): r.supplier
-                         for r in doc.suppliers if r.email_id}
+    owners = {}
+    for row in doc.suppliers:
+        for email in addr_list(row.email_id):
+            owners.setdefault(email, set()).add(row.supplier)
+    email_to_supplier = {email: next(iter(names)) for email, names in owners.items() if len(names) == 1}
     if not email_to_supplier:
         return []
     from frappe.utils import add_days, now_datetime

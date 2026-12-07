@@ -31,7 +31,7 @@ def reference_present(text, reference):
 def extract_reference_tokens(text, limit=500):
     candidates = []
     for match in REF_TOKEN.finditer(text or ""):
-        value = match.group(0)
+        value = match.group(0).rstrip(".,;")
         candidates.append(value)
         # A supplier might write RFQ-2026-4500010, whereas ERPNext stores a
         # longer document name and custom_internal_rfq_no = 4500010.
@@ -45,7 +45,7 @@ def rfq_reference_variants(name, internal_number=None):
     values = [str(x or "").strip() for x in (name, internal_number)]
     # ERPNext RFQs often use e.g. RFQ-2026-4500010 while suppliers reply with
     # just 4500010. Use only a reasonably long numeric final component.
-    tail = re.search(r"(?:^|[-_/])([0-9]{5,16})$", values[0])
+    tail = re.search(r"(?:^|[-_/])(4500[0-9]+)$", values[0])
     if tail:
         values.append(tail.group(1))
     return list(dict.fromkeys(x for x in values if len(x) >= 3))

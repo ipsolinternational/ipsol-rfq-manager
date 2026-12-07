@@ -75,3 +75,12 @@ def test_forwarded_customer_copy_excludes_internal_cover_note():
     assert "Please quote" in body
     assert "margin" not in body
     assert forwarded_customer_excerpt("Internal team discussion only", "Fwd: RFQ") == (None, "")
+
+
+def test_rfq_number_variants_and_customer_reference_punctuation():
+    from ipsol_comms.services.reference_rules import extract_reference_tokens, rfq_reference_variants
+    refs = rfq_reference_variants("RFQ-2026-4500013")
+    assert refs == ["RFQ-2026-4500013", "4500013"]
+    assert "SCM/Mech/1248004968" in extract_reference_tokens("Our ref: SCM/Mech/1248004968.")
+    assert reference_present("Please clarify against 4500013.", refs[1])
+    assert not reference_present("Purchase item 45000130", refs[1])

@@ -27,8 +27,9 @@ INTERNAL_REFERENCE_TYPES = ("Opportunity", "Request for Quotation")
 
 def _internal_message(comm):
     sender_is_internal = is_internal(comm.get("sender"))
-    to_cc = addr_list(comm.get("recipients")) + addr_list(comm.get("cc"))
-    return sender_is_internal and bool(to_cc) and all(is_internal(x) for x in to_cc)
+    to_cc = addr_list(comm.get("recipients")) + addr_list(comm.get("cc")) + addr_list(comm.get("bcc"))
+    return sender_is_internal and (all(is_internal(x) for x in to_cc) if to_cc else
+        comm.get("sent_or_received") == "Received" and _crm_mailbox(comm))
 
 
 def ensure_link(communication, scope_doctype, scope_name, company, supplier=None,
@@ -58,6 +59,8 @@ def ensure_link(communication, scope_doctype, scope_name, company, supplier=None
                         "is_internal": int(internal),
                         "action_status": "Needs Reply" if received and not internal else "No Action"},
                        update_modified=False)
+        if doc.state == "Included" and internal and not doc.is_internal:
+            doc.db_set({"is_internal": 1, "action_status": "No Action"}, update_modified=False)
         if (doc.state == "Included" and internal and
                 "forwarded customer inquiry" in reason and
                 "forwarded customer inquiry" not in (doc.match_reason or "")):
@@ -136,11 +139,16 @@ def _identify_supplier(rfq, comm, forwarded=None):
     return None, False
 
 
-def _reference_candidates(company, comm, hay, subject):
+def _reference_candidates(company, comm, hay, subject, opportunity_ref=None):
     """Find indexed company/number candidates, then verify exact boundaries."""
-    tokens = extract_reference_tokens(subject, 150)
+    priority = re.findall(r"(?<![a-z0-9])(?:rfq-\d{4}-)?4500\d+(?![a-z0-9])", hay, re.I)
+    # Customer identifiers can occur late in a quoted RFQ or specification.
+    numbered = re.findall(r"(?<![A-Za-z0-9])(?=[A-Za-z0-9._/-]*[0-9])[A-Za-z0-9][A-Za-z0-9._/-]{2,95}", hay)
+    tokens = list(dict.fromkeys(priority + ([opportunity_ref] if opportunity_ref else [])
+                                + extract_reference_tokens(subject, 150)
+                                + [value.rstrip(".,;") for value in numbered]))
     tokens += [x for x in extract_reference_tokens(hay, 800) if x not in tokens]
-    tokens = tokens[:900]
+
     result = {"Opportunity": [], "Request for Quotation": []}
     if not tokens:
         return result
@@ -154,11 +162,11 @@ def _reference_candidates(company, comm, hay, subject):
                 fields=["name", "custom_internal_rfq_no"], limit_page_length=100)
             for row in rows:
                 rfq_map[row.name] = row
-    digits = list(dict.fromkeys(x for x in tokens if re.fullmatch(r"\d{5,16}", x)))[:25]
+    digits = list(dict.fromkeys(x for x in tokens if re.fullmatch(r"4500\d+", x)))
     for ref in digits:
         rows = frappe.get_all("Request for Quotation", filters={
             "company": company, "name": ["like", "%" + ref]},
-            fields=["name", "custom_internal_rfq_no"], limit_page_length=35)
+            fields=["name", "custom_internal_rfq_no"], limit_page_length=0)
         for row in rows:
             rfq_map[row.name] = row
     for row in rfq_map.values():
@@ -195,20 +203,22 @@ def _reference_candidates(company, comm, hay, subject):
 
 
 def _crm_mailbox(comm):
-    addresses = set(addr_list(comm.get("recipients")) + addr_list(comm.get("cc")))
+    addresses = set(addr_list(comm.get("recipients")) + addr_list(comm.get("cc")) + addr_list(comm.get("bcc")))
     if comm.get("email_account"):
         address = frappe.db.get_value("Email Account", comm.email_account, "email_id")
         addresses.update(addr_list(address))
     return any(a in ("crm@ipsol-intl.com", "crm@ngt-fzco.ae") for a in addresses)
 
 
-def process_communication(communication, recount_scopes=None):
+def process_communication(communication, recount_scopes=None, opportunity_ref=None):
     if not frappe.db.exists("Communication", communication):
         return
     comm = frappe.get_doc("Communication", communication)
     if comm.communication_medium != "Email":
         return
     company = email_company(comm)
+    timeline_opps = [r.link_name for r in comm.get("timeline_links") or []
+                     if r.link_doctype == "Opportunity" and r.link_name]
     if not company:
         # Only an authenticated, company-mapped mailbox or an existing company
         # document reference is acceptable. No guessed cross-company links.
@@ -216,7 +226,7 @@ def process_communication(communication, recount_scopes=None):
     internal = _internal_message(comm)
     plain = strip_html(comm.content or "")
     subject = comm.subject or ""
-    hay = (subject + " " + plain)[:200000]
+    hay = subject + " " + plain
     forwarded = forwarded_original_sender(plain, subject) if internal else None
     if forwarded and is_internal(forwarded):
         forwarded = None
@@ -250,6 +260,8 @@ def process_communication(communication, recount_scopes=None):
             add(native, rfq.name, supplier,
                 "native RFQ link + supplier identity" if supplier else "native RFQ reference",
                 review=ambiguous or (not supplier and not internal))
+    for opportunity in timeline_opps:
+        add("Opportunity", opportunity, why="Opportunity timeline link")
     if comm.get("custom_deal_opportunity"):
         add("Opportunity", comm.custom_deal_opportunity, why="existing Opportunity field")
 
@@ -266,7 +278,8 @@ def process_communication(communication, recount_scopes=None):
     # into a second document merely because its text is in the quoted history.
     strong_opp = any(dt == "Opportunity" for dt, _, _ in targets)
     strong_rfq = any(dt == "Request for Quotation" for dt, _, _ in targets)
-    candidates = _reference_candidates(company, comm, hay, subject)
+    candidates = ({"Opportunity": [], "Request for Quotation": []} if strong_opp or strong_rfq
+                  else _reference_candidates(company, comm, hay, subject, opportunity_ref))
     customer_source = native not in ("Request for Quotation", "Supplier Quotation", "Purchase Order", "Purchase Receipt")
     crm_mailbox = _crm_mailbox(comm)
     rfq_rows = candidates["Request for Quotation"]
@@ -280,6 +293,8 @@ def process_communication(communication, recount_scopes=None):
                 supplier, ambiguous = None, False
             rfq_identities.append((rfq_name, supplier, ambiguous, in_subject))
     known_supplier = any(supplier for _, supplier, _, _ in rfq_identities)
+    procurement_mail = any(a in {"proc@ngt-fzco.ae", "proc@ipsol-intl.com"}
+                           for a in addr_list(comm.sender) + addr_list(comm.recipients) + addr_list(comm.cc))
     subject_is_supplier_rfq = any(supplier and in_subject for _, supplier, _, in_subject in rfq_identities)
     if customer_source and not strong_opp and not strong_rfq:
         rows = candidates["Opportunity"]
@@ -299,7 +314,7 @@ def process_communication(communication, recount_scopes=None):
                 continue
             unique_ref = len(preferred) == 1
             trusted_customer_mail = (internal or crm_mailbox or contact_matches or
-                                     (in_subject and not internal and not known_supplier)) and not subject_is_supplier_rfq
+                                     (unique_ref and not known_supplier and not procurement_mail)) and not subject_is_supplier_rfq
             add("Opportunity", opp_name,
                 why="exact customer RFQ reference" + ("; forwarded customer inquiry" if forwarded else ""),
                 review=not unique_ref or not trusted_customer_mail)
@@ -358,6 +373,9 @@ def request_backfill(doctype, name):
 
 def _backfill_tasks(doc):
     tasks = [("reference", doc.name)]
+    if doc.doctype == "Opportunity":
+        tasks.append(("custom_deal_opportunity", doc.name))
+        tasks.append(("timeline", doc.name))
     values = ([doc.get("custom_customer_rfq_number")]
               if doc.doctype == "Opportunity" else
               rfq_reference_variants(doc.name, doc.get("custom_internal_rfq_no")))
@@ -406,7 +424,21 @@ def backfill_document(doctype, name, task_index=0, offset=0):
     matched = 0
     while index < len(tasks):
         field, ref = tasks[index]
-        if field == "reference":
+        if field == "timeline":
+            names = frappe.get_all("Communication Link", filters={"link_doctype": doctype,
+                "link_name": ref, "parenttype": "Communication"}, pluck="parent",
+                order_by="name asc", limit_start=start, limit_page_length=PAGE_SIZE)
+            for communication in names:
+                process_communication(communication)
+            if len(names) == PAGE_SIZE:
+                _enqueue_document(doctype, name, index, start + PAGE_SIZE)
+                return
+            index += 1
+            start = 0
+            continue
+        if field == "custom_deal_opportunity":
+            filters = {"communication_medium": "Email", field: ref}
+        elif field == "reference":
             filters = {"communication_medium": "Email", "reference_doctype": doctype,
                        "reference_name": ref}
         else:
@@ -415,8 +447,12 @@ def backfill_document(doctype, name, task_index=0, offset=0):
             filters = {"communication_medium": "Email", field: ["like", "%" + ref + "%"]}
         batch = frappe.get_all("Communication", filters=filters, fields=["name"],
             order_by="creation asc, name asc", limit_start=start, limit_page_length=PAGE_SIZE)
+        scopes = set()
         for row in batch:
-            process_communication(row.name)
+            process_communication(row.name, recount_scopes=scopes,
+                opportunity_ref=doc.get("custom_customer_rfq_number") if doctype == "Opportunity" else None)
+        for dt, target in sorted(scopes):
+            recount(dt, target)
         matched += len(batch)
         if len(batch) == PAGE_SIZE:
             _enqueue_document(doctype, name, index, start + PAGE_SIZE)
