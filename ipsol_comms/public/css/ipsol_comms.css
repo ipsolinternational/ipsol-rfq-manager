@@ -33,3 +33,14 @@
 .ipsol-comms .ipsol-supplier-status-corner { align-self:stretch; justify-content:space-between; }
 
 .ipsol-comms .ipsol-rfq-review { max-height:32vh; overflow-y:auto; margin:8px 0; padding:8px; border:1px solid var(--border-color); border-radius:6px; }
+
+.ipsol-comms .ipsol-mail-card { padding:0; border-radius:10px; overflow:hidden; background:var(--card-bg,#fff); }
+.ipsol-comms .ipsol-mail-header { padding:12px 14px; border-bottom:1px solid var(--border-color,#e2e8f0); background:var(--subtle-fg,#f8fafc); }
+.ipsol-comms .ipsol-mail-title { display:flex; align-items:center; gap:7px; flex-wrap:wrap; overflow-wrap:anywhere; }
+.ipsol-comms .ipsol-role { color:white; background:#0f766e; font-size:11px; font-weight:600; border-radius:4px; padding:2px 7px; }
+.ipsol-comms .ipsol-internal { background:#945207; }
+.ipsol-comms .ipsol-envelope { margin:6px 0; font-size:12px; overflow-wrap:anywhere; }
+.ipsol-comms .ipsol-direction { color:var(--text-muted,#526579); font-size:11px; }
+.ipsol-comms .ipsol-mail-body { min-height:45px; padding:8px 12px; overflow-wrap:anywhere; }
+.ipsol-comms .ipsol-mail-body .ipsol-email-frame { display:block; min-height:45px; height:65px; max-height:650px; border:0; }
+.ipsol-comms .ipsol-tile > summary { background:var(--subtle-fg,#f1f5f9); }
