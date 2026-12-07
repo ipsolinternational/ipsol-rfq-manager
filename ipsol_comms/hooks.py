@@ -4,7 +4,7 @@ app_publisher = "IPSOL International"
 app_description = "Company-aware CRM/RFQ email conversations, supplier invitations, reminders and manager dashboard"
 app_email = ""
 app_license = "MIT"
-app_version = "0.2.2"
+app_version = "0.2.3"
 required_apps = ["erpnext"]
 
 # Never overwrite a standard DocType implementation; extend the RFQ method needed

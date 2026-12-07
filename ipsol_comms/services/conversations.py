@@ -7,7 +7,7 @@ from frappe.utils import now_datetime
 from frappe.utils.html_utils import sanitize_html
 
 from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender
-from ipsol_comms.services.reference_rules import forwarded_customer_excerpt
+from ipsol_comms.services.reference_rules import forwarded_customer_excerpt, rfq_reference_variants
 from ipsol_comms.services.matching import ensure_link, recount, _internal_message
 
 
@@ -298,10 +298,19 @@ def supplier_tiles(rfq):
             "deliveries": by_supplier_d.get(row.supplier, [])})
     # Incoming and outgoing messages both move an active conversation to the top.
     tiles.sort(key=lambda x: (x["last_activity"], x["unread"] > 0), reverse=True)
-    review_count = frappe.db.count("IPSOL Conversation Link", {"scope_doctype": "Request for Quotation",
-        "scope_name": rfq, "state": "Review"})
-    return {"tiles": tiles, "counts": {
-        "unmatched": review_count,
+    review_ids = {r.communication for r in _links("Request for Quotation", rfq, state="Review")}
+    review_ids.difference_update(all_ids)
+    review_rows = frappe.get_all("Communication", filters={"name": ["in", list(review_ids)],
+        "communication_medium": "Email"}, fields=["name", "subject", "sender", "recipients", "cc",
+        "communication_date", "creation", "email_account", "company", "reference_doctype", "reference_name"],
+        limit_page_length=0) if review_ids else []
+    unmatched = [{"name": r.name, "subject": r.subject, "sender": r.sender,
+                  "date": str(r.communication_date or r.creation)} for r in review_rows
+                 if email_company(r) == doc.company]
+    unmatched.sort(key=lambda r: (r["date"], r["name"]), reverse=True)
+    return {"tiles": tiles, "unmatched": unmatched,
+            "references": rfq_reference_variants(doc.name, doc.get("custom_internal_rfq_no")), "counts": {
+        "unmatched": len(unmatched),
         "suppliers": len(tiles), "responded": sum(x["replies"] > 0 for x in tiles),
         "reply_emails": sum(x["replies"] for x in tiles),
         "unread": sum(x["unread"] for x in tiles),

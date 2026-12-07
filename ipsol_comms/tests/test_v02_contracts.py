@@ -97,3 +97,15 @@ def test_supplier_selection_max_10_countries_plus_10_additional_groups():
     assert 'len(countries) > 10' in supplier
     assert 'countries.length>10' in rfq
     assert 'groups.length>11' in rfq
+
+
+def test_unmatched_section_precedes_the_scrollable_tiles_and_uses_rfq_references():
+    src = read("public/js/shared.js")
+    render = src[src.index("async function renderRFQ"):src.index("async function possibleReplies")]
+    assert render.index("ipsol-rfq-review") < render.index("ipsol-supplier-list")
+    assert "for (const mail of summary.unmatched)" in render
+    assert "for(const s of tiles)" in render
+    assert "summary.references.join" in render
+    from ipsol_comms.services.reference_rules import rfq_reference_variants
+    assert rfq_reference_variants("RFQ-2026-4500014", "RFQ-2026-4500014") == [
+        "RFQ-2026-4500014", "4500014"]

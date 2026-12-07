@@ -499,7 +499,6 @@
             const actions=$("<div class='ipsol-actions'>").appendTo(top);
             btn("Refresh",()=>renderRFQ(frm),"btn-default btn-sm").appendTo(actions);
             btn("Email Dispatch Status",()=>dispatchMonitor(frm),"btn-default btn-sm").appendTo(actions);
-            btn("Review unmatched emails",()=>searchAndLink(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
             btn("Link Email (Manual)",()=>searchAndLink(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
             btn("Possible Replies",()=>possibleReplies(frm),"btn-default btn-sm").appendTo(actions);
             btn("Restore Unlinked",()=>restoreUnlinked(frm,"Request for Quotation"),"btn-default btn-sm").appendTo(actions);
@@ -516,6 +515,26 @@
             kpi(kpis,deliveries.counts.Error||0,"Sending errors");
             const info=$("<div class='ipsol-info'>").appendTo(root);
             info.text(__("Zero-reply suppliers receive only Day 3 / Day 7 reminders, maximum two. Sending quota: 120 RFQ recipient attempts/hour and 180 app-controlled domain attempts/hour."));
+            $("<div class='ipsol-muted'>").text(__("RFQ matching references") + ": " +
+                summary.references.join(" · ")).appendTo(root);
+            const review = $("<section class='ipsol-rfq-review'>").appendTo(root);
+            $("<strong>").text(__("Unmatched emails") + " (" + summary.unmatched.length + ")").appendTo(review);
+            if (!summary.unmatched.length) $("<div class='ipsol-muted'>").text(__("No emails awaiting review.")).appendTo(review);
+            for (const mail of summary.unmatched) {
+                const line = $("<div class='ipsol-email'>").appendTo(review);
+                $("<a>").attr("href", frappe.utils.get_form_link("Communication", mail.name))
+                    .text(mail.subject || __("(No subject)")).appendTo(line);
+                $("<div class='ipsol-muted'>").text([mail.sender, mail.date].filter(Boolean).join(" · ")).appendTo(line);
+                btn("Link to supplier", () => {
+                    frappe.prompt([{fieldtype:"Autocomplete", fieldname:"supplier", label:__("Supplier on this RFQ"),
+                        options:summary.tiles.map(t => t.supplier), reqd:1}], async values => {
+                        await call("conversations.manual_link", {doctype:"Request for Quotation", name:ticket,
+                            communication:mail.name, supplier:values.supplier, action:"Included",
+                            reason:"Reviewed on RFQ"});
+                        if (frm.doc.name === ticket) renderRFQ(frm);
+                    }, __("Link supplier email"), __("Link"));
+                }).appendTo(line);
+            }
             if(!summary.tiles.length){$("<p>").text(__("No suppliers selected. Use Fetch Suppliers before submitting.")) .appendTo(root);}
             const tiles = summary.tiles || [];
             // Preload headers for the most active supplier tiles in the
