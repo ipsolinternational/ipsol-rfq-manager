@@ -64,3 +64,27 @@
 .ipsol-comms .ipsol-response-label { background:#e8eef3; color:var(--ipsol-navy); }
 .ipsol-comms .ipsol-thread-detail .ipsol-mail-body { padding:0; }
 @media(max-width:600px){.ipsol-comms .ipsol-thread-row{grid-template-columns:28px minmax(0,1fr) auto;gap:7px}.ipsol-comms .ipsol-thread-read{grid-column:2}.ipsol-comms .ipsol-thread-detail{padding-inline-start:10px}}
+
+/* The reference workspace uses navy navigation, gold actions and role-coloured mail. */
+.ipsol-comms { --ipsol-navy:#0a1f44; --ipsol-gold:#f5b301; }
+.ipsol-comms .ipsol-top { background:var(--ipsol-navy); color:white; border-bottom:3px solid var(--ipsol-gold); padding:14px 16px; border-radius:9px; gap:14px; }
+.ipsol-comms .ipsol-workspace-id { min-width:0; overflow-wrap:anywhere; }
+.ipsol-comms .ipsol-workspace-id small { color:#f5c33b; font-weight:700; }
+.ipsol-comms .ipsol-workspace-id h4 { color:white; margin:3px 0; }
+.ipsol-comms .ipsol-workspace-id span { color:#cbd5e1; font-size:12px; }
+.ipsol-comms .ipsol-top .btn-primary { background:var(--ipsol-gold); color:var(--ipsol-navy); }
+.ipsol-comms .ipsol-thread-stream { background:var(--control-bg,#f1f5f9); padding:8px; }
+.ipsol-comms .ipsol-thread-message { --role:#2363a4; margin:6px 0; border:1px solid var(--border-color,#d8dfe5); border-inline-start:4px solid var(--role); border-radius:8px; background:var(--card-bg,white); }
+.ipsol-comms .ipsol-kind-internal { --role:#784da2; }
+.ipsol-comms .ipsol-kind-supplier { --role:#157450; }
+.ipsol-comms .ipsol-kind-sent { --role:#8c6405; }
+.ipsol-comms .ipsol-type-label { width:fit-content; border-radius:4px; background:var(--role); color:white; padding:1px 6px; font-weight:650; }
+.ipsol-comms .ipsol-thread-row {grid-template-columns:minmax(0,1fr) auto auto;}
+.ipsol-comms .ipsol-thread-title {gap:3px;}
+.ipsol-comms .ipsol-address-line {font-size:12px;color:var(--text-muted,#526579);}
+.ipsol-comms .ipsol-thread-detail {padding:0 14px 10px;border:0;}
+.ipsol-comms .ipsol-filter-pills {display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;}
+.ipsol-comms .ipsol-filter-pills button[aria-pressed=true] {background:var(--ipsol-navy);color:white;border-color:var(--ipsol-navy);}
+.ipsol-comms .ipsol-attachments {padding:8px;border:1px solid var(--border-color,#d8dfe5);border-radius:6px;}
+.ipsol-comms .ipsol-attachments summary {cursor:pointer;font-weight:600;}
+@media(max-width:600px){.ipsol-comms .ipsol-thread-row{grid-template-columns:minmax(0,1fr) auto}.ipsol-comms .ipsol-thread-read{grid-column:1/-1}}

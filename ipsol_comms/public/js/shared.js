@@ -148,7 +148,9 @@
                 target.closest(".ipsol-email").find(".ipsol-mail-from").text(m.sender);
             }
             if (m.attachments && m.attachments.length) {
-                const files = $("<div class='ipsol-actions'>").appendTo(target);
+                const drawer = $("<details class='ipsol-attachments'>").appendTo(target);
+                $("<summary>").text(__("Attachments") + " (" + m.attachments.length + ")").appendTo(drawer);
+                const files = $("<div class='ipsol-actions'>").appendTo(drawer);
                 m.attachments.forEach(a => {
                     if (a.file_url && /^\/(?!\/)/.test(a.file_url)) {
                         $("<a target='_blank' rel='noopener noreferrer'>")
@@ -321,12 +323,20 @@
                 const head = $("<summary class='ipsol-thread-row'>").appendTo(card);
                 const sender = m.forwarded_copy ? __("Extracted customer inquiry") :
                     m.sender_full_name || m.sender || __("Unknown sender");
-                const initials = sender.split(/[@.\s]+/).filter(Boolean).slice(0,2)
-                    .map(part => part[0]).join("").toUpperCase();
-                $("<span class='ipsol-avatar' aria-hidden='true'>").text(initials).appendTo(head);
+                const kind = section === "internal" ? "internal" :
+                    m.sent_or_received === "Sent" ? "sent" : supplier ? "supplier" : "customer";
+                const labels = {internal:"Internal team", sent:"Outgoing email",
+                    supplier:"Supplier email", customer:"Customer email"};
+                card.addClass("ipsol-kind-" + kind);
                 const title = $("<span class='ipsol-thread-title'>").appendTo(head);
-                $("<strong>").text(sender).appendTo(title);
-                $("<span>").text(m.subject || __("(No subject)")).appendTo(title);
+                $("<small class='ipsol-type-label'>").text(__(m.forwarded_copy ?
+                    "Extracted customer inquiry" : labels[kind])).appendTo(title);
+                $("<strong>").text(m.subject || __("(No subject)")).appendTo(title);
+                const envelope = m.forwarded_copy ? sender : [
+                    __("From") + ": " + (m.sender || sender),
+                    m.recipients && __("To") + ": " + m.recipients
+                ].filter(Boolean).join("  ·  ");
+                $("<span class='ipsol-address-line'>").text(envelope).appendTo(title);
                 const stamp = $("<span class='ipsol-thread-stamp'>").appendTo(head);
                 $("<span>").text(m.communication_date || m.creation || "").appendTo(stamp);
                 $("<small>").text(m.is_intake ? __("Opportunity creation email") :
@@ -526,6 +536,14 @@
             });
     }
 
+    function workspaceHeading(top, frm, caption) {
+        const identity = $("<div class='ipsol-workspace-id'>").appendTo(top);
+        $("<small>").text(frm.doc.company || __("IPSOL Communications")).appendTo(identity);
+        $("<h4>").text(__(caption)).appendTo(identity);
+        $("<span>").text([frm.doc.name, frm.doc.customer_name || frm.doc.title]
+            .filter(Boolean).join(" · ")).appendTo(identity);
+    }
+
     async function renderCustomer(frm) {
         const root=shell(frm,"custom_customer_email_threads"); if (!root) return;
         autoSync(frm,"Opportunity");
@@ -535,7 +553,7 @@
             const review = $("<section class='ipsol-rfq-review'>").appendTo(root);
             const reviewTitle = $("<strong>").text(__("Unmatched emails")).appendTo(review);
             const top=$("<div class='ipsol-top'>").appendTo(root);
-            $("<h4>").text(__("Customer Conversation")).appendTo(top);
+            workspaceHeading(top, frm, "Customer Conversation");
             const actions=$("<div class='ipsol-actions'>").appendTo(top);
             btn("Compose",()=>compose(frm,"Opportunity",null,null,"new"),"btn-primary btn-sm").appendTo(actions);
             btn("Refresh",()=>renderCustomer(frm),"btn-default btn-sm").appendTo(actions);
@@ -624,7 +642,7 @@
             if(frm.doc.name!==ticket)return;
             root.empty();
             const top=$("<div class='ipsol-top'>").appendTo(root);
-            $("<h4>").text(__("Supplier Conversations")).appendTo(top);
+            workspaceHeading(top, frm, "Supplier Conversations");
             const actions=$("<div class='ipsol-actions'>").appendTo(top);
             btn("Refresh",()=>renderRFQ(frm),"btn-default btn-sm").appendTo(actions);
             btn("Email Dispatch Status",()=>dispatchMonitor(frm),"btn-default btn-sm").appendTo(actions);
@@ -703,6 +721,16 @@
             choices.forEach(v=>$("<option>").val(v).text(v).appendTo(filter));
             const matchesLabel=$("<span class='ipsol-muted'>").appendTo(searchRow);
             const supplierList=$("<div class='ipsol-supplier-list'>").appendTo(root);
+            const pills = $("<div class='ipsol-filter-pills'>").insertBefore(searchRow);
+            let quick = "All suppliers";
+            for (const label of ["All suppliers", "Quotation received", "Zero replies", "Unread"]) {
+                const chip = btn(label, () => {
+                    quick = label;
+                    pills.children().attr("aria-pressed", "false");
+                    chip.attr("aria-pressed", "true");
+                    applyFilters();
+                }).attr("aria-pressed", String(label === quick)).appendTo(pills);
+            }
             const entries=[];
             const applyFilters=()=>{
                 const query=text(search.val()).trim().toLowerCase();
@@ -711,8 +739,13 @@
                 for(const entry of entries){
                     const match=(!query||entry.key.includes(query)) &&
                         (status==="All statuses"||entry.status===status);
-                    entry.tile.toggle(match);
-                    if(match)count++;
+                    const row = entry.tile.data("supplierTile");
+                    const subset = quick === "All suppliers" ||
+                        (quick === "Quotation received" && (row.status === "Quotation Received" || row.quotations?.length > 0)) ||
+                        (quick === "Zero replies" && row.replies === 0) ||
+                        (quick === "Unread" && row.unread > 0);
+                    entry.tile.toggle(match && subset);
+                    if(match && subset)count++;
                 }
                 matchesLabel.text(`${count} of ${entries.length} supplier tile(s)`);
             };
