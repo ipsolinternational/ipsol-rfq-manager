@@ -22,7 +22,6 @@ from ipsol_comms.services.reference_rules import (
 # Only read email bodies on the server during matching/backfill, not to render
 # hundreds of tiles. Per-worker lookup is bounded; no full-table browser scans.
 PAGE_SIZE = 180
-SCAN_TASK_LIMIT = 12000
 INTERNAL_REFERENCE_TYPES = ("Opportunity", "Request for Quotation")
 
 
@@ -89,7 +88,7 @@ def _linked_parents(comm):
     msg_id = str(comm.get("in_reply_to") or "").strip().strip("<>")
     if not msg_id:
         return []
-    parents = frappe.get_all("Communication", filters={"message_id": msg_id},
+    parents = frappe.get_all("Communication", filters={"message_id": ["in", [msg_id, "<" + msg_id + ">"]]},
                              pluck="name", limit_page_length=10)
     if frappe.db.exists("Communication", msg_id):
         parents.append(msg_id)
@@ -299,7 +298,7 @@ def process_communication(communication):
             if known_supplier and (subject_is_supplier_rfq or not crm_mailbox):
                 continue
             unique_ref = len(preferred) == 1
-            trusted_customer_mail = (crm_mailbox or contact_matches or
+            trusted_customer_mail = (internal or crm_mailbox or contact_matches or
                                      (in_subject and not internal and not known_supplier)) and not subject_is_supplier_rfq
             add("Opportunity", opp_name,
                 why="exact customer RFQ reference" + ("; forwarded customer inquiry" if forwarded else ""),
@@ -411,19 +410,13 @@ def backfill_document(doctype, name, task_index=0, offset=0):
             # process_communication verifies company, exact token and party.
             filters = {"communication_medium": "Email", field: ["like", "%" + ref + "%"]}
         batch = frappe.get_all("Communication", filters=filters, fields=["name"],
-            order_by="creation asc", limit_start=start, limit_page_length=PAGE_SIZE)
+            order_by="creation asc, name asc", limit_start=start, limit_page_length=PAGE_SIZE)
         for row in batch:
             process_communication(row.name)
         matched += len(batch)
         if len(batch) == PAGE_SIZE:
-            if start + PAGE_SIZE >= SCAN_TASK_LIMIT:
-                frappe.log_error("IPSOL email backfill requires admin review",
-                    f"{doctype} {name}: more than {SCAN_TASK_LIMIT} candidates for {field} {ref}")
-                index += 1
-                start = 0
-            else:
-                _enqueue_document(doctype, name, index, start + PAGE_SIZE)
-                return {"processed": matched, "continuation": True}
+            _enqueue_document(doctype, name, index, start + PAGE_SIZE)
+            return {"processed": matched, "continuation": True}
         else:
             index += 1
             start = 0
@@ -472,14 +465,14 @@ def recount(doctype, name):
         "scope_doctype": doctype, "scope_name": name, "state": "Included"},
         fields=["communication", "is_internal", "supplier"], limit_page_length=0)
     names = list({x.communication for x in links if not x.is_internal})
+    legacy = "custom_customer_read" if doctype == "Opportunity" else "custom_rfq_read"
     comms = frappe.get_all("Communication", filters={"name": ["in", names],
-        "sent_or_received": "Received"}, fields=["name", "sender", "communication_date", "creation"],
+        "sent_or_received": "Received"}, fields=["name", "sender", "communication_date", "creation", legacy],
         limit_page_length=0) if names else []
     external = [x for x in comms if not is_internal(x.sender)]
     today = str(now_datetime().date())
     latest = max((str(c.communication_date or c.creation) for c in external), default=None)
-    legacy = "custom_customer_read" if doctype == "Opportunity" else "custom_rfq_read"
-    unread = sum(not frappe.db.get_value("Communication", c.name, legacy) for c in external)
+    unread = sum(not c.get(legacy) for c in external)
     values = {
         "custom_emails_today": sum(str(c.communication_date or c.creation)[:10] == today for c in external),
         "custom_unread_emails": unread,
@@ -498,3 +491,13 @@ def recount(doctype, name):
     # List view uses the normal ERPNext status indicator; a separate realtime
     # signal refreshes its email/count columns when matches or read state move.
     frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype}, after_commit=True)
+
+
+def reset_previous_day_counts():
+    """Clear yesterday's cached Today value even if no new email arrives."""
+    for dt in INTERNAL_REFERENCE_TYPES:
+        table = frappe.qb.DocType(dt)
+        (frappe.qb.update(table).set(table.custom_emails_today, 0)
+            .where((table.custom_emails_today > 0)
+                   & (table.custom_last_email_received < now_datetime().date()))).run()
+        frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": dt}, after_commit=True)

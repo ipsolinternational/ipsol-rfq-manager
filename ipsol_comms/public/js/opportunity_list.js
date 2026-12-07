@@ -18,6 +18,7 @@ frappe.listview_settings["Opportunity"] = frappe.listview_settings["Opportunity"
     };
     const originalOnload = settings.onload;
     settings.onload = function (list) {
+        list.method = "ipsol_comms.services.personal_list.get";
         if (originalOnload) originalOnload.call(this, list);
         list.page.add_inner_button(__("Team Dashboard"), () => window.ipsolComms?.dashboard("Opportunity"));
         if (!list.__ipsol_counter_listener && frappe.realtime?.on) {
@@ -28,6 +29,7 @@ frappe.listview_settings["Opportunity"] = frappe.listview_settings["Opportunity"
                 if (pending) clearTimeout(pending);
                 pending = setTimeout(() => {
                     pending = null;
+                    list.last_args = null;
                     if (list.refresh) list.refresh();
                 }, 1500);
             });

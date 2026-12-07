@@ -4,7 +4,7 @@ app_publisher = "IPSOL International"
 app_description = "Company-aware CRM/RFQ email conversations, supplier invitations, reminders and manager dashboard"
 app_email = ""
 app_license = "MIT"
-app_version = "0.2.0"
+app_version = "0.2.1"
 required_apps = ["erpnext"]
 
 # Never overwrite a standard DocType implementation; extend the RFQ method needed
@@ -33,6 +33,7 @@ after_install = "ipsol_comms.setup.after_install"
 after_migrate = "ipsol_comms.setup.after_migrate"
 
 override_whitelisted_methods = {
+    "frappe.desk.reportview.get_count": "ipsol_comms.services.personal_list.get_count",
     "erpnext.buying.doctype.request_for_quotation.request_for_quotation.send_supplier_emails":
         "ipsol_comms.services.dispatch.resend_supplier_emails",
 }
@@ -49,6 +50,7 @@ app_include_js = "/assets/ipsol_comms/js/shared.js"
 app_include_css = "/assets/ipsol_comms/css/ipsol_comms.css"
 
 scheduler_events = {
+    "daily": ["ipsol_comms.services.matching.reset_previous_day_counts"],
     "cron": {
         "*/5 * * * *": [
             "ipsol_comms.services.dispatch.process_queue",

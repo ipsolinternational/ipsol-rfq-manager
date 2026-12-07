@@ -110,3 +110,16 @@ def supplier_by_unique_domain(sender, supplier_addresses, is_received=True):
         if any(str(a or "").strip().lower().endswith("@" + domain) for a in values)
     }
     return next(iter(owners)) if len(owners) == 1 else None
+
+
+def forwarded_customer_excerpt(plain, subject):
+    """Extract only the external forwarded message, starting at its From header."""
+    for header in re.finditer(r"(?:^|\n|\bforwarded message\b[^\w]*)\s*(?:from|sender|de|von|发件人)\s*[:：]",
+                              plain or "", re.I):
+        excerpt = plain[header.start():].lstrip()
+        sender = forwarded_original_sender(excerpt, "Fwd: " + (subject or ""))
+        if sender and EMAIL.fullmatch(sender):
+            domain = sender.rsplit("@", 1)[1].lower()
+            if domain not in ("ipsol-intl.com", "ngt-fzco.ae"):
+                return sender, excerpt
+    return None, ""

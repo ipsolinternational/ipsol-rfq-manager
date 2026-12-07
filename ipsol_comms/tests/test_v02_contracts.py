@@ -46,7 +46,7 @@ def test_tiles_are_all_searchable_and_sorted_newest_with_quote_ids():
     assert "ipsol-new-count" in front
     assert "ipsol-quotation-refs" in front
     assert "Supplier Quotation" in front
-    assert 'tiles.sort(key=lambda x: (x["last_reply"], x["unread"] > 0)' in backend
+    assert 'tiles.sort(key=lambda x: (x["last_activity"], x["unread"] > 0)' in backend
     assert 's.quotations' in front
 
 

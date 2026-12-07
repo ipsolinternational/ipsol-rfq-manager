@@ -7,6 +7,7 @@ from frappe.utils import now_datetime
 from frappe.utils.html_utils import sanitize_html
 
 from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender
+from ipsol_comms.services.reference_rules import forwarded_customer_excerpt
 from ipsol_comms.services.matching import ensure_link, recount, _internal_message
 
 
@@ -65,7 +66,7 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
         link = by_comm[item.name]
         item.update({"supplier": link.supplier, "action_status": link.action_status,
                      "is_internal": link.is_internal, "match_reason": link.match_reason,
-                     "forwarded_copy": bool(link.is_internal and "forwarded customer inquiry" in (link.match_reason or "")),
+                     "forwarded_copy": bool(section == "customer" and link.is_internal and "forwarded customer inquiry" in (link.match_reason or "")),
                      "unread": bool(item.sent_or_received == "Received" and not link.is_internal and item.name not in seen)})
         result.append(item)
     return result, len(ids)
@@ -84,13 +85,13 @@ def headers(doctype, name, supplier=None, start=0, page_length=30, section=None)
 
 
 @frappe.whitelist()
-def message(doctype, name, communication, supplier=None):
+def message(doctype, name, communication, supplier=None, section=None):
     doc = safe_scope(doctype, name)
     filters = {"scope_doctype": doctype, "scope_name": name,
                "communication": communication, "state": "Included"}
     if doctype == "Request for Quotation":
         filters["supplier"] = supplier
-    link = frappe.get_all("IPSOL Conversation Link", filters=filters, fields=["name"], limit_page_length=1)
+    link = frappe.get_all("IPSOL Conversation Link", filters=filters, fields=["name", "is_internal", "match_reason"], limit_page_length=1)
     if not link:
         frappe.throw("Message does not belong to this conversation", frappe.PermissionError)
     comm = frappe.get_doc("Communication", communication)
@@ -98,6 +99,19 @@ def message(doctype, name, communication, supplier=None):
     if email_company(comm) != doc.get("company"):
         frappe.throw("Message belongs to a different company", frappe.PermissionError)
     original_html = comm.content or ""
+    if section == "customer" and doctype == "Opportunity" and link[0].is_internal:
+        from bs4 import BeautifulSoup
+        from frappe.utils import escape_html
+
+        if "forwarded customer inquiry" not in (link[0].match_reason or ""):
+            frappe.throw("This email belongs to the internal conversation")
+        plain = original_html
+        if re.search(r"<(?:div|p|br|html|span|table)\b", original_html, re.I):
+            plain = BeautifulSoup(original_html, "html.parser").get_text("\n")
+        sender, excerpt = forwarded_customer_excerpt(plain, comm.subject)
+        return {"name": comm.name, "sender": sender, "subject": comm.subject, "attachments": [],
+                "html": "<div style='white-space:pre-wrap'>" + escape_html(excerpt or
+                    "Original customer text could not be separated. Open Internal Team Email Threads to review the forward.") + "</div>"}
     if not re.search(r"<\s*[a-z][^>]*>", original_html, flags=re.I):
         from frappe.utils import escape_html
         original_html = "<div style='white-space:pre-wrap'>" + escape_html(original_html) + "</div>"
@@ -125,12 +139,11 @@ def mark_seen(doctype, name, communications):
         if not frappe.db.exists("IPSOL Email Seen", key):
             frappe.get_doc({"doctype": "IPSOL Email Seen", "unique_key": key,
                 "communication": communication, "scope_doctype": doctype,
-                "scope_name": name, "user": frappe.session.user}).insert(ignore_permissions=True)
+                "scope_name": name, "user": frappe.session.user}).insert(ignore_permissions=True, ignore_if_duplicate=True)
             saved += 1
-        legacy = "custom_customer_read" if doctype == "Opportunity" else "custom_rfq_read"
-        if frappe.get_meta("Communication").has_field(legacy):
-            frappe.db.set_value("Communication", communication, legacy, 1, update_modified=False)
-    recount(doctype, name)
+    if saved:
+        frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
+                                user=frappe.session.user, after_commit=True)
     return {"marked": saved}
 
 
@@ -280,11 +293,11 @@ def supplier_tiles(rfq):
             "status": row.get("custom_ipsol_response_status") or "Awaiting Reply",
             "replies": len(replies), "total": len(messages), "unread": len(unread),
             "needs_reply": sum(x.action_status == "Needs Reply" for x in links_for),
+            "last_activity": max((str(m.communication_date or m.creation) for m in messages), default=""),
             "last_reply": last, "quotations": by_supplier_q.get(row.supplier, []),
             "deliveries": by_supplier_d.get(row.supplier, [])})
-    # Most recent *received* supplier email first; zero-reply suppliers follow.
-    # Sort stability keeps equal timestamps predictable for large RFQs.
-    tiles.sort(key=lambda x: (x["last_reply"], x["unread"] > 0), reverse=True)
+    # Incoming and outgoing messages both move an active conversation to the top.
+    tiles.sort(key=lambda x: (x["last_activity"], x["unread"] > 0), reverse=True)
     review_count = frappe.db.count("IPSOL Conversation Link", {"scope_doctype": "Request for Quotation",
         "scope_name": rfq, "state": "Review"})
     return {"tiles": tiles, "counts": {

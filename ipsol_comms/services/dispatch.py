@@ -30,7 +30,7 @@ def _sender_for_rfq(doc):
         valid_account = default_rfq_account(doc.company)  # validates enabled + mapped
         if account and account != valid_account:
             frappe.throw("RFQs must use the Email Account for " + required +
-                         ". Select the NIKEON procurement account and save.")
+                         ". Select this company’s procurement account and save.")
         return required
     if not account:
         frappe.throw("Set RFQ Outgoing Email Account before submitting a supplier RFQ.")
@@ -248,6 +248,9 @@ def _send_one(delivery, conf):
     attachment_names = []
     if delivery.rfq:
         rfq = frappe.get_doc("Request for Quotation", delivery.rfq)
+        required = required_company_rfq_sender(rfq.company)
+        if delivery.company != rfq.company or (required and sender.strip().lower() != required):
+            frappe.throw("Queued sender does not match the RFQ company's procurement mailbox")
         row = next((r for r in rfq.suppliers if r.supplier == delivery.supplier), None)
         if delivery.stage == "Initial" and row:
             attachment_names = _attach_list(rfq, row)

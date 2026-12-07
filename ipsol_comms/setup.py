@@ -61,9 +61,10 @@ FIELD_SPECS = {
 # Only the small email-count Custom Fields are exposed as list columns. ERPNext's
 # standard Status indicator is never changed or replaced.
 LIST_COLUMNS = {
-    "Opportunity": {"custom_unread_emails", "custom_emails_today"},
+    "Opportunity": {"custom_unread_emails", "custom_emails_today", "custom_last_email_received",
+                    "custom_customer_quotation_deadline"},
     "Request for Quotation": {"custom_unread_emails", "custom_emails_today",
-                             "custom_ipsol_responded_suppliers"},
+                             "custom_ipsol_responded_suppliers", "custom_last_email_received", "custom_ipsol_cst_due"},
 }
 
 
@@ -108,6 +109,18 @@ def ensure_fields():
         frappe.clear_cache(doctype=doctype)
 
 
+def ensure_unread_filters():
+    for doctype in LIST_COLUMNS:
+        identity = {"reference_doctype": doctype, "filter_name": "Unread Emails Only",
+                    "for_user": ["is", "not set"]}
+        if not frappe.db.exists("List Filter", identity):
+            frappe.get_doc({"doctype": "List Filter", "reference_doctype": doctype,
+                "filter_name": "Unread Emails Only",
+                "filters": frappe.as_json([[doctype, "custom_unread_emails", ">", 0]]),
+                "sort_field": "custom_last_email_received", "sort_order": "desc"
+            }).insert(ignore_permissions=True)
+
+
 def seed_settings():
     defaults = {
         "rfq_hourly_limit": 120,
@@ -126,9 +139,11 @@ def seed_settings():
 
 def after_install():
     ensure_fields()
+    ensure_unread_filters()
     seed_settings()
 
 
 def after_migrate():
     ensure_fields()
+    ensure_unread_filters()
     seed_settings()

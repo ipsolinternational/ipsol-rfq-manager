@@ -65,3 +65,13 @@ def test_multigroup_and_countries_limits():
     assert "len(groups) > 11" in source
     assert "len(countries) > 10" in source
     assert "len(groups) != len(set(groups))" in source
+
+
+def test_forwarded_customer_copy_excludes_internal_cover_note():
+    from ipsol_comms.services.reference_rules import forwarded_customer_excerpt
+    cover = "Internal margin is 15%.\n--- Forwarded message ---\nFrom: buyer@ffc.example\nPlease quote."
+    sender, body = forwarded_customer_excerpt(cover, "Fwd: inquiry")
+    assert sender == "buyer@ffc.example"
+    assert "Please quote" in body
+    assert "margin" not in body
+    assert forwarded_customer_excerpt("Internal team discussion only", "Fwd: RFQ") == (None, "")

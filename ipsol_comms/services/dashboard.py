@@ -4,6 +4,7 @@ import frappe
 from frappe.utils import nowdate, add_days, get_datetime
 
 from ipsol_comms.services.common import safe_scope
+from ipsol_comms.services.personal_list import apply_counts
 
 
 @frappe.whitelist()
@@ -21,6 +22,7 @@ def overview(doctype, company=None):
                     "custom_customer_rfq_number", "custom_customer_quotation_deadline",
                     "custom_unread_emails", "custom_emails_today"],
             order_by="custom_customer_quotation_deadline asc", limit_page_length=500)
+        apply_counts(doctype, rows)
         active = [r for r in rows if r.status not in ("Closed", "Lost", "Converted")]
         for row in active:
             row["due_date"] = str(row.custom_customer_quotation_deadline or "")[:10]
@@ -36,6 +38,7 @@ def overview(doctype, company=None):
         fields=["name", "company", "status", "docstatus", "opportunity",
                 "custom_ipsol_cst_due", "custom_ipsol_cst_status", "custom_unread_emails",
                 "custom_emails_today"], order_by="custom_ipsol_cst_due asc", limit_page_length=500)
+    apply_counts(doctype, rfqs)
     active = [r for r in rfqs if r.docstatus != 2]
     due = [r for r in active if str(r.custom_ipsol_cst_due or "") == today and r.custom_ipsol_cst_status not in ("Approved",)]
     overdue = [r for r in active if r.custom_ipsol_cst_due and str(r.custom_ipsol_cst_due) < today and
