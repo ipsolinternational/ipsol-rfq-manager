@@ -276,6 +276,7 @@
             return opts;
         };
         let signatureChosen = false;
+        let autoSignature = "none";  // last value set by the window itself
         let historyRequest = 0;
 
         const title = mode === "new" ? (internalMode ? "New internal email" : "New email")
@@ -297,7 +298,10 @@
                 {fieldtype:"Section Break", label:__("Signature")},
                 {fieldtype:"Select", fieldname:"signature", label:__("Signature"),
                  options: signatureOptions(""), default: "none",
-                 onchange: () => { signatureChosen = true; renderSignature(); },
+                 onchange: () => {
+                     if (dlg.get_value("signature") !== autoSignature) signatureChosen = true;
+                     renderSignature();
+                 },
                  description: __("Choose the mailbox first to see its signature.")},
                 {fieldtype:"HTML", fieldname:"signature_preview"},
                 {fieldtype:"Section Break", label:__("Earlier emails")},
@@ -382,6 +386,7 @@
             // Until the employee picks one, use their personal signature, else the mailbox's.
             const best = values.includes("personal") ? "personal" : values[values.length - 1];
             const next = signatureChosen && values.includes(current) ? current : best;
+            autoSignature = next;
             field.set_input(next);
             field.value = next;
             dlg.doc.signature = next;
