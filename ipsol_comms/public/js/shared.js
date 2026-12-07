@@ -143,7 +143,7 @@
             const m = await call("conversations.message", {doctype: scope, name: frm.doc.name,
                 communication: item.name, supplier, section:item.forwarded_copy ? "customer" : null});
             target.empty().data("loaded", true);
-            frameWithHTML(target, m.html, scope === "Request for Quotation");
+            frameWithHTML(target, m.html, true);
             if (item.forwarded_copy && m.sender) {
                 target.closest(".ipsol-email").find(".ipsol-mail-from").text(m.sender);
             }
@@ -298,23 +298,45 @@
         const rows = prefetched || await call("conversations.headers", {doctype:scope, name:frm.doc.name,
             supplier, section, start:0, page_length:40});
         holder.empty();
+        const thread = $("<section class='ipsol-thread'>").appendTo(holder);
+        const bar = $("<header class='ipsol-thread-bar'>").appendTo(thread);
+        const caption = supplier || (section === "internal" ? __("Internal team") :
+            frm.doc.customer_name || frm.doc.party_name || __("Customer"));
+        $("<strong>").text(caption).appendTo(bar);
+        $("<span>").text(rows.total + " " + __("messages")).appendTo(bar);
+        const order = $("<select>").attr("aria-label", __("Message order")).appendTo(bar);
+        for (const [value, label] of [["desc","Newest first"],["asc","Oldest first"]])
+            $("<option>").val(value).text(__(label)).appendTo(order);
+        const stream = $("<div class='ipsol-thread-stream'>").appendTo(thread);
+        order.on("change", () => {
+            const nodes = stream.children().get().reverse();
+            stream.append(nodes);
+        });
         let firstMessage = true;
         async function addRows(data) {
             for (const m of data) {
-                const card = $("<article class='ipsol-email ipsol-mail-card'>").appendTo(holder);
-                const head = $("<header class='ipsol-mail-header'>").appendTo(card);
-                const title = $("<div class='ipsol-mail-title'>").appendTo(head);
-                const internal = m.is_internal && !m.forwarded_copy;
-                const role = m.is_intake ? "Opportunity creation email" : m.forwarded_copy ? "Extracted Customer Inquiry" : internal ? "Internal" :
-                    scope === "Opportunity" ? "Customer thread" : "Supplier thread";
-                $("<span class='ipsol-role'>").toggleClass("ipsol-internal", !!internal).text(__(role)).appendTo(title);
-                $("<strong>").text(m.subject || __("(No subject)")).appendTo(title);
-                $("<span class='ipsol-direction'>").text(__(m.sent_or_received || "")).appendTo(title);
-                if (m.has_attachment) $("<span>").attr("title", __("Attachments")).text("📎").appendTo(title);
-                if (m.unread) $("<span class='ipsol-unread'>").text(__("NEW")).appendTo(title);
-                const meta = scope === "Opportunity" ? $("<div>") : $("<details>");
-                meta.addClass("ipsol-envelope").appendTo(head);
-                if (scope !== "Opportunity") $("<summary>").text(__("To") + ": " + (m.recipients || "—") + " · " + __("Show details")).appendTo(meta);
+                const card = $("<details class='ipsol-email ipsol-thread-message'>");
+                if (order.val() === "asc") stream.prepend(card);
+                else stream.append(card);
+                const head = $("<summary class='ipsol-thread-row'>").appendTo(card);
+                const sender = m.forwarded_copy ? __("Extracted customer inquiry") :
+                    m.sender_full_name || m.sender || __("Unknown sender");
+                const initials = sender.split(/[@.\s]+/).filter(Boolean).slice(0,2)
+                    .map(part => part[0]).join("").toUpperCase();
+                $("<span class='ipsol-avatar' aria-hidden='true'>").text(initials).appendTo(head);
+                const title = $("<span class='ipsol-thread-title'>").appendTo(head);
+                $("<strong>").text(sender).appendTo(title);
+                $("<span>").text(m.subject || __("(No subject)")).appendTo(title);
+                const stamp = $("<span class='ipsol-thread-stamp'>").appendTo(head);
+                $("<span>").text(m.communication_date || m.creation || "").appendTo(stamp);
+                $("<small>").text(m.is_intake ? __("Opportunity creation email") :
+                    m.forwarded_copy ? __("Extracted Customer Inquiry") : __(m.sent_or_received || "")).appendTo(stamp);
+                if (m.unread) $("<span class='ipsol-unread'>").text(__("NEW")).appendTo(stamp);
+                if (m.has_attachment) $("<small>").text(__("Attachment")).appendTo(stamp);
+                const read = $("<span class='ipsol-thread-read'>").text(__("Read Email")).appendTo(head);
+                const detail = $("<div class='ipsol-thread-detail'>").appendTo(card);
+                const meta = $("<details class='ipsol-envelope'>").appendTo(detail);
+                $("<summary>").text(__("Message details")).appendTo(meta);
                 for (const [label, value] of [["From", m.forwarded_copy ? "" : m.sender],
                     ["To", m.forwarded_copy ? "" : m.recipients], ["CC", m.forwarded_copy ? "" : m.cc],
                     ["Date & Time", m.communication_date || m.creation]]) {
@@ -322,8 +344,8 @@
                     $("<strong>").text(__(label) + ": ").appendTo(line);
                     $("<span>").toggleClass("ipsol-mail-from", label === "From").text(value || "—").appendTo(line);
                 }
-                if (m.match_reason) $("<small class='ipsol-muted'>").text(m.match_reason).appendTo(head);
-                const actions = $("<div class='ipsol-actions'>").appendTo(head);
+                if (m.match_reason) $("<small class='ipsol-muted'>").text(m.match_reason).appendTo(meta);
+                const actions = $("<div class='ipsol-actions'>").appendTo(detail);
                 // A forwarded CRM email is FROM an internal employee. Avoid
                 // replying to that employee while pretending it is customer.
                 if (!m.forwarded_copy) {
@@ -351,24 +373,27 @@
                     teamAction.text(__(status === "Needs Reply" ? "Mark Answered" : "Needs Reply"));
                     alert("Team action status updated");
                 }).appendTo(actions);
-                const body = $("<div class='ipsol-mail-body'>").appendTo(card);
+                const body = $("<div class='ipsol-mail-body'>").prependTo(detail);
+                card.on("toggle", () => {
+                    read.text(card.prop("open") ? __("Collapse") : __("Read Email"));
+                    if (card.prop("open")) showMessage(frm, scope, supplier, m, body);
+                });
                 if (firstMessage) {
                     firstMessage = false;
-                    showMessage(frm, scope, supplier, m, body);
-                } else {
-                    body.hide();
-                    const read = btn("Read Email", () => {
-                        body.show();
-                        read.remove();
-                        showMessage(frm, scope, supplier, m, body);
-                    }).prependTo(actions);
+                    card.prop("open", true);
                 }
             }
         }
         await addRows(rows.rows || []);
         if (rows.next !== null && rows.next !== undefined) {
             let next = rows.next;
-            const sentinel = $("<div class='ipsol-muted'>").appendTo(holder);
+            const sentinel = $("<div class='ipsol-muted'>");
+            const placeSentinel = () => {
+                if (order.val() === "asc") stream.before(sentinel);
+                else stream.after(sentinel);
+            };
+            placeSentinel();
+            order.on("change", () => { if (next != null) placeSentinel(); });
             let loading = false;
             const observer = new IntersectionObserver(async ([entry]) => {
                 if (!entry.isIntersecting || loading || next == null) return;
@@ -380,7 +405,7 @@
                         supplier, section, start:next, page_length:40});
                     await addRows(part.rows || []);
                     next = part.next;
-                    sentinel.empty().appendTo(holder);
+                    sentinel.empty();
                     if (next == null) sentinel.remove();
                     else observer.observe(sentinel[0]);
                 } catch {
@@ -539,7 +564,7 @@
             }).catch(() => reviewTitle.text(__("Unable to load unmatched emails")));
             const box=$("<div class='ipsol-info'>").appendTo(root);
             const reference = frm.doc.custom_customer_rfq_number;
-            box.text([ticket, reference && __("Customer RFQ Number") + ": " + reference, __("Newest to oldest")].filter(Boolean).join(" · "));
+            box.text([ticket, reference && __("Customer RFQ Number") + ": " + reference].filter(Boolean).join(" · "));
             for (const [section,caption] of [["customer","Customer Email Threads"],["internal","Internal Team Email Threads"]]) {
                 const tile=$("<details class='ipsol-tile'>").appendTo(root);
                 $("<summary>").append($("<strong>").text(__(caption))).appendTo(tile);

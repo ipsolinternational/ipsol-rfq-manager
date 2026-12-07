@@ -44,3 +44,23 @@
 .ipsol-comms .ipsol-mail-body { min-height:45px; padding:8px 12px; overflow-wrap:anywhere; }
 .ipsol-comms .ipsol-mail-body .ipsol-email-frame { display:block; min-height:45px; height:65px; max-height:650px; border:0; }
 .ipsol-comms .ipsol-tile > summary { background:var(--subtle-fg,#f1f5f9); }
+
+/* Shared Opportunity, internal and supplier conversation reader. */
+.ipsol-comms { --ipsol-navy:#172f49; --ipsol-gold:#d9ae58; }
+.ipsol-comms .ipsol-thread { border:1px solid var(--border-color,#d8dfe5); border-radius:9px; overflow:hidden; }
+.ipsol-comms .ipsol-thread-bar { display:flex; align-items:center; flex-wrap:wrap; gap:10px; background:var(--ipsol-navy); color:white; padding:10px 14px; border-top:3px solid var(--ipsol-gold); }
+.ipsol-comms .ipsol-thread-bar span { font-size:12px; color:#d6e1eb; }
+.ipsol-comms .ipsol-thread-bar select { margin-inline-start:auto; border:1px solid #718296; border-radius:5px; background:var(--ipsol-navy); color:white; padding:3px; }
+.ipsol-comms .ipsol-thread-message { border:0; margin:0; padding:0; border-radius:0; }
+.ipsol-comms .ipsol-thread-message + .ipsol-thread-message { border-top:1px solid var(--border-color,#d8dfe5); }
+.ipsol-comms .ipsol-thread-row { display:grid; grid-template-columns:34px minmax(0,1fr) auto auto; align-items:center; gap:12px; padding:12px 14px; cursor:pointer; }
+.ipsol-comms .ipsol-thread-row::-webkit-details-marker {display:none}
+.ipsol-comms .ipsol-avatar { display:grid; place-items:center; width:32px; height:32px; background:#e8eef3; color:var(--ipsol-navy); border-radius:50%; font-weight:650; }
+.ipsol-comms .ipsol-thread-title,.ipsol-comms .ipsol-thread-stamp { display:grid; overflow-wrap:anywhere; }
+.ipsol-comms .ipsol-thread-stamp { justify-items:end; font-size:12px; }
+.ipsol-comms .ipsol-thread-read { font-size:12px; text-decoration:underline; }
+.ipsol-comms .ipsol-thread-detail { padding:0 14px 8px 59px; border-inline-start:3px solid var(--ipsol-gold); }
+.ipsol-comms .ipsol-rfq-review { border-inline-start:3px solid var(--ipsol-gold); }
+.ipsol-comms .ipsol-response-label { background:#e8eef3; color:var(--ipsol-navy); }
+.ipsol-comms .ipsol-thread-detail .ipsol-mail-body { padding:0; }
+@media(max-width:600px){.ipsol-comms .ipsol-thread-row{grid-template-columns:28px minmax(0,1fr) auto;gap:7px}.ipsol-comms .ipsol-thread-read{grid-column:2}.ipsol-comms .ipsol-thread-detail{padding-inline-start:10px}}
