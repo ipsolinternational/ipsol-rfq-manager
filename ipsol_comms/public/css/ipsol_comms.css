@@ -124,4 +124,11 @@
 .ipsol-comms .ipsol-split-reader .ipsol-mail-body { padding:8px 0; }
 .ipsol-comms .ipsol-review-line { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:6px 0; }
 .ipsol-comms .ipsol-send-summary th { width:120px; }
-@media(max-width:820px){ .ipsol-comms .ipsol-split-panes { grid-template-columns:1fr; } .ipsol-comms .ipsol-split-list { max-height:40vh; border-inline-end:0; border-bottom:1px solid var(--border-color,#d8dfe5); } }
+/* Side by side whenever the section itself has room (not the whole window). */
+.ipsol-comms .ipsol-split { container-type:inline-size; }
+.ipsol-comms .ipsol-split-panes { grid-template-columns:minmax(190px,34%) minmax(0,1fr); }
+@container (max-width:520px){ .ipsol-comms .ipsol-split-panes { grid-template-columns:1fr; } .ipsol-comms .ipsol-split-list { max-height:40vh; border-inline-end:0; border-bottom:1px solid var(--border-color,#d8dfe5); } }
+/* Wide view: hide ERPNext's form side panels while reading email. */
+body.ipsol-wide-view .layout-side-section, body.ipsol-wide-view .form-sidebar { display:none !important; }
+body.ipsol-wide-view .layout-main-section-wrapper { flex:1 1 100% !important; max-width:100% !important; width:100% !important; }
+body.ipsol-wide-view .container.page-body { max-width:100% !important; }

@@ -703,6 +703,11 @@
             .attr("placeholder", __("Search sender or subject")).attr("aria-label", __("Search emails"))
             .appendTo(toolbar);
         const order = $("<select class='form-control input-sm'>").attr("aria-label", __("Sort emails")).appendTo(toolbar);
+        const wide = btn(document.body.classList.contains("ipsol-wide-view") ? "Normal view" : "Wide view", () => {
+            const on = document.body.classList.toggle("ipsol-wide-view");
+            try { localStorage.setItem("ipsol-wide-view", on ? "1" : "0"); } catch (e) { /* private mode */ }
+            $(".ipsol-wide-toggle").text(__(on ? "Normal view" : "Wide view"));
+        }, "btn-default btn-sm ipsol-wide-toggle").appendTo(toolbar);
         for (const [value, label] of [["desc", "Newest first"], ["asc", "Oldest first"]])
             $("<option>").val(value).text(__(label)).appendTo(order);
         const panes = $("<div class='ipsol-split-panes'>").appendTo(view);
@@ -870,8 +875,18 @@
 
     // One "Customer Conversation" tab with two expandable sections that each
     // load only their own emails: customer emails and internal team emails.
+    // Wide view is remembered per browser, and only applies on Opportunity forms.
+    function syncWideView() {
+        let saved = false;
+        try { saved = localStorage.getItem("ipsol-wide-view") === "1"; } catch (e) { /* private mode */ }
+        const route = frappe.get_route();
+        document.body.classList.toggle("ipsol-wide-view", saved && route[0] === "Form" && route[1] === "Opportunity");
+    }
+    frappe.router?.on?.("change", syncWideView);
+
     async function renderCustomer(frm) {
         const root = shell(frm, "custom_customer_email_threads"); if (!root) return;
+        syncWideView();
         autoSync(frm,"Opportunity");
         const ticket = frm.doc.name;
         root.empty();
