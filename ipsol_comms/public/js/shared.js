@@ -1119,86 +1119,132 @@
         btn("Restore unlinked", () => restoreUnlinked(frm, "Request for Quotation"), "btn-default btn-sm").appendTo(actions);
         btn("Sending status", () => dispatchMonitor(frm), "btn-default btn-sm").appendTo(actions);
 
-        const notes = [];
-        notes.push(__("Emails link by thread, {0}, then the supplier's address.", [summary.references.join(" / ")]));
+        const notes = [__("Emails link by thread, {0}, then the supplier's address.", [summary.references.join(" / ")])];
         if (!summary.sending_enabled) notes.push(__("Sending is paused in IPSOL Comms Settings: replies and reminders wait in the queue."));
         else if (!summary.reminders_enabled) notes.push(__("Automatic reminders are off in IPSOL Comms Settings."));
         $("<div class='ipsol-info'>").text(notes.join(" ")).appendTo(root);
 
-        // Status filters with live counts, and a supplier search.
+        // 1) Unmatched emails first: link each to a supplier, or mark it not related.
+        const review = $("<section class='ipsol-rfq-review'>").hide().appendTo(root);
+        const reviewTitle = $("<strong>").appendTo(review);
+        const reviewCount = () => {
+            const n = review.children(".ipsol-review-line").length;
+            reviewTitle.text(__("Unmatched emails ({0})", [n]) + " · " + __("link each to its supplier, or mark it not related"));
+            review.toggle(n > 0);
+        };
+        const seenReview = new Set();
+        const addReview = (mail, supplierGuess) => {
+            if (seenReview.has(mail.name)) return;
+            seenReview.add(mail.name);
+            const line = $("<div class='ipsol-review-line'>").appendTo(review);
+            $("<a>").attr("href", frappe.utils.get_form_link("Communication", mail.name)).attr("target", "_blank")
+                .text([mail.subject || __("(No subject)"), mail.sender, userTime(mail.date || mail.communication_date)]
+                    .filter(Boolean).join(" · ")).appendTo(line);
+            const done = () => { line.remove(); reviewCount(); };
+            const link = async (supplierName) => {
+                try {
+                    await call("conversations.manual_link", {doctype: "Request for Quotation", name: ticket,
+                        communication: mail.name, supplier: supplierName, action: "Included", reason: "Reviewed on RFQ"});
+                    done(); alert(__("Linked to {0}", [supplierName])); refreshTiles();
+                } catch (e) { frappe.msgprint(__("Couldn't link the email.")); }
+            };
+            const lineActs = $("<span class='ipsol-actions'>").appendTo(line);
+            if (supplierGuess) btn(__("Link to {0}", [supplierGuess]), () => link(supplierGuess), "btn-default btn-xs").appendTo(lineActs);
+            btn(supplierGuess ? "Other supplier" : "Link to supplier", () => frappe.prompt([{fieldtype: "Autocomplete",
+                fieldname: "supplier", label: __("Supplier on this RFQ"), reqd: 1,
+                options: tiles.map(t => t.supplier)}], v => link(v.supplier),
+                __("Link supplier email"), __("Link")), "btn-default btn-xs").appendTo(lineActs);
+            btn("Not related", async () => {
+                try {
+                    await call("conversations.manual_link", {doctype: "Request for Quotation", name: ticket,
+                        communication: mail.name, action: "Excluded", reason: "Not related to this RFQ"});
+                    done();
+                } catch (e) { frappe.msgprint(__("Couldn't update the email.")); }
+            }, "btn-default btn-xs").appendTo(lineActs);
+            reviewCount();
+        };
+
+        // 2) Filters and search.
         const bar = $("<div class='ipsol-rfq-filters'>").appendTo(root);
         const chips = $("<div class='ipsol-filter-pills'>").appendTo(bar);
         const search = $("<input type='search' class='form-control input-sm'>").val(ui.query)
             .attr("placeholder", __("Search supplier or email")).attr("aria-label", __("Search suppliers")).appendTo(bar);
 
-        // Emails mentioning the RFQ that weren't linked to a supplier.
-        const review = $("<section class='ipsol-rfq-review'>").hide().appendTo(root);
-        const addReview = (mail, supplierGuess) => {
-            review.show();
-            const line = $("<div class='ipsol-review-line'>").appendTo(review);
-            $("<a>").attr("href", frappe.utils.get_form_link("Communication", mail.name))
-                .text([mail.subject || __("(No subject)"), mail.sender, userTime(mail.date || mail.communication_date)]
-                    .filter(Boolean).join(" · ")).appendTo(line);
-            const link = async (supplierName) => {
-                await call("conversations.manual_link", {doctype: "Request for Quotation", name: ticket,
-                    communication: mail.name, supplier: supplierName, action: "Included", reason: "Reviewed on RFQ"});
-                if (frm.doc.name === ticket) renderRFQ(frm);
-            };
-            if (supplierGuess) btn(__("Link to {0}", [supplierGuess]), () => link(supplierGuess)).appendTo(line);
-            btn(supplierGuess ? "Other supplier" : "Link to supplier", () => frappe.prompt([{fieldtype: "Autocomplete",
-                fieldname: "supplier", label: __("Supplier on this RFQ"), reqd: 1,
-                options: (summary.tiles || []).map(t => t.supplier)}], v => link(v.supplier),
-                __("Link supplier email"), __("Link"))).appendTo(line);
-        };
-        if ((summary.unmatched || []).length) $("<strong>").text(__("Possible replies")).prependTo(review);
-        (summary.unmatched || []).forEach(m => addReview(m, null));
-        call("conversations.possible_replies", {rfq: ticket}).then(rows => {
-            if (!review[0].isConnected || !rows.length) return;
-            if (!review.children("strong").length) $("<strong>").text(__("Possible replies")).prependTo(review);
-            rows.forEach(m => addReview(m, m.supplier));
-        }).catch(() => {});
-
-        const grid = $("<div class='ipsol-tile-grid' role='list'>").appendTo(root);
-        $("<p class='ipsol-muted'>").text(__("Unread first, then the newest email. A tile moves up as soon as its supplier writes."))
+        // 3) One full-width row per supplier; the conversation opens inside the row.
+        const list = $("<div class='ipsol-sup-list'>").appendTo(root);
+        $("<p class='ipsol-muted'>").text(__("Unread and newest first. A supplier moves to the top as soon as they write."))
             .appendTo(root);
-        const panel = $("<section class='ipsol-supplier-panel'>").appendTo(root);
 
         let tiles = summary.tiles || [];
+        const rows = new Map();   // supplier -> {row, head, body}
+        (summary.unmatched || []).forEach(m => addReview(m, null));
+        call("conversations.possible_replies", {rfq: ticket}).then(found => {
+            if (root[0].isConnected) found.forEach(m => addReview(m, m.supplier));
+        }).catch(() => {});
+
         function drawChips() {
             chips.empty();
             for (const [key, label] of RFQ_FILTERS) {
                 const n = tiles.filter(t => inFilter(t, key)).length;
                 if (key !== "all" && !n && ui.filter !== key) continue;
-                btn(`${__(label)} ${n}`, () => { ui.filter = key; drawChips(); drawTiles(); }, "btn-default btn-xs")
+                btn(`${__(label)} ${n}`, () => { ui.filter = key; drawChips(); drawRows(); }, "btn-default btn-xs")
                     .attr("aria-pressed", String(ui.filter === key)).appendTo(chips);
             }
         }
-        function drawTiles() {
-            grid.empty();
+        function fillHead(head, t) {
+            head.empty().attr("aria-expanded", String(ui.selected === t.supplier));
+            const kind = t.unread ? "unread" : tileKind(t);
+            head.closest(".ipsol-sup-row").attr("class", "ipsol-sup-row ipsol-tk-" + kind)
+                .toggleClass("is-open", ui.selected === t.supplier);
+            const who = $("<span class='ipsol-sup-who'>").appendTo(head);
+            $("<strong>").text(t.supplier).appendTo(who);
+            $("<span class='ipsol-muted'>").text(t.email || "").appendTo(who);
+            $("<span class='ipsol-status'>").text(statusText(t)).appendTo(head);
+            $("<span class='ipsol-badge'>").toggleClass("is-hot", t.unread > 0).text(__("{0} unread", [t.unread])).appendTo(head);
+            $("<span class='ipsol-sup-num'>").text(__("{0} received · {1} total", [t.replies, t.total]) + (t.has_attachment ? " · 📎" : "")).appendTo(head);
+            $("<span class='ipsol-sup-time'>").text(t.last_activity ? (t.last_from_supplier ? "" : __("Sent") + " ") + userTime(t.last_activity)
+                : t.first_sent ? __("Sent") + " " + userTime(t.first_sent) : __("Not sent yet")).appendTo(head);
+            const extra = (t.quotations || []).map(q => q.name).join(", ")
+                || (t.reminders_sent >= 2 ? __("2 reminders sent") : t.reminders_sent ? __("Reminder 1 sent") : "")
+                || (t.next_reminder ? __("Reminder {0}", [userTime(t.next_reminder)]) : "");
+            $("<span class='ipsol-sup-extra ipsol-muted'>").text(extra).appendTo(head);
+            $("<span class='ipsol-sup-chev' aria-hidden='true'>").text(ui.selected === t.supplier ? "▾" : "▸").appendTo(head);
+        }
+        function rowFor(t) {
+            let r = rows.get(t.supplier);
+            if (!r) {
+                const row = $("<div class='ipsol-sup-row'>");
+                const head = $("<button type='button' class='ipsol-sup-head'>").appendTo(row)
+                    .on("click", () => toggle(r.t.supplier));
+                const body = $("<div class='ipsol-sup-body'>").hide().appendTo(row);
+                r = {row, head, body, loaded: false};
+                rows.set(t.supplier, r);
+            }
+            r.t = t;
+            fillHead(r.head, t);
+            return r;
+        }
+        function drawRows() {
             const q = text(ui.query).trim().toLowerCase();
             const shown = tiles.filter(t => inFilter(t, ui.filter) && (!q || `${t.supplier} ${t.email || ""}`.toLowerCase().includes(q)));
-            for (const t of shown) {
-                const kind = tileKind(t);
-                const tile = $("<button type='button' class='ipsol-supplier-tile' role='listitem'>")
-                    .addClass("ipsol-tk-" + (t.unread ? "unread" : kind)).toggleClass("is-selected", ui.selected === t.supplier)
-                    .attr("aria-pressed", String(ui.selected === t.supplier))
-                    .on("click", () => { ui.selected = t.supplier; drawTiles(); openSupplier(t); }).appendTo(grid);
-                const l1 = $("<span class='ipsol-tile-line'>").appendTo(tile);
-                $("<strong>").text(t.supplier).attr("title", t.supplier).appendTo(l1);
-                $("<span class='ipsol-muted'>").text(t.last_activity ? (t.last_from_supplier ? "" : __("Sent") + " ") + userTime(t.last_activity)
-                    : t.first_sent ? __("Sent") + " " + userTime(t.first_sent) : __("Not sent yet")).appendTo(l1);
-                const l2 = $("<span class='ipsol-tile-line'>").appendTo(tile);
-                $("<span class='ipsol-muted'>").text(__("{0} received · {1} total", [t.replies, t.total]) + (t.has_attachment ? " · 📎" : "")).appendTo(l2);
-                $("<span class='ipsol-badge'>").toggleClass("is-hot", t.unread > 0).text(__("{0} unread", [t.unread])).appendTo(l2);
-                const l3 = $("<span class='ipsol-tile-line'>").appendTo(tile);
-                $("<span class='ipsol-status'>").text(statusText(t)).appendTo(l3);
-                const extra = (t.quotations || []).map(qq => qq.name).join(", ")
-                    || (t.reminders_sent >= 2 ? __("2 reminders sent") : t.reminders_sent ? __("Reminder 1 sent") : "")
-                    || (t.next_reminder ? __("Reminder {0}", [userTime(t.next_reminder)]) : "");
-                if (extra) $("<span class='ipsol-muted'>").text(extra).appendTo(l3);
+            const keep = new Set(shown.map(t => t.supplier));
+            for (const [name, r] of rows) if (!keep.has(name)) r.row.detach();
+            // Re-appending moves rows into the new order without closing an open conversation.
+            for (const t of shown) list.append(rowFor(t).row);
+            list.children(".ipsol-empty").remove();
+            if (!shown.length) $("<p class='ipsol-muted ipsol-empty'>").text(tiles.length ? __("No suppliers match this filter.")
+                : __("No suppliers on this RFQ yet.")).appendTo(list);
+        }
+        function toggle(name) {
+            const was = ui.selected;
+            ui.selected = was === name ? null : name;
+            for (const [n, r] of rows) {
+                const open = n === ui.selected;
+                r.body.toggle(open);
+                fillHead(r.head, r.t);
+                if (open && !r.loaded) { r.loaded = true; fillBody(r); }
             }
-            if (!shown.length) $("<p class='ipsol-muted'>").text(tiles.length ? __("No suppliers match this filter.")
-                : __("No suppliers on this RFQ yet.")).appendTo(grid);
+            if (ui.selected) rows.get(ui.selected).row[0].scrollIntoView({behavior: "smooth", block: "start"});
         }
         async function setStatus(t, status, after) {
             try {
@@ -1208,51 +1254,50 @@
                 refreshTiles();
             } catch (e) { frappe.msgprint(__("Couldn't update the supplier. The RFQ must be submitted.")); }
         }
-        function openSupplier(t) {
-            panel.empty();
-            const head = $("<div class='ipsol-panel-head'>").appendTo(panel);
-            $("<h4>").text(t.supplier).appendTo(head);
-            $("<span class='ipsol-muted'>").text([t.email, statusText(t)].filter(Boolean).join(" · ")).appendTo(head);
-            const acts = $("<div class='ipsol-actions'>").appendTo(panel);
-            btn("Offer received · create Supplier Quotation", () => setStatus(t, "Quotation Received", (r) => {
-                if (r?.supplier_quotation) {
+        function fillBody(r) {
+            const t = r.t;
+            const body = r.body.empty();
+            const acts = $("<div class='ipsol-actions'>").appendTo(body);
+            btn("Offer received · create Supplier Quotation", () => setStatus(r.t, "Quotation Received", (res) => {
+                if (res?.supplier_quotation) {
                     frappe.msgprint({title: __("Supplier Quotation ready"), indicator: "green",
                         message: __("Draft {0} was created with the supplier's latest attachments. Enter the prices and save.",
-                            [`<a href="${frappe.utils.get_form_link("Supplier Quotation", r.supplier_quotation)}">${esc(r.supplier_quotation)}</a>`])});
+                            [`<a href="${frappe.utils.get_form_link("Supplier Quotation", res.supplier_quotation)}">${esc(res.supplier_quotation)}</a>`])});
                 }
             }), "btn-success btn-sm").appendTo(acts);
-            btn("Not our product", () => setStatus(t, "Not Our Product", () => classifySupplier(frm, t.supplier,
+            btn("Not our product", () => setStatus(r.t, "Not Our Product", () => classifySupplier(frm, t.supplier,
                 __("This RFQ is for: {0}. Remove the matching group from this supplier so they aren't picked for it again.",
                     [(summary.item_groups || []).join(", ") || __("these items")]))), "btn-default btn-sm").appendTo(acts);
-            btn("Clarification", () => setStatus(t, "Technical Clarification"), "btn-default btn-sm").appendTo(acts);
-            btn("No quote", () => setStatus(t, "No Quote"), "btn-default btn-sm").appendTo(acts);
-            btn("Other status", () => changeSupplierStatus(frm, t.supplier, t.status), "btn-default btn-sm").appendTo(acts);
+            btn("Clarification", () => setStatus(r.t, "Technical Clarification"), "btn-default btn-sm").appendTo(acts);
+            btn("No quote", () => setStatus(r.t, "No Quote"), "btn-default btn-sm").appendTo(acts);
+            btn("Other status", () => changeSupplierStatus(frm, t.supplier, r.t.status), "btn-default btn-sm").appendTo(acts);
             btn("Change supplier groups", () => classifySupplier(frm, t.supplier), "btn-default btn-sm").appendTo(acts);
             if (!t.replies && t.reminders_sent < 2 && !t.bounced)
                 btn("Send reminder now", () => manualReminder(frm, t.supplier), "btn-default btn-sm").appendTo(acts);
-            for (const qq of t.quotations || [])
-                btn(__("Open {0}", [qq.name]), () => frappe.set_route("Form", "Supplier Quotation", qq.name), "btn-default btn-sm").appendTo(acts);
-            const body = $("<div class='ipsol-panel-body'>").appendTo(panel);
-            splitView(frm, null, body, (delta) => { t.unread = Math.max(0, t.unread + delta); drawChips(); drawTiles(); },
-                {scope: "Request for Quotation", supplier: t.supplier})
-                .catch(() => body.empty().append(btn("Retry loading emails", () => openSupplier(t))));
-            panel[0].scrollIntoView({behavior: "smooth", block: "start"});
+            for (const q of t.quotations || [])
+                btn(__("Open {0}", [q.name]), () => frappe.set_route("Form", "Supplier Quotation", q.name), "btn-default btn-sm").appendTo(acts);
+            btn("Close", () => toggle(t.supplier), "btn-default btn-sm ipsol-close").appendTo(acts);
+            const conv = $("<div class='ipsol-sup-conv'>").appendTo(body);
+            splitView(frm, null, conv, (delta) => {
+                r.t.unread = Math.max(0, r.t.unread + delta); drawChips(); fillHead(r.head, r.t);
+            }, {scope: "Request for Quotation", supplier: t.supplier})
+                .catch(() => { r.loaded = false; conv.empty().append(btn("Retry loading emails", () => { r.loaded = true; fillBody(r); })); });
         }
         async function refreshTiles() {
             try {
                 const fresh = await call("conversations.supplier_tiles", {rfq: ticket});
-                if (frm.doc.name !== ticket || !grid[0].isConnected) return;
+                if (frm.doc.name !== ticket || !list[0].isConnected) return;
                 tiles = fresh.tiles || [];
-                drawChips(); drawTiles();
-            } catch (e) { /* keep the current tiles */ }
+                (fresh.unmatched || []).forEach(m => addReview(m, null));
+                drawChips(); drawRows();
+            } catch (e) { /* keep the current rows */ }
         }
         ui.refreshTiles = refreshTiles;
-        search.on("input", () => { ui.query = search.val(); drawTiles(); });
-        drawChips(); drawTiles();
-        const again = ui.selected && tiles.find(t => t.supplier === ui.selected);
-        if (again) openSupplier(again);
+        search.on("input", () => { ui.query = search.val(); drawRows(); });
+        drawChips(); drawRows();
+        if (ui.selected && rows.has(ui.selected)) { const s0 = ui.selected; ui.selected = null; toggle(s0); }
 
-        // Emails among our own team about this RFQ.
+        // 4) Emails among our own team about this RFQ.
         const internal = $("<details class='ipsol-tile ipsol-section'>").appendTo(root);
         $("<summary>").append($("<strong>").text(__("Internal RFQ team discussion"))).appendTo(internal);
         const ibody = $("<div class='ipsol-detail'>").appendTo(internal);

@@ -39,7 +39,7 @@ def test_tiles_are_all_searchable_and_sorted_unread_then_newest_with_quote_ids()
     front = read("public/js/shared.js")
     backend = read("services/conversations.py")
     assert "Show more suppliers" not in front
-    assert "ipsol-tile-grid" in front and "ipsol-supplier-tile" in front
+    assert "ipsol-sup-list" in front and "ipsol-sup-row" in front and "ipsol-sup-head" in front
     assert "Search supplier or email" in front
     assert "RFQ_FILTERS" in front and '"Offer received"' in front and '"Not our product"' in front
     assert "{0} received · {1} total" in front and "{0} unread" in front
@@ -100,9 +100,10 @@ def test_supplier_selection_max_10_countries_plus_10_additional_groups():
 def test_unmatched_section_precedes_the_scrollable_tiles_and_uses_rfq_references():
     src = read("public/js/shared.js")
     render = src[src.index("async function renderRFQ"):src.index("async function possibleReplies")]
-    assert render.index("ipsol-rfq-review") < render.index("ipsol-tile-grid")
+    assert render.index("ipsol-rfq-review") < render.index("ipsol-sup-list")
     assert "(summary.unmatched || []).forEach" in render
     assert "for (const t of shown)" in render
+    assert '"Not related"' in render and 'reason: "Not related to this RFQ"' in render
     assert "summary.references.join" in render
     from ipsol_comms.services.reference_rules import rfq_reference_variants
     assert rfq_reference_variants("RFQ-2026-4500014", "RFQ-2026-4500014") == [
