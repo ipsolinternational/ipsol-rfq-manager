@@ -157,16 +157,29 @@ def seed_settings():
         # Sending stays DISABLED until an administrator validates company mailboxes
         # and performs a real staging test. Installing the app must not send emails.
         "dispatch_enabled": 0,
-        # IPSOL and Nikeon work as one group.
-        "share_conversations_across_companies": 1,
     }
     for key, value in defaults.items():
         if frappe.db.get_single_value("IPSOL Comms Settings", key) is None:
             frappe.db.set_single_value("IPSOL Comms Settings", key, value)
 
 
+def enable_company_sharing_once():
+    """IPSOL and Nikeon work as one group: share conversations on first install.
+
+    A never-saved Check reads back as 0, so a "None means unset" test cannot
+    tell it apart from an administrator's explicit "off". A cache-free flag
+    in Default Value records that the one-time default has been applied.
+    """
+    flag = "ipsol_comms_company_sharing_defaulted"
+    if frappe.db.get_default(flag):
+        return
+    frappe.db.set_single_value("IPSOL Comms Settings", "share_conversations_across_companies", 1)
+    frappe.db.set_default(flag, "1")
+
+
 def after_install():
     ensure_fields()
+    enable_company_sharing_once()
     ensure_opportunity_mailbox_field()
     ensure_unread_filters()
     seed_settings()
@@ -175,6 +188,7 @@ def after_install():
 
 def after_migrate():
     ensure_fields()
+    enable_company_sharing_once()
     ensure_opportunity_mailbox_field()
     ensure_unread_filters()
     seed_settings()
