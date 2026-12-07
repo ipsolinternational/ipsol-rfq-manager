@@ -132,3 +132,11 @@
 body.ipsol-wide-view .layout-side-section, body.ipsol-wide-view .form-sidebar { display:none !important; }
 body.ipsol-wide-view .layout-main-section-wrapper { flex:1 1 100% !important; max-width:100% !important; width:100% !important; }
 body.ipsol-wide-view .container.page-body { max-width:100% !important; }
+
+/* Bulk select: checkboxes and Select all / Mark read / Mark unread. */
+.ipsol-comms .ipsol-split-bulk { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:6px 12px; border-bottom:1px solid var(--border-color,#d8dfe5); font-size:12px; }
+.ipsol-comms .ipsol-select-all { display:flex; align-items:center; gap:6px; margin:0; cursor:pointer; font-weight:500; }
+.ipsol-comms .ipsol-split-row { position:relative; padding-inline-start:34px; }
+.ipsol-comms .ipsol-split-row .ipsol-pick { position:absolute; inset-inline-start:11px; top:11px; margin:0; cursor:pointer; }
+.ipsol-comms .ipsol-split-row.is-picked { background:var(--control-bg,#eef3f8); }
+.ipsol-comms .ipsol-split-row:focus-visible { outline:2px solid var(--primary,#2e73bf); outline-offset:-2px; }

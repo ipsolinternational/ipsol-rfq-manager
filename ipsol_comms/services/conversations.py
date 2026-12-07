@@ -230,19 +230,25 @@ def _sync_team_read(doctype, name, communications, read):
 
 
 @frappe.whitelist(methods=["POST"])
-def mark_unseen(doctype, name, communication):
-    """Mark one email unread again for the signed-in user only."""
+def mark_unseen(doctype, name, communication=None, communications=None):
+    """Mark one or several emails unread again for the signed-in user only."""
     safe_scope(doctype, name)
-    if not frappe.db.exists("IPSOL Conversation Link", {"scope_doctype": doctype,
-            "scope_name": name, "state": "Included", "communication": communication}):
-        frappe.throw("Message not linked to this document", frappe.PermissionError)
-    key = key_for(doctype, name, communication, frappe.session.user)
-    if frappe.db.exists("IPSOL Email Seen", key):
-        frappe.delete_doc("IPSOL Email Seen", key, ignore_permissions=True)
-    _sync_team_read(doctype, name, [communication], read=False)
+    names = frappe.parse_json(communications) if communications else [communication]
+    if not isinstance(names, list) or not 1 <= len(names) <= 100 or not all(names):
+        frappe.throw("Select 1 to 100 messages")
+    allowed = set(frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": doctype,
+        "scope_name": name, "state": "Included", "communication": ["in", names]},
+        pluck="communication", limit_page_length=0))
+    for item in set(names):
+        if item not in allowed:
+            frappe.throw("Message not linked to this document", frappe.PermissionError)
+        key = key_for(doctype, name, item, frappe.session.user)
+        if frappe.db.exists("IPSOL Email Seen", key):
+            frappe.delete_doc("IPSOL Email Seen", key, ignore_permissions=True)
+    _sync_team_read(doctype, name, set(names), read=False)
     frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
                             user=frappe.session.user, after_commit=True)
-    return {"unread": True}
+    return {"unread": len(set(names))}
 
 
 @frappe.whitelist(methods=["POST"])

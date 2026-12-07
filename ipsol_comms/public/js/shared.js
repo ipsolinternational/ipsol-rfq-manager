@@ -711,6 +711,52 @@
         }, "btn-default btn-sm ipsol-wide-toggle").appendTo(toolbar);
         for (const [value, label] of [["desc", "Newest first"], ["asc", "Oldest first"]])
             $("<option>").val(value).text(__(label)).appendTo(order);
+        // Bulk actions: tick emails (or Select all shown) and mark them read / unread.
+        const bulk = $("<div class='ipsol-split-bulk'>").appendTo(view);
+        const allBox = $("<input type='checkbox'>").attr("aria-label", __("Select all emails shown"));
+        $("<label class='ipsol-select-all'>").append(allBox).append($("<span>").text(__("Select all"))).appendTo(bulk);
+        const pickedLabel = $("<span class='ipsol-muted'>").appendTo(bulk);
+        const markReadBtn = btn("Mark read", () => bulkMark(true), "btn-default btn-xs").appendTo(bulk);
+        const markUnreadBtn = btn("Mark unread", () => bulkMark(false), "btn-default btn-xs").appendTo(bulk);
+        const picked = new Set();
+        const canBeUnread = (m) => m.sent_or_received === "Received" && !m.is_internal && !m.from_us && !m.forwarded_copy;
+        function refreshBulk() {
+            const shown = visibleRows();
+            allBox.prop("checked", shown.length > 0 && shown.every(m => picked.has(m.name)))
+                .prop("indeterminate", shown.some(m => picked.has(m.name)) && !shown.every(m => picked.has(m.name)));
+            pickedLabel.text(picked.size ? __("{0} selected", [picked.size]) : "");
+            markReadBtn.prop("disabled", !picked.size);
+            markUnreadBtn.prop("disabled", !picked.size);
+        }
+        allBox.on("change", () => {
+            const shown = visibleRows();
+            if (allBox.prop("checked")) shown.forEach(m => picked.add(m.name));
+            else shown.forEach(m => picked.delete(m.name));
+            drawList();
+        });
+        async function bulkMark(read) {
+            const chosen = rows.filter(m => picked.has(m.name) && (read ? m.unread : canBeUnread(m) && !m.unread));
+            if (!chosen.length) {
+                alert(read ? "The selected emails are already read" : "Only unread-able customer emails can be marked unread", "orange");
+                return;
+            }
+            try {
+                for (let i = 0; i < chosen.length; i += 100) {
+                    const part = chosen.slice(i, i + 100).map(m => m.name);
+                    await call(read ? "conversations.mark_seen" : "conversations.mark_unseen",
+                        read ? {doctype: scope, name: docName, communications: JSON.stringify(part)}
+                             : {doctype: scope, name: docName, communications: JSON.stringify(part)});
+                }
+                chosen.forEach(m => { m.unread = !read; });
+                onUnreadChange?.(read ? -chosen.length : chosen.length);
+                picked.clear();
+                drawList();
+                alert(read ? __("{0} email(s) marked read", [chosen.length]) : __("{0} email(s) marked unread", [chosen.length]));
+            } catch (e) {
+                frappe.msgprint(__("Couldn't update the selected emails. Try again."));
+            }
+        }
+
         const panes = $("<div class='ipsol-split-panes'>").appendTo(view);
         const list = $("<div class='ipsol-split-list' role='listbox'>").appendTo(panes);
         const reader = $("<div class='ipsol-split-reader'>").appendTo(panes);
@@ -747,17 +793,32 @@
             return copy;
         }
 
+        function visibleRows() {
+            const q = text(search.val()).trim().toLowerCase();
+            return sorted().filter(m => !q || [m.subject, m.sender, m.sender_full_name, m.recipients]
+                .some(v => text(v).toLowerCase().includes(q)));
+        }
+
         function drawList() {
             list.empty();
             const q = text(search.val()).trim().toLowerCase();
-            const shown = sorted().filter(m => !q || [m.subject, m.sender, m.sender_full_name, m.recipients]
-                .some(v => text(v).toLowerCase().includes(q)));
+            const shown = visibleRows();
             for (const m of shown) {
                 const kind = kindOf(m);
-                const row = $("<button type='button' class='ipsol-split-row' role='option'>")
+                const row = $("<div class='ipsol-split-row' role='option' tabindex='0'>")
                     .addClass("ipsol-kind-" + kind).toggleClass("is-unread", !!m.unread)
                     .toggleClass("is-selected", selected === m.name).attr("aria-selected", selected === m.name)
-                    .appendTo(list).on("click", () => open(m));
+                    .toggleClass("is-picked", picked.has(m.name))
+                    .appendTo(list).on("click", () => open(m))
+                    .on("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(m); } });
+                $("<input type='checkbox' class='ipsol-pick'>").attr("aria-label", __("Select this email"))
+                    .prop("checked", picked.has(m.name))
+                    .on("click", (e) => e.stopPropagation())
+                    .on("change", (e) => {
+                        if (e.target.checked) picked.add(m.name); else picked.delete(m.name);
+                        row.toggleClass("is-picked", e.target.checked);
+                        refreshBulk();
+                    }).appendTo(row);
                 const line1 = $("<div class='ipsol-split-line'>").appendTo(row);
                 $("<span class='ipsol-split-from'>").text(displayName(m)).appendTo(line1);
                 $("<span class='ipsol-split-date'>").text(shortDate(m.communication_date || m.creation)).appendTo(line1);
@@ -774,6 +835,7 @@
                 : __("No customer emails yet. Matching runs in the background after the Customer RFQ Number is saved."))
                 .appendTo(list);
             if (next != null && !q) list.append(more);
+            refreshBulk();
         }
 
         async function loadPage() {
