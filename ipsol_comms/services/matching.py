@@ -115,7 +115,13 @@ def ensure_link(communication, scope_doctype, scope_name, company, supplier=None
         "is_internal": int(internal),
         "action_status": "Needs Reply" if received and not internal and state == "Included" else "No Action",
     })
-    row.insert(ignore_permissions=True)
+    try:
+        row.insert(ignore_permissions=True)
+    except frappe.DuplicateEntryError:
+        # Two workers (the new-email job and the 5-minute safety net) can match
+        # the same email at the same moment. The other worker's link is the
+        # same association, so reuse it instead of failing the whole match.
+        return frappe.get_doc("IPSOL Conversation Link", key)
     return row
 
 
@@ -248,6 +254,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
         return
     comm = frappe.get_doc("Communication", communication)
     if comm.communication_medium != "Email":
+        mark_processed(comm.name)
         return
     company = email_company(comm)
     timeline_opps = [r.link_name for r in comm.get("timeline_links") or []
@@ -255,6 +262,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
     if not company:
         # Only an authenticated, company-mapped mailbox or an existing company
         # document reference is acceptable. No guessed cross-company links.
+        mark_processed(comm.name)
         return
     internal = _internal_message(comm)
     opportunity_companies = internal_opportunity_companies(comm, company) if internal else {company}
@@ -388,6 +396,7 @@ def process_communication(communication, recount_scopes=None, opportunity_ref=No
                 fields=["name"], limit_page_length=10)
             for row in pending:
                 frappe.db.set_value("IPSOL Conversation Link", row.name, "state", "Excluded")
+    mark_processed(comm.name)
     scopes = {(dt, name) for dt, name, supplier in targets}
     if recount_scopes is not None:
         recount_scopes.update(scopes)
@@ -548,13 +557,36 @@ def on_rfq_change(doc, method=None):
         _enqueue_document("Request for Quotation", doc.name)
 
 
+PROCESSED_TTL = 2 * 60 * 60  # longer than the backfill_recent window
+
+
+def _processed_key(communication):
+    return "ipsol-comms-matched|" + str(communication)
+
+
+def mark_processed(communication):
+    frappe.cache().set_value(_processed_key(communication), 1, expires_in_sec=PROCESSED_TTL)
+
+
+def was_processed(communication):
+    return bool(frappe.cache().get_value(_processed_key(communication)))
+
+
 def backfill_recent():
+    """Safety net for emails whose match job was lost.
+
+    Each email is normally matched once by its own background job. This
+    5-minute task used to re-match every email from the last 30 minutes on
+    every run (about six full matches per email). It now only picks up emails
+    that were never matched, so normal traffic costs nothing here.
+    """
     from frappe.utils import add_to_date
     recent = frappe.get_all("Communication", filters={"communication_medium": "Email",
         "creation": [">=", add_to_date(now_datetime(), minutes=-30)]},
         fields=["name"], order_by="creation desc", limit_page_length=400)
     for row in recent:
-        process_communication(row.name)
+        if not was_processed(row.name):
+            process_communication(row.name)
 
 
 def recount(doctype, name):

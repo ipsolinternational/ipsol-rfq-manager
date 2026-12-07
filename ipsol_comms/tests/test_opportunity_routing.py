@@ -68,7 +68,8 @@ def test_cross_company_cc_only_email_with_existing_rfq(monkeypatch):
     fake = SimpleNamespace(db=SimpleNamespace(exists=lambda *a: True,
         get_value=lambda dt, name, field: companies[name], sql=sql),
         get_doc=lambda dt, name: message if dt == "Communication" else rfq,
-        get_all=lambda dt, **kw: accounts, whitelist=lambda **kw: lambda fn: fn)
+        get_all=lambda dt, **kw: accounts, whitelist=lambda **kw: lambda fn: fn,
+        cache=lambda: SimpleNamespace(set_value=lambda *a, **kw: None))
     monkeypatch.setitem(sys.modules, "frappe", fake)
     monkeypatch.setitem(sys.modules, "frappe.utils", SimpleNamespace(now_datetime=None, strip_html=str))
     spec = util.spec_from_file_location("cross_company_test", Path(__file__).parents[1]/"services/matching.py")
