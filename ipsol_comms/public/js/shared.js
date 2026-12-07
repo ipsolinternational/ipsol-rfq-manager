@@ -937,6 +937,16 @@
 
         search.on("input", drawList);
         order.on("change", drawList);
+        // Up / Down arrows move between emails in the list.
+        list.on("keydown", (e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            const shown = visibleRows();
+            const i = shown.findIndex(m => m.name === selected);
+            const next = shown[Math.min(shown.length - 1, Math.max(0, i + (e.key === "ArrowDown" ? 1 : -1)))];
+            if (!next || next.name === selected) return;
+            e.preventDefault();
+            open(next).then(() => list.find(".ipsol-split-row.is-selected").trigger("focus"));
+        });
         const first = await loadPage();
         // Open the newest unread email, otherwise the newest email.
         const start = sorted().find(m => m.unread) || sorted().find(m => !m.is_intake) || sorted()[0];
@@ -1119,17 +1129,19 @@
         btn("Restore unlinked", () => restoreUnlinked(frm, "Request for Quotation"), "btn-default btn-sm").appendTo(actions);
         btn("Sending status", () => dispatchMonitor(frm), "btn-default btn-sm").appendTo(actions);
 
-        const notes = [__("Emails link by thread, {0}, then the supplier's address.", [summary.references.join(" / ")])];
-        if (!summary.sending_enabled) notes.push(__("Sending is paused in IPSOL Comms Settings: replies and reminders wait in the queue."));
-        else if (!summary.reminders_enabled) notes.push(__("Automatic reminders are off in IPSOL Comms Settings."));
-        $("<div class='ipsol-info'>").text(notes.join(" ")).appendTo(root);
-
-        // 1) Unmatched emails first: link each to a supplier, or mark it not related.
+        // 1) Unmatched emails right under the header: link each to a supplier,
+        // or mark it not related. The first 5 show; the rest on request.
         const review = $("<section class='ipsol-rfq-review'>").hide().appendTo(root);
-        const reviewTitle = $("<strong>").appendTo(review);
+        const reviewHead = $("<div class='ipsol-review-head'>").appendTo(review);
+        const reviewTitle = $("<strong>").appendTo(reviewHead);
+        let reviewAll = false;
+        const reviewMore = btn("Show all", () => { reviewAll = !reviewAll; reviewCount(); }, "btn-default btn-xs").appendTo(reviewHead);
         const reviewCount = () => {
-            const n = review.children(".ipsol-review-line").length;
+            const lines = review.children(".ipsol-review-line");
+            const n = lines.length;
             reviewTitle.text(__("Unmatched emails ({0})", [n]) + " · " + __("link each to its supplier, or mark it not related"));
+            lines.each((i, el) => $(el).toggle(reviewAll || i < 5));
+            reviewMore.toggle(n > 5).text(reviewAll ? __("Show first 5") : __("Show all ({0})", [n]));
             review.toggle(n > 0);
         };
         const seenReview = new Set();
@@ -1169,6 +1181,10 @@
         const chips = $("<div class='ipsol-filter-pills'>").appendTo(bar);
         const search = $("<input type='search' class='form-control input-sm'>").val(ui.query)
             .attr("placeholder", __("Search supplier or email")).attr("aria-label", __("Search suppliers")).appendTo(bar);
+        const notes = [__("Emails link by thread, {0}, then the supplier's address.", [summary.references.join(" / ")])];
+        if (!summary.sending_enabled) notes.push(__("Sending is paused in IPSOL Comms Settings: replies and reminders wait in the queue."));
+        else if (!summary.reminders_enabled) notes.push(__("Automatic reminders are off in IPSOL Comms Settings."));
+        $("<p class='ipsol-muted ipsol-rfq-note'>").text(notes.join(" ")).appendTo(root);
 
         // 3) One full-width row per supplier; the conversation opens inside the row.
         const list = $("<div class='ipsol-sup-list'>").appendTo(root);
@@ -1200,7 +1216,8 @@
             $("<strong>").text(t.supplier).appendTo(who);
             $("<span class='ipsol-muted'>").text(t.email || "").appendTo(who);
             $("<span class='ipsol-status'>").text(statusText(t)).appendTo(head);
-            $("<span class='ipsol-badge'>").toggleClass("is-hot", t.unread > 0).text(__("{0} unread", [t.unread])).appendTo(head);
+            $("<span class='ipsol-badge'>").toggleClass("is-hot", t.unread > 0)
+                .text(__("{0} unread", [t.unread]) + (t.needs_reply ? " · " + __("{0} need reply", [t.needs_reply]) : "")).appendTo(head);
             $("<span class='ipsol-sup-num'>").text(__("{0} received · {1} total", [t.replies, t.total]) + (t.has_attachment ? " · 📎" : "")).appendTo(head);
             $("<span class='ipsol-sup-time'>").text(t.last_activity ? (t.last_from_supplier ? "" : __("Sent") + " ") + userTime(t.last_activity)
                 : t.first_sent ? __("Sent") + " " + userTime(t.first_sent) : __("Not sent yet")).appendTo(head);
@@ -1278,10 +1295,14 @@
                 btn(__("Open {0}", [q.name]), () => frappe.set_route("Form", "Supplier Quotation", q.name), "btn-default btn-sm").appendTo(acts);
             btn("Close", () => toggle(t.supplier), "btn-default btn-sm ipsol-close").appendTo(acts);
             const conv = $("<div class='ipsol-sup-conv'>").appendTo(body);
-            splitView(frm, null, conv, (delta) => {
-                r.t.unread = Math.max(0, r.t.unread + delta); drawChips(); fillHead(r.head, r.t);
-            }, {scope: "Request for Quotation", supplier: t.supplier})
-                .catch(() => { r.loaded = false; conv.empty().append(btn("Retry loading emails", () => { r.loaded = true; fillBody(r); })); });
+            r.reloadConv = () => {
+                conv.empty().append($("<p class='ipsol-muted ipsol-loading'>").text(__("Loading emails…")));
+                return splitView(frm, null, conv, (delta) => {
+                    r.t.unread = Math.max(0, r.t.unread + delta); drawChips(); fillHead(r.head, r.t);
+                }, {scope: "Request for Quotation", supplier: t.supplier})
+                    .catch(() => conv.empty().append(btn("Retry loading emails", r.reloadConv)));
+            };
+            r.reloadConv();
         }
         async function refreshTiles() {
             try {
@@ -1293,6 +1314,12 @@
             } catch (e) { /* keep the current rows */ }
         }
         ui.refreshTiles = refreshTiles;
+        // After a reply: refresh only the open supplier's emails and the row order.
+        ui.reloadOpen = () => {
+            const r = ui.selected && rows.get(ui.selected);
+            if (r?.reloadConv) r.reloadConv();
+            refreshTiles();
+        };
         search.on("input", () => { ui.query = search.val(); drawRows(); });
         drawChips(); drawRows();
         if (ui.selected && rows.has(ui.selected)) { const s0 = ui.selected; ui.selected = null; toggle(s0); }
@@ -1356,7 +1383,9 @@
 
     function reload(frm,scope){
         if(frm.is_dirty())return;
-        if(scope==="Opportunity")renderCustomer(frm);else renderRFQ(frm);
+        if(scope==="Opportunity")renderCustomer(frm);
+        else if(frm.__ipsolRfq?.ticket===frm.doc.name && frm.__ipsolRfq.reloadOpen) frm.__ipsolRfq.reloadOpen();
+        else renderRFQ(frm);
     }
 
     async function dashboard(doctype,company){

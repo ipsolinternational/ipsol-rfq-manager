@@ -185,3 +185,13 @@ body.ipsol-wide-view .container.page-body { max-width:100% !important; }
 .ipsol-comms .ipsol-rfq-review .ipsol-review-line { justify-content:space-between; border-top:1px solid var(--border-color,#eee); padding-top:6px; }
 .ipsol-comms .ipsol-rfq-review .ipsol-review-line .ipsol-actions { margin:0; }
 @media (max-width:900px){ .ipsol-comms .ipsol-sup-head { grid-template-columns:minmax(0,1fr) auto 18px; row-gap:4px; } .ipsol-comms .ipsol-sup-num,.ipsol-comms .ipsol-sup-time,.ipsol-comms .ipsol-sup-extra { grid-column:1 / -2; } .ipsol-comms .ipsol-badge { justify-self:end; } }
+
+/* v0.4.3: smoother supplier conversation inside a row. */
+.ipsol-comms .ipsol-review-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.ipsol-comms .ipsol-rfq-note { margin:0 0 6px; }
+.ipsol-comms .ipsol-loading { padding:16px 14px; }
+.ipsol-comms .ipsol-sup-conv .ipsol-split-panes { height:min(68vh, 640px); min-height:320px; }
+.ipsol-comms .ipsol-sup-conv .ipsol-split-list { max-height:none; overflow-y:auto; }
+.ipsol-comms .ipsol-sup-conv .ipsol-split-reader { overflow-y:auto; }
+.ipsol-comms .ipsol-sup-conv .ipsol-split-head { position:sticky; top:0; z-index:1; background:var(--card-bg,#fff); padding-bottom:6px; border-bottom:1px solid var(--border-color,#eef1f5); }
+@container (max-width:520px){ .ipsol-comms .ipsol-sup-conv .ipsol-split-panes { height:auto; } }
