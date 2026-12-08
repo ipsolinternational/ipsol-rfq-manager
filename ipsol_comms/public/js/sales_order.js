@@ -18,16 +18,23 @@ frappe.ui.form.on("Sales Order", {
                         frappe.set_route("List", "Purchase Order", {name: ["in", names]});
                     }
                 }), __("Create"));
-        if (!frm.doc.custom_letter_of_credit && ["LC at Sight", "LC Usance"].includes(frm.doc.custom_payment_method)) {
-            frm.add_custom_button(__("Letter of Credit"), () => frappe.new_doc("Letter of Credit", {
-                sales_order: frm.doc.name, customer: frm.doc.customer, company: frm.doc.company,
-                currency: frm.doc.currency, lc_amount: frm.doc.grand_total, incoterm: frm.doc.incoterm,
-                named_place: frm.doc.named_place, port_of_loading: frm.doc.custom_port_of_loading,
-                port_of_discharge: frm.doc.custom_port_of_discharge,
-                tenor: frm.doc.custom_payment_method === "LC Usance" ? "Usance" : "At Sight"}), __("Create"));
-        } else if (frm.doc.custom_letter_of_credit) {
-            frm.add_custom_button(__("Open Letter of Credit"), () =>
-                frappe.set_route("Form", "Letter of Credit", frm.doc.custom_letter_of_credit));
+        const method = frm.doc.custom_payment_method || "";
+        if (/LC|CAD|Advance/.test(method)) {
+            const linked = frm.doc.custom_letter_of_credit || frm.doc.custom_cad_collection || frm.doc.custom_advance_payment;
+            const label = /LC/.test(method) ? "Letter of Credit" : /CAD/.test(method) ? "CAD Collection" : "Advance Payment";
+            frm.add_custom_button(linked ? __("Open {0}", [__(label)]) : __(label), () =>
+                frappe.call({method: "ipsol_comms.services.payment_docs.make_payment_document",
+                             args: {sales_order: frm.doc.name}, freeze: true}).then(r => {
+                    const res = r.message || {};
+                    if (res.name) frappe.set_route("Form", res.doctype, res.name);
+                    else frappe.new_doc("Letter of Credit", {
+                        sales_order: frm.doc.name, customer: frm.doc.customer, company: frm.doc.company,
+                        currency: frm.doc.currency, lc_amount: frm.doc.grand_total, incoterm: frm.doc.incoterm,
+                        named_place: frm.doc.named_place, port_of_loading: frm.doc.custom_port_of_loading,
+                        port_of_discharge: frm.doc.custom_port_of_discharge,
+                        consignee: frm.doc.custom_consignee, notify_party: frm.doc.custom_notify_party,
+                        tenor: method === "LC Usance" ? "Usance" : "At Sight"});
+                }), linked ? null : __("Create"));
         }
     }
 });

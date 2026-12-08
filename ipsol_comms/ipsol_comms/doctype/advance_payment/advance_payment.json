@@ -1,0 +1,279 @@
+{
+ "doctype": "DocType",
+ "name": "Advance Payment",
+ "module": "IPSOL Comms",
+ "naming_rule": "By script",
+ "autoname": "",
+ "title_field": "customer",
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 23:30:00.000000",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "search_fields": "customer,sales_order",
+ "fields": [
+  {
+   "fieldname": "sales_order",
+   "label": "Sales Order",
+   "fieldtype": "Link",
+   "options": "Sales Order",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "trade_file",
+   "label": "Case No.",
+   "fieldtype": "Link",
+   "options": "Trade File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pi_no",
+   "label": "Proforma Invoice No.",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "po_no",
+   "label": "Customer PO No.",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "colx",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Awaiting Advance\nAdvance Received\nBalance Due\nFully Paid\nCancelled",
+   "default": "Awaiting Advance",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "payment_method",
+   "label": "Payment Method",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "order_amount",
+   "label": "Order Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "terms_section",
+   "label": "Terms",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "advance_percent",
+   "label": "Advance %",
+   "fieldtype": "Percent",
+   "default": "100"
+  },
+  {
+   "fieldname": "advance_amount",
+   "label": "Advance Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "advance_due_date",
+   "label": "Advance Due Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "colt",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "balance_amount",
+   "label": "Balance Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "balance_due",
+   "label": "Balance Due",
+   "fieldtype": "Select",
+   "options": "\nBefore Shipment\nAgainst Copy of Documents\nOn Delivery\nOther"
+  },
+  {
+   "fieldname": "balance_due_date",
+   "label": "Balance Due Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "our_bank_account",
+   "label": "Our Bank Account",
+   "fieldtype": "Link",
+   "options": "Bank Account"
+  },
+  {
+   "fieldname": "receipts_section",
+   "label": "Received",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "advance_received",
+   "label": "Advance Received",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "advance_received_on",
+   "label": "Advance Received On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "advance_reference",
+   "label": "TT / MT103 Reference",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "colr",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "balance_received",
+   "label": "Balance Received",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "balance_received_on",
+   "label": "Balance Received On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "outstanding",
+   "label": "Outstanding",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "bold": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "reminders_sent",
+   "label": "Reminders Sent",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "custom_customer_conversation",
+   "label": "Customer Conversation",
+   "fieldtype": "Tab Break"
+  },
+  {
+   "fieldname": "custom_customer_email_threads",
+   "label": "Customer Email Threads",
+   "fieldtype": "HTML"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Quotation Approver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ]
+}

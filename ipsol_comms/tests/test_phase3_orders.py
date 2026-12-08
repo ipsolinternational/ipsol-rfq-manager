@@ -45,4 +45,4 @@ def test_customer_documents_show_case_conversation():
     for js in ("sales_order.js", "letter_of_credit.js", "case_conversation.js", "quotation.js"):
         assert "renderCaseConversation" in (ROOT / "public/js" / js).read_text()
     cases = (ROOT / "services/cases.py").read_text()
-    assert "def document_pdf(doctype, name)" in cases and 'dt == "Letter of Credit"' in cases
+    assert "def document_pdf(doctype, name)" in cases and '"Letter of Credit", "CAD Collection", "Advance Payment"' in cases

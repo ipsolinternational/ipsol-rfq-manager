@@ -62,7 +62,7 @@ def opportunity_for(doc, depth=0):
             via("Delivery Note", set(_item_values(doc, "delivery_note")))
     if dt == "Purchase Invoice":
         return via("Purchase Order", set(_item_values(doc, "purchase_order")))
-    if dt == "Letter of Credit":
+    if dt in ("Letter of Credit", "CAD Collection", "Advance Payment"):
         return via("Sales Order", [doc.sales_order] if doc.get("sales_order") else [])
     if dt == "Payment Entry":
         names = {r.reference_name for r in (doc.get("references") or [])
@@ -370,7 +370,8 @@ def protect_case_fields(doc, method=None):
 # doctype here (and its tab in setup.CASE_CONVERSATION_DOCTYPES) to extend it.
 SEND_PRINT_FORMATS = {"Quotation": "IPSOL Quotation", "Sales Order": "IPSOL Proforma Invoice"}
 SEND_TITLES = {"Quotation": "Quotation", "Sales Order": "Proforma Invoice", "Delivery Note": "Delivery Note",
-               "Sales Invoice": "Invoice", "Letter of Credit": "Letter of Credit"}
+               "Sales Invoice": "Invoice", "Letter of Credit": "Letter of Credit",
+               "CAD Collection": "CAD Collection", "Advance Payment": "Advance Payment"}
 
 
 @frappe.whitelist()

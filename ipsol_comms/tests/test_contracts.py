@@ -11,7 +11,8 @@ def test_required_doctypes_and_field_mappings():
     assert names == {"IPSOL Comms Settings", "IPSOL Supplier Group Row", "IPSOL Conversation Link",
                      "IPSOL Email Seen", "IPSOL Email Delivery", "IPSOL Email Backfill",
                      "Trade File", "IPSOL Case Status Log", "Costing Sheet", "IPSOL Costing Line",
-                     "IPSOL Costing Offer", "Letter of Credit", "IPSOL LC Document"}
+                     "IPSOL Costing Offer", "Letter of Credit", "IPSOL LC Document", "CAD Collection",
+                     "Advance Payment"}
     setup = ast.parse((ROOT / "ipsol_comms" / "setup.py").read_text())
     text = (ROOT / "ipsol_comms" / "setup.py").read_text()
     for legacy in ("custom_customer_rfq_number", "custom_customer_email_threads",
