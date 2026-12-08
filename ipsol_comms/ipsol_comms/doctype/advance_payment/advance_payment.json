@@ -111,6 +111,12 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "material_ready_on",
+   "label": "Material Ready On",
+   "fieldtype": "Date",
+   "description": "For 100% Advance at Material Readiness: the date the supplier confirms the goods are ready. The advance falls due then."
+  },
+  {
    "fieldname": "advance_due_date",
    "label": "Advance Due Date",
    "fieldtype": "Date"

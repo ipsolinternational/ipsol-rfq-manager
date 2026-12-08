@@ -22,6 +22,8 @@ def test_each_payment_term_has_its_document():
     assert mapping["LC at Sight"] == mapping["LC Usance"] == "Letter of Credit"
     assert mapping["CAD (D/P at Sight)"] == "CAD Collection"
     assert mapping["100% Advance (TT)"] == mapping["Advance + Balance before Shipment"] == "Advance Payment"
+    assert mapping["100% Advance at Material Readiness"] == "Advance Payment"
+    assert "100% Advance at Material Readiness" in (ROOT / "setup.py").read_text()
     hooks = (ROOT / "hooks.py").read_text()
     assert "payment_docs.create_for_order" in hooks and "daily_payment_reminders" in hooks
     for name in ("cad_collection", "advance_payment"):

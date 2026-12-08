@@ -12,7 +12,10 @@ PAYMENT_DOCTYPE = {
     "LC at Sight": "Letter of Credit", "LC Usance": "Letter of Credit",
     "CAD (D/P at Sight)": "CAD Collection",
     "100% Advance (TT)": "Advance Payment", "Advance + Balance before Shipment": "Advance Payment",
+    "100% Advance at Material Readiness": "Advance Payment",
 }
+FULL_ADVANCE = ("100% Advance (TT)", "100% Advance at Material Readiness")
+AT_READINESS = "100% Advance at Material Readiness"
 ORDER_LINK = {"Letter of Credit": "custom_letter_of_credit", "CAD Collection": "custom_cad_collection",
               "Advance Payment": "custom_advance_payment"}
 

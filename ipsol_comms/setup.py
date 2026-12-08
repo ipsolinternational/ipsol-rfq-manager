@@ -547,7 +547,7 @@ PHASE3_FIELDS = [
      "custom_port_of_discharge", {}),
     ("Sales Order", "custom_payment_section", "Payment & Shipping Parties", "Section Break", "", "terms", {}),
     ("Sales Order", "custom_payment_method", "Payment Method", "Select",
-     "\n100% Advance (TT)\nAdvance + Balance before Shipment\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\nOpen Account",
+     "\n100% Advance (TT)\n100% Advance at Material Readiness\nAdvance + Balance before Shipment\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\nOpen Account",
      "custom_payment_section", {}),
     ("Sales Order", "custom_our_bank_account", "Our Bank Account (printed on PI)", "Link", "Bank Account",
      "custom_payment_method", {"description": "Picked automatically by the order currency."}),
@@ -591,6 +591,10 @@ def ensure_phase3_fields():
         if existing:
             if existing.fieldtype != kind:
                 frappe.throw(f"IPSOL Comms will not overwrite {doctype}.{name} ({existing.fieldtype} vs {kind}).")
+            if kind == "Select" and options and existing.options != options:
+                custom = frappe.db.get_value("Custom Field", {"dt": doctype, "fieldname": name}, "name")
+                if custom:   # our own choice lists (e.g. a new payment method) stay up to date
+                    frappe.db.set_value("Custom Field", custom, "options", options)
             continue
         data = {"doctype": "Custom Field", "dt": doctype, "fieldname": name, "label": label,
                 "fieldtype": kind, "insert_after": after if meta.get_field(after) else ""}

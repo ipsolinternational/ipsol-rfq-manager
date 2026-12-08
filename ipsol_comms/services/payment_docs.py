@@ -9,7 +9,8 @@
 import frappe
 from frappe.utils import add_days, flt, getdate, nowdate
 
-from ipsol_comms.services.payment_terms import ORDER_LINK, PAYMENT_DOCTYPE, advance_figures  # noqa: F401
+from ipsol_comms.services.payment_terms import (  # noqa: F401
+    AT_READINESS, FULL_ADVANCE, ORDER_LINK, PAYMENT_DOCTYPE, advance_figures)
 
 
 # ------------------------------------------------------------------ shared
@@ -80,8 +81,10 @@ def validate_advance(doc):
         doc.order_amount = so.grand_total
         doc.payment_method = so.get("custom_payment_method")
         doc.our_bank_account = doc.our_bank_account or so.get("custom_our_bank_account")
-        if doc.is_new() and doc.payment_method == "100% Advance (TT)":
+        if doc.is_new() and doc.payment_method in FULL_ADVANCE:
             doc.advance_percent = 100
+    if doc.get("payment_method") == AT_READINESS and doc.get("material_ready_on") and not doc.advance_due_date:
+        doc.advance_due_date = doc.material_ready_on   # due once the goods are ready
     advance, balance, outstanding, status = advance_figures(
         doc.order_amount, doc.advance_percent, doc.advance_received, doc.balance_received)
     doc.advance_amount, doc.balance_amount, doc.outstanding = advance, balance, outstanding
@@ -101,7 +104,7 @@ def create_for_order(so, method=None):
         if frappe.db.exists(doctype, {"sales_order": so.name}):
             return
         doc = frappe.get_doc({"doctype": doctype, "sales_order": so.name})
-        if doctype == "Advance Payment":
+        if doctype == "Advance Payment" and so.get("custom_payment_method") != AT_READINESS:
             doc.advance_due_date = add_days(nowdate(), 7)
         doc.flags.ignore_permissions = True
         doc.insert()
