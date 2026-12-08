@@ -73,7 +73,8 @@
   {
    "fieldname": "subject",
    "label": "Subject",
-   "fieldtype": "Data"
+   "fieldtype": "Data",
+   "length": 255
   },
   {
    "fieldname": "body_html",
@@ -168,5 +169,6 @@
    "create": 0
   }
  ],
- "autoname": "field:unique_key"
+ "autoname": "field:unique_key",
+ "modified": "2026-12-08 15:30:00.000000"
 }

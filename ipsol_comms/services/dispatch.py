@@ -66,12 +66,27 @@ def default_sender_account(company):
     return {"account": name, "email": required_company_rfq_sender(company)} if name else None
 
 
+def _render_subject_template(doc, text):
+    """Fill {{ field }} placeholders an RFQ subject may carry (ERPNext email
+    templates use them); never leave raw template code in a supplier's subject."""
+    if "{{" not in text and "{%" not in text:
+        return text
+    context = {k: v for k, v in doc.as_dict().items()
+               if isinstance(v, (str, int, float)) or v is None}
+    try:
+        text = frappe.render_template(text, context, restrict_globals=True)
+    except Exception:
+        text = re.sub(r"\{\{.*?\}\}|\{%.*?%\}", "", text)
+    return re.sub(r"\s+", " ", text).strip(" -–|")
+
+
 def _rfq_subject(doc):
     ref = str(doc.get("custom_internal_rfq_no") or doc.name)
     subject = str(doc.get("subject") or "Request for Quotation").strip()
+    subject = _render_subject_template(doc, subject) or "Request for Quotation"
     if ref.lower() not in subject.lower():
         subject = f"RFQ #{ref} - {subject}"
-    return subject[:220]
+    return subject[:240]
 
 
 def _body_html(doc, supplier):
