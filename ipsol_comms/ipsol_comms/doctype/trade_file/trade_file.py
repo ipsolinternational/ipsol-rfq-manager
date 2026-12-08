@@ -1,16 +1,15 @@
 import frappe
 from frappe.model.document import Document
-from frappe.model.naming import make_autoname
-from frappe.utils import nowdate
+
+from ipsol_comms.services.case_status import case_no_from_opportunity
 
 
 class TradeFile(Document):
     def autoname(self):
-        existing = (self.case_no or "").strip()
-        if existing:
-            if frappe.db.exists("Trade File", existing):
-                frappe.throw(f"Case number {existing} is already used.")
-            self.name = existing
-            return
-        # One series shared by IPSOL and NIKEON: 26-01130, 26-01131 ...
-        self.name = make_autoname(f"{nowdate()[2:4]}-.#####", doc=self)
+        number = (self.case_no or "").strip() or case_no_from_opportunity(self.opportunity)
+        if not number:
+            frappe.throw("A case needs its Opportunity.")
+        if frappe.db.exists("Trade File", number):
+            frappe.throw(f"Case number {number} is already used.")
+        self.case_no = number
+        self.name = number

@@ -71,7 +71,8 @@ def opportunity_for(doc, depth=0):
 
 # ------------------------------------------------------------------ case no.
 def ensure_trade_file(opp, existing_no=None):
-    """Give the Opportunity its case number (Trade File) once."""
+    """Give the Opportunity its case number (Trade File) once: the number of
+    CRM-OPP-2026-00120 is 2026-00120."""
     if isinstance(opp, str):
         opp = frappe.get_doc("Opportunity", opp)
     if opp.get("custom_case_no"):
@@ -231,16 +232,9 @@ def on_document_event(doc, method=None):
     _safe(run)
 
 
-def case_series_ready():
-    """New case numbers start only once the shared series is set in settings,
-    so they continue the existing manual numbering instead of 26-00001."""
-    return bool(frappe.db.get_value("Series", f"{nowdate()[2:4]}-", "name"))
-
-
 def on_opportunity_insert(doc, method=None):
     def run():
-        if case_series_ready():
-            ensure_trade_file(doc)
+        ensure_trade_file(doc)
         recompute(doc.name, source=("Opportunity", doc.name))
     _safe(run)
 
@@ -289,6 +283,14 @@ def initialize_all():
     frappe.db.commit()
 
 
+def assign_all_case_numbers():
+    """One-time: every existing Opportunity gets its case number."""
+    for name in frappe.get_all("Opportunity", filters={"custom_case_no": ["is", "not set"]},
+                               pluck="name", order_by="creation asc", limit=0):
+        _safe(ensure_trade_file, name)
+    frappe.db.commit()
+
+
 # ------------------------------------------------------------ user actions
 def _writable(opportunity):
     doc = frappe.get_doc("Opportunity", opportunity)
@@ -318,11 +320,8 @@ def reopen_case(opportunity, reason=None):
 
 
 @frappe.whitelist()
-def create_case_number(opportunity, existing_no=None):
-    doc = _writable(opportunity)
-    if existing_no and frappe.db.exists("Trade File", existing_no.strip()):
-        frappe.throw(f"Case number {existing_no} is already used.")
-    return ensure_trade_file(doc, existing_no)
+def create_case_number(opportunity):
+    return ensure_trade_file(_writable(opportunity))
 
 
 @frappe.whitelist()

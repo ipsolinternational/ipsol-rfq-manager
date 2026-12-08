@@ -54,13 +54,9 @@ frappe.ui.form.on("Opportunity", {
                         .then(() => frm.reload_doc()), __("Case"));
             }
             if (!frm.doc.custom_case_no) {
-                frm.add_custom_button(__("Give Case Number"), () => frappe.prompt(
-                    [{fieldname: "existing_no", fieldtype: "Data", label: __("Existing case no. (optional)"),
-                      description: __("For an older inquiry that already has a number, e.g. 26-01086. Leave empty for the next number.")}],
-                    v => frappe.call({method: "ipsol_comms.services.cases.create_case_number",
-                                      args: {opportunity: frm.doc.name, existing_no: v.existing_no}})
-                        .then(() => frm.reload_doc()),
-                    __("Case Number")), __("Case"));
+                frm.add_custom_button(__("Give Case Number"), () =>
+                    frappe.call({method: "ipsol_comms.services.cases.create_case_number",
+                                 args: {opportunity: frm.doc.name}}).then(() => frm.reload_doc()), __("Case"));
             }
         }
         if (frm.is_new() || !window.ipsolComms) return;

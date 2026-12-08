@@ -58,7 +58,7 @@ def test_phase1_wiring():
         assert needle in hooks
     setup = (ROOT / "setup.py").read_text()
     for needle in ("custom_case_status", "IPSOL Case Status Log", "ensure_trade_file_dimension",
-                   "Consignee", "Notify Party", "Inter-company Sales - IPSOL", "ensure_case_setup()"):
+                   "Consignee", "Notify Party", "Inter-company Sales - IPSOL", "ensure_case_setup()", "assign_case_numbers_once"):
         assert needle in setup
     tf = json.loads((ROOT / "ipsol_comms/doctype/trade_file/trade_file.json").read_text())
     assert tf["name"] == "Trade File" and tf["naming_rule"] == "By script"
@@ -66,3 +66,9 @@ def test_phase1_wiring():
     assert log["istable"] == 1
     js = (ROOT / "public/js/opportunity.js").read_text()
     assert "set_case_exit" in js and "case_summary" in js and "renderCustomer" in js
+
+
+def test_case_number_is_the_opportunity_number():
+    from ipsol_comms.services.case_status import case_no_from_opportunity
+    assert case_no_from_opportunity("CRM-OPP-2026-00120") == "2026-00120"
+    assert case_no_from_opportunity("CRM-OPP-2027-00001") == "2027-00001"

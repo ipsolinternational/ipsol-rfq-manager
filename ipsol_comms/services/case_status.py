@@ -9,6 +9,17 @@ set by hand with a reason; Offer Expired is set automatically. A later
 forward step (for example a Sales Order after "Lost") reopens the case.
 """
 
+import re
+
+
+def case_no_from_opportunity(opportunity):
+    """CRM-OPP-2026-00120 -> 2026-00120 (its PI is PI-2026-00120, its CI CI-2026-00120)."""
+    match = re.search(r"(\d{4})-(\d+)$", opportunity or "")
+    if match:
+        return f"{match.group(1)}-{match.group(2)}"
+    return re.sub(r"^[A-Za-z]+-[A-Za-z]+-", "", opportunity or "") or None
+
+
 STAGES = (
     "New Inquiry",          # 1 Opportunity created
     "Under Review",         # 2 owner, customer RFQ no. and deadline present

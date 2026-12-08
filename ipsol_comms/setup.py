@@ -295,9 +295,18 @@ def initialize_case_status_once():
                    enqueue_after_commit=True)
 
 
+def assign_case_numbers_once():
+    flag = "ipsol_comms_case_numbers_from_opportunity"
+    if frappe.db.get_default(flag):
+        return
+    frappe.db.set_default(flag, "1")
+    frappe.enqueue("ipsol_comms.services.cases.assign_all_case_numbers", queue="long", timeout=3600,
+                   enqueue_after_commit=True)
+
+
 def ensure_case_setup():
     for step in (ensure_address_types, hide_legacy_rfq_progress, ensure_trade_accounts,
-                 ensure_trade_file_dimension, initialize_case_status_once):
+                 ensure_trade_file_dimension, assign_case_numbers_once, initialize_case_status_once):
         try:
             step()
         except Exception:
