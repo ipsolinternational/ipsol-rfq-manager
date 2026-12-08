@@ -9,6 +9,18 @@ import frappe
 
 from ipsol_comms.services.history import initialize_history
 
+# Read-only / hidden / list settings for the case fields (applied on creation).
+CASE_FIELD_PROPS = {
+    "custom_case_no": dict(read_only=1, no_copy=1, in_standard_filter=1, bold=1),
+    "custom_case_status": dict(read_only=1, no_copy=1, in_list_view=1, in_standard_filter=1,
+                               default="New Inquiry"),
+    "custom_case_status_since": dict(read_only=1, no_copy=1),
+    "custom_case_reason": dict(read_only=1, no_copy=1),
+    "custom_case_exit": dict(hidden=1, read_only=1, no_copy=1),
+    "custom_case_exit_rank": dict(hidden=1, read_only=1, no_copy=1),
+    "custom_case_history": dict(read_only=1, no_copy=1),
+}
+
 
 FIELD_SPECS = {
     "Opportunity": [
@@ -21,6 +33,14 @@ FIELD_SPECS = {
         ("custom_unread_emails", "Customer Unread Emails", "Int", "", "custom_emails_today"),
         ("custom_last_email_received", "Last Customer Email Received", "Datetime", "", "custom_unread_emails"),
         ("custom_ipsol_received_via", "Received Via Mailbox", "Link", "Email Account", "company"),
+        ("custom_case_no", "Case No.", "Link", "Trade File", "status"),
+        ("custom_case_status", "Case Status", "Select", "New Inquiry\nUnder Review\nUnder RFQ\nQuotations Receiving\nComparison Ready\nCosting Approved\nOffer Submitted\nUnder Negotiation\nPO Received (Won)\nPurchase Ordered\nShipped / In Transit\nDelivered\nInvoiced\nClosed - Paid\nLost\nDropped / No Bid\nOn Hold\nOffer Expired", "custom_case_no"),
+        ("custom_case_status_since", "Case Status Since", "Datetime", "", "custom_case_status"),
+        ("custom_case_reason", "Case Reason / Note", "Small Text", "", "custom_case_status_since"),
+        ("custom_case_exit", "Case Exit", "Select", "\nLost\nDropped / No Bid\nOn Hold", "custom_case_reason"),
+        ("custom_case_exit_rank", "Case Exit Stage", "Int", "", "custom_case_exit"),
+        ("custom_case_history_tab", "Case History", "Tab Break", "", "custom_customer_email_threads"),
+        ("custom_case_history", "Case History", "Table", "IPSOL Case Status Log", "custom_case_history_tab"),
     ],
     "Request for Quotation": [
         ("custom_internal_rfq_no", "Internal RFQ No", "Data", "", "transaction_date"),
@@ -98,6 +118,7 @@ def ensure_fields():
                 "doctype": "Custom Field", "dt": doctype, "fieldname": name,
                 "label": label, "fieldtype": kind, "insert_after": after if meta.get_field(after) else "",
             }
+            data.update(CASE_FIELD_PROPS.get(name, {}))
             if name == "custom_ipsol_creation_email":
                 data.update(read_only=1, no_copy=1, hidden=1)
             if name == "custom_ipsol_received_via":
@@ -184,6 +205,7 @@ def after_install():
     ensure_unread_filters()
     seed_settings()
     initialize_history()
+    ensure_case_setup()
 
 
 def after_migrate():
@@ -193,3 +215,90 @@ def after_migrate():
     ensure_unread_filters()
     seed_settings()
     initialize_history()
+    ensure_case_setup()
+
+
+# Accounts the blueprint needs that the existing charts do not have.
+# (company abbr, account name, parent group, account type, currency)
+TRADE_ACCOUNTS = [
+    ("NGT", "Inter-company Sales - IPSOL", "Trading Revenue", "", ""),
+    ("NGT", "Inter-company Receivable - IPSOL", "Accounts Receivable", "Receivable", "USD"),
+    ("NGT", "Commission Receivable - USD", "Accounts Receivable", "Receivable", "USD"),
+    ("NGT", "LC Margin Deposits", "Trade & Logistics Advances", "", ""),
+    ("IPSOL", "Inter-company Purchases - NIKEON", "Trading Direct Costs", "", ""),
+    ("IPSOL", "Inter-company Payable - NIKEON", "Accounts Payable", "Payable", "USD"),
+    ("IPSOL", "Commission Receivable - USD", "Accounts Receivable", "Receivable", "USD"),
+    ("IPSOL", "LC Margin Deposits", "Trade & Logistics Advances", "", ""),
+]
+
+
+def ensure_trade_accounts():
+    """Add missing ledger accounts; never rename, move or delete any."""
+    for abbr, account_name, parent, account_type, currency in TRADE_ACCOUNTS:
+        company = frappe.db.get_value("Company", {"abbr": abbr}, "name")
+        if not company:
+            continue
+        if frappe.db.exists("Account", {"account_name": account_name, "company": company}):
+            continue
+        parent_name = frappe.db.get_value("Account", {"account_name": parent, "company": company,
+                                                      "is_group": 1}, "name")
+        if not parent_name:
+            continue
+        doc = frappe.get_doc({"doctype": "Account", "account_name": account_name, "company": company,
+                              "parent_account": parent_name, "is_group": 0})
+        if account_type:
+            doc.account_type = account_type
+        if currency:
+            doc.account_currency = currency
+        try:
+            doc.insert(ignore_permissions=True)
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms could not add account {account_name} ({abbr})")
+
+
+def ensure_trade_file_dimension():
+    """Profit per case: the case number is an accounting dimension."""
+    if frappe.db.exists("Accounting Dimension", {"document_type": "Trade File"}):
+        return
+    frappe.get_doc({"doctype": "Accounting Dimension", "document_type": "Trade File"}).insert(
+        ignore_permissions=True)
+
+
+def ensure_address_types():
+    """Consignee and Notify Party addresses for shipping documents."""
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+    field = frappe.get_meta("Address", cached=False).get_field("address_type")
+    options = [o for o in (field.options or "").split("\n") if o]
+    missing = [o for o in ("Consignee", "Notify Party") if o not in options]
+    if missing:
+        make_property_setter("Address", "address_type", "options", "\n".join(options + missing), "Text")
+        frappe.clear_cache(doctype="Address")
+
+
+def hide_legacy_rfq_progress():
+    """The automatic Case Status replaces the manual RFQ Progress field."""
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+
+    field = frappe.get_meta("Opportunity", cached=False).get_field("custom_rfq_progress")
+    if field and not field.hidden:
+        make_property_setter("Opportunity", "custom_rfq_progress", "hidden", 1, "Check")
+        make_property_setter("Opportunity", "custom_rfq_progress", "in_list_view", 0, "Check")
+
+
+def initialize_case_status_once():
+    flag = "ipsol_comms_case_status_initialized"
+    if frappe.db.get_default(flag):
+        return
+    frappe.db.set_default(flag, "1")
+    frappe.enqueue("ipsol_comms.services.cases.initialize_all", queue="long", timeout=3600,
+                   enqueue_after_commit=True)
+
+
+def ensure_case_setup():
+    for step in (ensure_address_types, hide_legacy_rfq_progress, ensure_trade_accounts,
+                 ensure_trade_file_dimension, initialize_case_status_once):
+        try:
+            step()
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms setup step {step.__name__} failed")

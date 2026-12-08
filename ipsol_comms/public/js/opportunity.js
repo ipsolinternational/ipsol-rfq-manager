@@ -1,5 +1,68 @@
+const IPSOL_CASE_EXITS = ["Lost", "Dropped / No Bid", "On Hold"];
+
+function ipsolCaseProgress(frm) {
+    if (frm.is_new()) return;
+    frappe.call({method: "ipsol_comms.services.cases.case_summary", args: {opportunity: frm.doc.name}})
+        .then(r => {
+            const s = r.message;
+            if (!s) return;
+            const esc = frappe.utils.escape_html;
+            const exitNow = IPSOL_CASE_EXITS.includes(s.status) || s.status === "Offer Expired";
+            const steps = s.stages.map((name, i) => {
+                const n = i + 1;
+                const state = n < s.rank ? "done" : (n === s.rank ? "now" : "next");
+                return `<span class="ipsol-case-step ${state}" title="${esc(name)}">${n}. ${esc(name)}</span>`;
+            }).join("");
+            const since = s.since ? ` · since ${frappe.datetime.str_to_user(s.since)}` : "";
+            const badge = exitNow ? `<span class="ipsol-case-exit">${esc(s.status)}</span>` : "";
+            const reason = s.reason && exitNow ? `<div class="ipsol-case-reason">${esc(s.reason)}</div>` : "";
+            frm.dashboard.set_headline(
+                `<div class="ipsol-case"><div class="ipsol-case-head"><b>${esc(s.case_no || "No case no.")}</b>` +
+                ` · Case status: <b>${esc(s.status)}</b>${since} ${badge}</div>` +
+                `<div class="ipsol-case-steps">${steps}</div>${reason}</div>`);
+        });
+}
+
+function ipsolCaseExit(frm, status) {
+    const d = new frappe.ui.Dialog({
+        title: __("Mark case: {0}", [status]),
+        fields: [{fieldname: "reason", fieldtype: "Small Text", reqd: 1,
+                  label: status === "On Hold" ? __("Reason and review date") : __("Reason"),
+                  description: status === "Lost" ? __("Price, delivery, specs or competitor; add the competitor price if known.") : ""}],
+        primary_action_label: __("Save"),
+        primary_action(values) {
+            frappe.call({method: "ipsol_comms.services.cases.set_case_exit",
+                         args: {opportunity: frm.doc.name, exit_status: status, reason: values.reason}})
+                .then(() => { d.hide(); frm.reload_doc(); });
+        }
+    });
+    d.show();
+}
+
 frappe.ui.form.on("Opportunity", {
     refresh(frm) {
+        ipsolCaseProgress(frm);
+        if (!frm.is_new()) {
+            const status = frm.doc.custom_case_status;
+            IPSOL_CASE_EXITS.forEach(s => {
+                if (status !== s) frm.add_custom_button(__(s === "On Hold" ? "Put On Hold" : "Mark " + s),
+                    () => ipsolCaseExit(frm, s), __("Case"));
+            });
+            if (IPSOL_CASE_EXITS.includes(status)) {
+                frm.add_custom_button(__("Reopen Case"), () =>
+                    frappe.call({method: "ipsol_comms.services.cases.reopen_case", args: {opportunity: frm.doc.name}})
+                        .then(() => frm.reload_doc()), __("Case"));
+            }
+            if (!frm.doc.custom_case_no) {
+                frm.add_custom_button(__("Give Case Number"), () => frappe.prompt(
+                    [{fieldname: "existing_no", fieldtype: "Data", label: __("Existing case no. (optional)"),
+                      description: __("For an older inquiry that already has a number, e.g. 26-01086. Leave empty for the next number.")}],
+                    v => frappe.call({method: "ipsol_comms.services.cases.create_case_number",
+                                      args: {opportunity: frm.doc.name, existing_no: v.existing_no}})
+                        .then(() => frm.reload_doc()),
+                    __("Case Number")), __("Case"));
+            }
+        }
         if (frm.is_new() || !window.ipsolComms) return;
         frm.add_custom_button(__("Compose Customer Email"), () =>
             window.ipsolComms.compose(frm,"Opportunity",null,null,"new"), __("Communication"));
@@ -9,4 +72,10 @@ frappe.ui.form.on("Opportunity", {
             window.ipsolComms.assign("Opportunity",frm.doc.name), __("Management"));
         if (!frm.is_dirty()) window.ipsolComms.renderCustomer(frm);
     }
+});
+
+frappe.realtime.on("ipsol_case_status", data => {
+    const frm = window.cur_frm;
+    if (frm && frm.doctype === "Opportunity" && frm.doc.name === data.opportunity && !frm.is_dirty())
+        frm.reload_doc();
 });

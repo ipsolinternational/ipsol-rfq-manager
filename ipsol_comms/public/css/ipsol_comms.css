@@ -195,3 +195,13 @@ body.ipsol-wide-view .container.page-body { max-width:100% !important; }
 .ipsol-comms .ipsol-sup-conv .ipsol-split-reader { overflow-y:auto; }
 .ipsol-comms .ipsol-sup-conv .ipsol-split-head { position:sticky; top:0; z-index:1; background:var(--card-bg,#fff); padding-bottom:6px; border-bottom:1px solid var(--border-color,#eef1f5); }
 @container (max-width:520px){ .ipsol-comms .ipsol-sup-conv .ipsol-split-panes { height:auto; } }
+
+/* Case progress on the Opportunity form */
+.ipsol-case{font-size:12px;line-height:1.5}
+.ipsol-case-head{margin-bottom:6px}
+.ipsol-case-steps{display:flex;flex-wrap:wrap;gap:4px}
+.ipsol-case-step{padding:2px 8px;border-radius:10px;border:1px solid var(--border-color);color:var(--text-muted);white-space:nowrap}
+.ipsol-case-step.done{background:var(--green-50,#e9f7ef);border-color:var(--green-300,#8fd3a8);color:var(--green-700,#1e7a45)}
+.ipsol-case-step.now{background:var(--blue-500,#2f80ed);border-color:var(--blue-500,#2f80ed);color:#fff;font-weight:600}
+.ipsol-case-exit{margin-left:6px;padding:2px 8px;border-radius:10px;background:var(--red-50,#fdecec);color:var(--red-600,#c0392b);font-weight:600}
+.ipsol-case-reason{margin-top:4px;color:var(--text-muted)}

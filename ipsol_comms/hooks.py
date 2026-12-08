@@ -4,7 +4,7 @@ app_publisher = "IPSOL International"
 app_description = "Company-aware CRM/RFQ email conversations, supplier invitations, reminders and manager dashboard"
 app_email = ""
 app_license = "MIT"
-app_version = "0.4.5"
+from ipsol_comms import __version__ as app_version  # one version for assets and the app
 required_apps = ["erpnext"]
 
 # Never overwrite a standard DocType implementation; extend the RFQ method needed
@@ -13,6 +13,10 @@ extend_doctype_class = {
     "Request for Quotation": ["ipsol_comms.rfq_extension.EmailOnlyRFQMixin"]
 }
 
+_CASE = "ipsol_comms.services.cases"
+_case_events = {"on_submit": f"{_CASE}.on_document_event", "on_cancel": f"{_CASE}.on_document_event"}
+_case_filled = dict(_case_events, validate=f"{_CASE}.fill_trade_file")
+
 doc_events = {
     "Communication": {
         "after_insert": "ipsol_comms.services.matching.capture_creation_email",
@@ -20,18 +24,40 @@ doc_events = {
     },
     "Opportunity": {
         "before_insert": "ipsol_comms.services.intake.set_company_from_mailbox",
-        "after_insert": "ipsol_comms.services.matching.remember_new_opportunity",
-        "on_update": "ipsol_comms.services.matching.on_opportunity_change"
+        "before_validate": f"{_CASE}.protect_case_fields",
+        "after_insert": ["ipsol_comms.services.matching.remember_new_opportunity",
+                         f"{_CASE}.on_opportunity_insert"],
+        "on_update": ["ipsol_comms.services.matching.on_opportunity_change",
+                      f"{_CASE}.on_opportunity_update"],
     },
     "Request for Quotation": {
-        "validate": "ipsol_comms.services.dispatch.set_company_sender",
+        "validate": ["ipsol_comms.services.dispatch.set_company_sender", f"{_CASE}.fill_trade_file"],
         "on_update": "ipsol_comms.services.matching.on_rfq_change",
-        "on_update_after_submit": "ipsol_comms.services.matching.on_rfq_change",
+        "on_update_after_submit": ["ipsol_comms.services.matching.on_rfq_change",
+                                   f"{_CASE}.on_document_event"],
+        "on_submit": f"{_CASE}.on_document_event",
+        "on_cancel": f"{_CASE}.on_document_event",
     },
+    "Supplier Quotation": dict(_case_filled, after_insert=f"{_CASE}.on_document_event",
+                               on_trash=f"{_CASE}.on_document_event"),
+    "Quotation": dict(_case_filled, on_update_after_submit=f"{_CASE}.on_document_event"),
+    "Sales Order": _case_filled,
+    "Purchase Order": _case_filled,
+    "Delivery Note": _case_filled,
+    "Sales Invoice": _case_filled,
+    "Purchase Invoice": _case_filled,
+    "Payment Entry": _case_events,
+    "ToDo": {"after_insert": f"{_CASE}.on_todo_insert"},
+    "IPSOL Conversation Link": {"after_insert": f"{_CASE}.on_conversation_link"},
     "Supplier": {
         "validate": "ipsol_comms.services.suppliers.validate_supplier"
     },
 }
+
+# The case number (Trade File) is an accounting dimension; these documents get
+# the field too, so it flows from the Opportunity to every later document.
+accounting_dimension_doctypes = ["Quotation", "Quotation Item", "Request for Quotation",
+                                 "Supplier Quotation"]
 
 after_install = "ipsol_comms.setup.after_install"
 after_migrate = "ipsol_comms.setup.after_migrate"
@@ -44,6 +70,7 @@ override_whitelisted_methods = {
 
 doctype_js = {
     "Opportunity": "public/js/opportunity.js",
+    "Trade File": "public/js/trade_file.js",
     "Request for Quotation": "public/js/rfq.js",
 }
 doctype_list_js = {
@@ -56,7 +83,8 @@ app_include_js = f"/assets/ipsol_comms/js/shared.js?v={app_version}"
 app_include_css = f"/assets/ipsol_comms/css/ipsol_comms.css?v={app_version}"
 
 scheduler_events = {
-    "daily": ["ipsol_comms.services.matching.reset_previous_day_counts"],
+    "daily": ["ipsol_comms.services.matching.reset_previous_day_counts",
+              "ipsol_comms.services.cases.daily_refresh"],
     "cron": {
         "*/5 * * * *": [
             "ipsol_comms.services.dispatch.process_queue",

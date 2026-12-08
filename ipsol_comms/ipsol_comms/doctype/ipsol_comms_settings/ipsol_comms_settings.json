@@ -54,6 +54,17 @@
    "fieldtype": "Check",
    "default": "1",
    "description": "On: emails from any company's mailboxes (for example IPSOL and its trading arm Nikeon) can be linked, opened and answered on either company's Opportunities and RFQs. Off: each mailbox only serves its own company."
+  },
+  {
+   "fieldname": "case_section",
+   "label": "Case Numbers",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "next_case_number",
+   "label": "Next Case Number",
+   "fieldtype": "Int",
+   "description": "The number the next new inquiry gets in this year's shared IPSOL/NIKEON series, e.g. 1130 gives 26-01130. Only moves the series forward; numbers already used are never given again."
   }
  ],
  "permissions": [
@@ -63,5 +74,6 @@
    "write": 1,
    "create": 1
   }
- ]
+ ],
+ "modified": "2026-12-08 19:00:00.000000"
 }

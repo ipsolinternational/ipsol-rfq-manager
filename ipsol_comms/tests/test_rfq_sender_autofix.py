@@ -12,7 +12,7 @@ def test_stale_rfq_sender_is_corrected_not_blocking():
 
 def test_rfq_validate_hook_and_form_replace_stale_sender():
     hooks = (ROOT / "hooks.py").read_text()
-    assert '"validate": "ipsol_comms.services.dispatch.set_company_sender"' in hooks
+    assert '"validate": ["ipsol_comms.services.dispatch.set_company_sender"' in hooks
     js = (ROOT / "public" / "js" / "rfq.js").read_text()
     assert "frm.doc.custom_ipsol_sender_account !== result.message.account" in js
     assert "if (frm.doc.custom_ipsol_sender_account) return;" not in js

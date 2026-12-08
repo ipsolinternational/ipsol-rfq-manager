@@ -1,0 +1,84 @@
+"""Case status rules for an Opportunity (one inquiry = one case).
+
+Pure logic, no Frappe imports, so it can be unit-tested. services/cases.py
+collects the facts from the documents and stores the result.
+
+The status only moves forward through STAGES as employees create, submit or
+send the next document. Exit statuses (Lost, Dropped / No Bid, On Hold) are
+set by hand with a reason; Offer Expired is set automatically. A later
+forward step (for example a Sales Order after "Lost") reopens the case.
+"""
+
+STAGES = (
+    "New Inquiry",          # 1 Opportunity created
+    "Under Review",         # 2 owner, customer RFQ no. and deadline present
+    "Under RFQ",            # 3 RFQ submitted to suppliers
+    "Quotations Receiving", # 4 first supplier offer recorded
+    "Comparison Ready",     # 5 all suppliers answered, or supplier deadline passed with offers
+    "Costing Approved",     # 6 costing / quotation approved (Phase 2)
+    "Offer Submitted",      # 7 Quotation submitted to the customer
+    "Under Negotiation",    # 8 customer replied after the offer, or a revised offer
+    "PO Received (Won)",    # 9 Sales Order submitted
+    "Purchase Ordered",     # 10 Purchase Order submitted
+    "Shipped / In Transit", # 11 Shipment File shipped (Phase 4)
+    "Delivered",            # 12 Delivery Note submitted
+    "Invoiced",             # 13 Sales Invoice submitted
+    "Closed - Paid",        # 14 invoices fully paid
+)
+MANUAL_EXITS = ("Lost", "Dropped / No Bid", "On Hold")
+EXPIRED = "Offer Expired"
+ALL_STATUSES = STAGES + MANUAL_EXITS + (EXPIRED,)
+FINAL = {"Closed - Paid", "Lost", "Dropped / No Bid"}
+
+
+def rank_of(status):
+    return STAGES.index(status) + 1 if status in STAGES else 0
+
+
+def stage_rank(f):
+    """Highest stage the documents prove. `f` is a dict of facts."""
+    rank = 1
+    if f.get("has_owner") and f.get("has_rfq_no") and f.get("has_deadline"):
+        rank = 2
+    if f.get("rfqs_submitted"):
+        rank = 3
+    if f.get("offers"):
+        rank = 4
+    if f.get("offers") and f.get("comparison_ready"):
+        rank = 5
+    if f.get("costing_approved"):
+        rank = max(rank, 6)
+    if f.get("quotes_submitted"):
+        rank = 7
+    if f.get("quotes_submitted") and f.get("negotiation"):
+        rank = 8
+    for key, value in (("so_submitted", 9), ("po_submitted", 10), ("shipped", 11),
+                       ("delivered", 12), ("invoiced", 13)):
+        if f.get(key):
+            rank = max(rank, value)
+    if f.get("invoiced") and f.get("paid"):
+        rank = 14
+    return rank
+
+
+def decide(f):
+    """Return (rank, status) for the facts, applying exits."""
+    rank = stage_rank(f)
+    exit_status = f.get("manual_exit")
+    if exit_status in MANUAL_EXITS and rank <= int(f.get("manual_exit_rank") or 0):
+        return rank, exit_status
+    if f.get("erp_lost") and rank < 9:
+        return rank, "Lost"
+    if rank in (7, 8) and f.get("quote_valid_till") and f.get("today") \
+            and str(f["quote_valid_till"]) < str(f["today"]):
+        return rank, EXPIRED
+    return rank, STAGES[rank - 1]
+
+
+def comparison_ready(rows, deadline_passed):
+    """rows: [(response_status, quote_status)] for one submitted RFQ."""
+    if not rows:
+        return False
+    answered = [r for r in rows
+                if (r[0] and r[0] != "Awaiting Reply") or (r[1] == "Received")]
+    return len(answered) == len(rows) or bool(deadline_passed)
