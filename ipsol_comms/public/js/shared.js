@@ -1472,6 +1472,24 @@
             to: qfrm.doc.contact_email || "", body, attachments: [file]});
     }
 
-    window.ipsolComms={renderQuotationConversation,sendOffer,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
+    async function sendProforma(sofrm) {
+        const file = await call("orders.proforma_pdf", {sales_order: sofrm.doc.name});
+        if (!file.opportunity) {
+            frappe.msgprint(__("This order has no Opportunity, so use the normal Email button to send {0}.", [file.number]));
+            return;
+        }
+        const opp = await frappe.db.get_doc("Opportunity", file.opportunity);
+        const proxy = Object.create(sofrm);
+        proxy.doc = opp; proxy.is_new = () => false; proxy.is_dirty = () => false;
+        const ref = sofrm.doc.po_no ? ` - Your PO No. ${sofrm.doc.po_no}` : "";
+        const body = `<p>Dear ${esc(sofrm.doc.contact_display || "Sir / Madam")},</p>` +
+            `<p>Thank you for your valued order${sofrm.doc.po_no ? " " + esc(sofrm.doc.po_no) : ""}. ` +
+            `Please find attached our proforma invoice <b>${esc(file.number)}</b>.</p>`;
+        compose(proxy, "Opportunity", null, null, "new", null, {
+            subject: `Proforma Invoice ${file.number}${ref}`, to: sofrm.doc.contact_email || "", body,
+            attachments: [file]});
+    }
+
+    window.ipsolComms={renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
         classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc};
 })();

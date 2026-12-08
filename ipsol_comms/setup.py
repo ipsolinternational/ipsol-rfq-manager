@@ -207,6 +207,7 @@ def after_install():
     initialize_history()
     ensure_case_setup()
     ensure_phase2()
+    ensure_phase3()
 
 
 def after_migrate():
@@ -218,6 +219,7 @@ def after_migrate():
     initialize_history()
     ensure_case_setup()
     ensure_phase2()
+    ensure_phase3()
 
 
 # Accounts the blueprint needs that the existing charts do not have.
@@ -506,3 +508,108 @@ def ensure_phase2():
             step()
         except Exception:
             frappe.log_error(title=f"IPSOL Comms Phase 2 setup step {step.__name__} failed")
+
+
+# ----------------------------------------------------------------- Phase 3
+_TERM_SPECS = [  # same fieldnames as on the Quotation, so they carry over to the order
+    ("custom_mtc", "MTC", "Data"), ("custom_marking_packing", "Marking & Packing", "Data"),
+    ("custom_validity", "Validity", "Data"), ("custom_payment_terms_text", "Payment Terms (printed)", "Data"),
+    ("custom_taxes_text", "Taxes", "Data"), ("custom_tolerance", "Tolerance of Dimension", "Data"),
+    ("custom_certificates", "Certificates", "Data"), ("custom_packing", "Packing", "Data"),
+    ("custom_documentation", "Documentation", "Small Text"),
+    ("custom_general_conditions", "General Conditions", "Small Text"),
+    ("custom_bank_charges", "Bank Charges", "Small Text"), ("custom_additional_terms", "Additional Terms", "Small Text"),
+]
+
+
+def _chain(doctype, start_after, specs):
+    rows, after = [], start_after
+    for name, label, kind in specs:
+        rows.append((doctype, name, label, kind, "", after, {}))
+        after = name
+    return rows
+
+
+PHASE3_FIELDS = [
+    ("Sales Order", "custom_pi_no", "Proforma Invoice No.", "Data", "", "po_date",
+     {"read_only": 1, "no_copy": 1, "in_standard_filter": 1, "bold": 1,
+      "description": "Given on submit: PI-<case>-R00, R01 for an amended order."}),
+    ("Sales Order", "custom_customer_po_file", "Customer PO (file)", "Attach", "", "custom_pi_no", {}),
+    ("Sales Order", "custom_customer_ref", "Customer Reference (Your Ref.)", "Data", "", "custom_customer_po_file", {}),
+    ("Sales Order", "custom_customer_ref_date", "Customer RFQ Date", "Date", "", "custom_customer_ref", {}),
+    ("Sales Order", "custom_costing_sheet", "Costing Sheet", "Link", "Costing Sheet", "custom_customer_ref_date",
+     {"read_only": 1}),
+    ("Sales Order", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier",
+     "named_place", {}),
+    ("Sales Order", "custom_port_of_loading", "Port of Loading", "Data", "", "custom_shipment_mode", {}),
+    ("Sales Order", "custom_port_of_discharge", "Port of Discharge", "Data", "", "custom_port_of_loading", {}),
+    ("Sales Order", "custom_freight_amount", "Freight + Docs Charged", "Currency", "currency",
+     "custom_port_of_discharge", {}),
+    ("Sales Order", "custom_payment_section", "Payment & Shipping Parties", "Section Break", "", "terms", {}),
+    ("Sales Order", "custom_payment_method", "Payment Method", "Select",
+     "\n100% Advance (TT)\nAdvance + Balance before Shipment\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\nOpen Account",
+     "custom_payment_section", {}),
+    ("Sales Order", "custom_our_bank_account", "Our Bank Account (printed on PI)", "Link", "Bank Account",
+     "custom_payment_method", {"description": "Picked automatically by the order currency."}),
+    ("Sales Order", "custom_letter_of_credit", "Letter of Credit", "Link", "Letter of Credit",
+     "custom_our_bank_account", {}),
+    ("Sales Order", "custom_payment_col", "", "Column Break", "", "custom_letter_of_credit", {}),
+    ("Sales Order", "custom_bank_contract_no", "Customer Bank Contract No.", "Data", "", "custom_payment_col", {}),
+    ("Sales Order", "custom_bank_contract_date", "Bank Contract Date", "Date", "", "custom_bank_contract_no", {}),
+    ("Sales Order", "custom_customer_bank", "Customer's Bank (name, branch, address, SWIFT)", "Small Text", "",
+     "custom_bank_contract_date", {}),
+    ("Sales Order", "custom_parties_section", "", "Section Break", "", "custom_customer_bank", {}),
+    ("Sales Order", "custom_consignee", "Consignee", "Small Text", "", "custom_parties_section",
+     {"description": "For CAD / LC usually the customer's bank. Printed on the PI, invoice, packing list and BL/AWB."}),
+    ("Sales Order", "custom_parties_col", "", "Column Break", "", "custom_consignee", {}),
+    ("Sales Order", "custom_notify_party", "Notify Party", "Small Text", "", "custom_parties_col", {}),
+    ("Sales Order", "custom_so_terms_section", "Sales Terms & Conditions", "Section Break", "", "custom_notify_party",
+     {"description": "Carried over from the quotation."}),
+] + _chain("Sales Order", "custom_so_terms_section", _TERM_SPECS) + [
+    ("Sales Order Item", "custom_delivery", "Delivery", "Data", "", "qty", {"in_list_view": 1, "columns": 1}),
+]
+
+PI_FORMAT = "IPSOL Proforma Invoice"
+
+
+def ensure_phase3_fields():
+    for doctype, name, label, kind, options, after, extra in PHASE3_FIELDS:
+        meta = frappe.get_meta(doctype, cached=False)
+        existing = meta.get_field(name)
+        if existing:
+            if existing.fieldtype != kind:
+                frappe.throw(f"IPSOL Comms will not overwrite {doctype}.{name} ({existing.fieldtype} vs {kind}).")
+            continue
+        data = {"doctype": "Custom Field", "dt": doctype, "fieldname": name, "label": label,
+                "fieldtype": kind, "insert_after": after if meta.get_field(after) else ""}
+        if options:
+            data["options"] = options
+        data.update(extra)
+        frappe.get_doc(data).insert(ignore_permissions=True)
+    for doctype in {d for d, *_ in PHASE3_FIELDS}:
+        frappe.clear_cache(doctype=doctype)
+
+
+def ensure_pi_print_format():
+    import os
+
+    html = open(os.path.join(os.path.dirname(__file__), "print_formats", "quotation.html"), encoding="utf-8").read()
+    if frappe.db.exists("Print Format", PI_FORMAT):
+        if frappe.db.get_value("Print Format", PI_FORMAT, "html") != html:
+            frappe.db.set_value("Print Format", PI_FORMAT, "html", html)
+    else:
+        frappe.get_doc({"doctype": "Print Format", "name": PI_FORMAT, "doc_type": "Sales Order",
+                        "module": "IPSOL Comms", "standard": "No", "custom_format": 1,
+                        "print_format_type": "Jinja", "html": html, "disabled": 0}).insert(ignore_permissions=True)
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    make_property_setter("Sales Order", None, "default_print_format", PI_FORMAT, "Data", for_doctype=True)
+
+
+def ensure_phase3():
+    from ipsol_comms.services.orders import ensure_internal_parties
+
+    for step in (ensure_phase3_fields, ensure_pi_print_format, ensure_internal_parties):
+        try:
+            step()
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms Phase 3 setup step {step.__name__} failed")

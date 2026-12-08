@@ -1,4 +1,8 @@
 {%- set co = frappe.get_doc("Company", doc.company) -%}
+{%- set is_pi = doc.doctype == "Sales Order" -%}
+{%- set doc_title = "PROFORMA INVOICE" if is_pi else "QUOTATION" -%}
+{%- set doc_no = quotation_number(doc.custom_pi_no or doc.name) if is_pi else quotation_number(doc.name) -%}
+{%- set doc_date = doc.transaction_date -%}
 {%- set is_ngt = co.abbr == "NGT" -%}
 {%- set brand = "#1f3a5f" -%}
 {%- set accent = "#f28c28" if is_ngt else "#1f3a5f" -%}
@@ -63,13 +67,15 @@
   </tr></table>
 
   {%- endif %}
-  <div class="title">QUOTATION</div>
+  <div class="title">{{ doc_title }}</div>
 
   <table class="info"><tr>
     <td style="width:50%">
-      <span class="lbl">Quotation No.</span><span class="val">{{ quotation_number(doc.name) }}</span>
+      <span class="lbl">{{ "Proforma Invoice No." if is_pi else "Quotation No." }}</span><span class="val">{{ doc_no }}</span>
       <span class="lbl" style="margin-top:4px">Date</span><span class="val">{{ frappe.utils.formatdate(doc.transaction_date, "dd/MM/yyyy") }}</span>
       {%- if doc.valid_till %}&nbsp;&nbsp;<span class="lbl" style="display:inline">Valid till</span> <span class="val">{{ frappe.utils.formatdate(doc.valid_till, "dd/MM/yyyy") }}</span>{% endif %}
+      {%- if is_pi and doc.po_no %}<span class="lbl" style="margin-top:4px">Your PO No.</span><span class="val">{{ doc.po_no }}{% if doc.po_date %} &nbsp;dated {{ frappe.utils.formatdate(doc.po_date, "dd/MM/yyyy") }}{% endif %}</span>{% endif %}
+      {%- if is_pi %}{% set qtn = doc["items"][0].prevdoc_docname if doc["items"] else None %}{% if qtn %}<span class="lbl" style="margin-top:4px">Our Quotation No.</span><span class="val">{{ quotation_number(qtn) }}</span>{% endif %}{% endif %}
       {%- if doc.custom_customer_ref %}<span class="lbl" style="margin-top:4px">Your Ref.</span><span class="val">{{ doc.custom_customer_ref }}{% if doc.custom_customer_ref_date %} &nbsp;dated {{ frappe.utils.formatdate(doc.custom_customer_ref_date, "dd/MM/yyyy") }}{% endif %}</span>{% endif %}
     </td>
     <td>
@@ -80,7 +86,17 @@
     </td>
   </tr></table>
 
+  {%- if is_pi and (doc.custom_consignee or doc.custom_notify_party) %}
+  <table class="info" style="margin-top:6px"><tr>
+    {%- if doc.custom_consignee %}<td style="width:50%"><span class="lbl">Consignee</span>{{ doc.custom_consignee | replace("\n", "<br>") }}</td>{% endif %}
+    {%- if doc.custom_notify_party %}<td><span class="lbl">Notify Party</span>{{ doc.custom_notify_party | replace("\n", "<br>") }}</td>{% endif %}
+  </tr></table>
+  {%- endif %}
+  {%- if is_pi %}
+  <div class="intro">Dear Sir / Madam,<br>Thank you for your valued order. Please find below our proforma invoice for the following goods:</div>
+  {%- else %}
   <div class="intro">Dear Sir / Madam,<br>We sincerely thank you for the opportunity to participate in your esteemed inquiry. With reference to the subject requirement, we are pleased to submit our most competitive offer as follows:</div>
+  {%- endif %}
 
   <table class="items">
     <thead><tr>
@@ -116,6 +132,19 @@
     </td>
   </tr></table>
 
+  {%- if is_pi and doc.custom_our_bank_account %}
+  {%- set bank = frappe.get_doc("Bank Account", doc.custom_our_bank_account) -%}
+  <table class="terms" style="margin-top:10px">
+    <tr><td class="th" colspan="2">Bank Details for Payment</td></tr>
+    <tr><td class="tk">Beneficiary</td><td>{{ co.company_name }}</td></tr>
+    <tr><td class="tk">Bank</td><td>{{ bank.bank }}{% if bank.branch_code %}, Branch {{ bank.branch_code }}{% endif %}</td></tr>
+    {%- if bank.bank_account_no %}<tr><td class="tk">Account No.</td><td>{{ bank.bank_account_no }}</td></tr>{% endif %}
+    {%- if bank.iban %}<tr><td class="tk">IBAN</td><td>{{ bank.iban }}</td></tr>{% endif %}
+    {%- set swift = frappe.db.get_value("Bank", bank.bank, "swift_number") %}{% if swift %}<tr><td class="tk">SWIFT</td><td>{{ swift }}</td></tr>{% endif %}
+    <tr><td class="tk">Currency</td><td>{{ doc.currency }}</td></tr>
+    {%- if doc.custom_payment_method %}<tr><td class="tk">Payment</td><td>{{ doc.custom_payment_method }}{% if doc.custom_letter_of_credit %} &middot; LC No. {{ doc.custom_letter_of_credit }}{% endif %}{% if doc.custom_bank_contract_no %} &middot; Bank Contract No. {{ doc.custom_bank_contract_no }}{% endif %}</td></tr>{% endif %}
+  </table>
+  {%- endif %}
   {%- set terms = print_terms(doc) -%}
   {%- if terms %}
   <table class="terms">
@@ -127,5 +156,5 @@
   {%- endif %}
 
   {%- if use_lh and lh_footer %}<div class="hidden-pdf lh" style="margin-top:14px">{{ lh_footer }}</div>{% endif %}
-  <div class="foot">This quotation is computer generated and is valid without signature.{% if doc.get("trade_file") %} Case No. {{ doc.trade_file }}{% endif %}</div>
+  <div class="foot">This {{ "proforma invoice" if is_pi else "quotation" }} is computer generated and is valid without signature.{% if doc.get("trade_file") %} Case No. {{ doc.trade_file }}{% endif %}</div>
 </div>

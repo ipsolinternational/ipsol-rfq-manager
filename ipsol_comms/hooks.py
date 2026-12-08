@@ -15,6 +15,7 @@ extend_doctype_class = {
 
 _CASE = "ipsol_comms.services.cases"
 _QTN = "ipsol_comms.services.quotation"
+_ORD = "ipsol_comms.services.orders"
 _case_events = {"on_submit": f"{_CASE}.on_document_event", "on_cancel": f"{_CASE}.on_document_event"}
 _case_filled = dict(_case_events, validate=f"{_CASE}.fill_trade_file")
 
@@ -50,8 +51,10 @@ doc_events = {
         "on_cancel": f"{_CASE}.on_document_event",
         "on_update_after_submit": f"{_CASE}.on_document_event",
     },
-    "Sales Order": _case_filled,
-    "Purchase Order": _case_filled,
+    "Sales Order": dict(_case_filled, before_validate=f"{_ORD}.so_before_validate",
+                        validate=[f"{_ORD}.so_validate", f"{_CASE}.fill_trade_file"],
+                        before_submit=f"{_ORD}.so_before_submit"),
+    "Purchase Order": dict(_case_filled, on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
     "Delivery Note": _case_filled,
     "Sales Invoice": _case_filled,
     "Purchase Invoice": _case_filled,
@@ -82,6 +85,8 @@ doctype_js = {
     "Trade File": "public/js/trade_file.js",
     "Costing Sheet": "public/js/costing_sheet.js",
     "Quotation": "public/js/quotation.js",
+    "Sales Order": "public/js/sales_order.js",
+    "Letter of Credit": "public/js/letter_of_credit.js",
     "Request for Quotation": "public/js/rfq.js",
 }
 doctype_list_js = {
@@ -96,7 +101,8 @@ app_include_css = f"/assets/ipsol_comms/css/ipsol_comms.css?v={app_version}"
 scheduler_events = {
     "daily": ["ipsol_comms.services.matching.reset_previous_day_counts",
               "ipsol_comms.services.cases.daily_refresh",
-              "ipsol_comms.services.quotation.daily_follow_ups"],
+              "ipsol_comms.services.quotation.daily_follow_ups",
+              "ipsol_comms.services.orders.daily_lc_reminders"],
     "cron": {
         "*/5 * * * *": [
             "ipsol_comms.services.dispatch.process_queue",

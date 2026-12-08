@@ -1,0 +1,307 @@
+{
+ "doctype": "DocType",
+ "name": "Letter of Credit",
+ "module": "IPSOL Comms",
+ "istable": 0,
+ "naming_rule": "By script",
+ "autoname": "",
+ "title_field": "lc_no",
+ "search_fields": "lc_no,customer,sales_order",
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 23:10:00.000000",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "fields": [
+  {
+   "fieldname": "lc_no",
+   "label": "LC Number",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "sales_order",
+   "label": "Sales Order",
+   "fieldtype": "Link",
+   "options": "Sales Order",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company (Beneficiary)",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "customer",
+   "label": "Applicant (Customer)",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "trade_file",
+   "label": "Case No.",
+   "fieldtype": "Link",
+   "options": "Trade File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col1",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Received\nAmendment Requested\nAmended\nDocuments Presented\nPaid\nExpired\nCancelled",
+   "default": "Received",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "issue_date",
+   "label": "Issue Date",
+   "fieldtype": "Date",
+   "reqd": 1
+  },
+  {
+   "fieldname": "expiry_date",
+   "label": "Expiry Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "expiry_place",
+   "label": "Place of Expiry",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "latest_shipment_date",
+   "label": "Latest Shipment Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "presentation_days",
+   "label": "Presentation Period (days after shipment)",
+   "fieldtype": "Int",
+   "default": "21"
+  },
+  {
+   "fieldname": "banks_section",
+   "label": "Banks",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "issuing_bank",
+   "label": "Issuing Bank",
+   "fieldtype": "Small Text",
+   "reqd": 1,
+   "description": "Name, branch, address and SWIFT"
+  },
+  {
+   "fieldname": "col2",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "advising_bank",
+   "label": "Advising Bank",
+   "fieldtype": "Small Text",
+   "description": "e.g. Emirates NBD, Dubai"
+  },
+  {
+   "fieldname": "amount_section",
+   "label": "Amount & Terms",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "reqd": 1
+  },
+  {
+   "fieldname": "lc_amount",
+   "label": "LC Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "tolerance_percent",
+   "label": "Tolerance (+/- %)",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "tenor",
+   "label": "Tenor",
+   "fieldtype": "Select",
+   "options": "At Sight\nUsance"
+  },
+  {
+   "fieldname": "usance_days",
+   "label": "Usance Days",
+   "fieldtype": "Int",
+   "depends_on": "eval:doc.tenor=='Usance'"
+  },
+  {
+   "fieldname": "col3",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "incoterm",
+   "label": "Incoterm",
+   "fieldtype": "Link",
+   "options": "Incoterm"
+  },
+  {
+   "fieldname": "named_place",
+   "label": "Named Place",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "port_of_loading",
+   "label": "Port / Airport of Loading",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "port_of_discharge",
+   "label": "Port / Airport of Discharge",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "partial_shipment",
+   "label": "Partial Shipment",
+   "fieldtype": "Select",
+   "options": "Allowed\nNot Allowed"
+  },
+  {
+   "fieldname": "transshipment",
+   "label": "Transshipment",
+   "fieldtype": "Select",
+   "options": "Allowed\nNot Allowed"
+  },
+  {
+   "fieldname": "wording_section",
+   "label": "Wording Required on Documents",
+   "fieldtype": "Section Break",
+   "description": "Copy exactly as written in the LC: the commercial invoice, packing list and BL/AWB instructions print these."
+  },
+  {
+   "fieldname": "consignee",
+   "label": "Consignee (as per LC)",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "notify_party",
+   "label": "Notify Party (as per LC)",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "goods_description",
+   "label": "Description of Goods (as per LC)",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "documents",
+   "label": "Documents Required",
+   "fieldtype": "Table",
+   "options": "IPSOL LC Document"
+  },
+  {
+   "fieldname": "special_conditions",
+   "label": "Special / Additional Conditions",
+   "fieldtype": "Text"
+  },
+  {
+   "fieldname": "lc_copy",
+   "label": "LC Copy",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "reminders_sent",
+   "label": "Reminders Sent",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Quotation Approver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ]
+}
