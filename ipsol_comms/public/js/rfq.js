@@ -1,14 +1,14 @@
 async function ipsolDefaultRfqSender(frm) {
     if (!frm.doc.company || frm.doc.docstatus !== 0 || frm.__ipsolSenderCheck) return;
-    // Only fill an empty field; never silently replace a saved choice.
-    if (frm.doc.custom_ipsol_sender_account) return;
+    // Each company has one allowed procurement mailbox: fill it, and replace a
+    // stale one left over from another company or a copied RFQ.
     frm.__ipsolSenderCheck = true;
     try {
         const result = await frappe.call({
             method: "ipsol_comms.services.dispatch.default_sender_account",
             args: {company: frm.doc.company}
         });
-        if (result.message?.account && !frm.doc.custom_ipsol_sender_account)
+        if (result.message?.account && frm.doc.custom_ipsol_sender_account !== result.message.account)
             await frm.set_value("custom_ipsol_sender_account", result.message.account);
     } catch(e) {
         // A missing NIKEON outgoing account is reported again on submit;

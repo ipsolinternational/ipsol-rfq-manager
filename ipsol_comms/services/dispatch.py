@@ -28,9 +28,13 @@ def _sender_for_rfq(doc):
     account = doc.get("custom_ipsol_sender_account")
     if required:
         valid_account = default_rfq_account(doc.company)  # validates enabled + mapped
-        if account and account != valid_account:
-            frappe.throw("RFQs must use the Email Account for " + required +
-                         ". Select this company’s procurement account and save.")
+        if account != valid_account:
+            # Each company has exactly one allowed procurement mailbox, so a stale
+            # choice (company changed, RFQ copied) is corrected instead of blocking.
+            doc.custom_ipsol_sender_account = valid_account
+            if doc.name and not doc.is_new():
+                frappe.db.set_value("Request for Quotation", doc.name, "custom_ipsol_sender_account",
+                                    valid_account, update_modified=False)
         return required
     if not account:
         frappe.throw("Set RFQ Outgoing Email Account before submitting a supplier RFQ.")
@@ -39,6 +43,18 @@ def _sender_for_rfq(doc):
         frappe.throw("Selected RFQ Email Account has no email address.")
     resolve_sender(doc.company, email)
     return email.lower()
+
+
+def set_company_sender(doc, method=None):
+    """RFQ validate: always use the company's own procurement mailbox."""
+    if doc.docstatus != 0 or not required_company_rfq_sender(doc.company):
+        return
+    try:
+        account = default_rfq_account(doc.company)
+    except Exception:
+        return  # a missing/disabled mailbox is reported clearly on submit
+    if account and doc.get("custom_ipsol_sender_account") != account:
+        doc.custom_ipsol_sender_account = account
 
 
 @frappe.whitelist()

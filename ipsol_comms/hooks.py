@@ -24,6 +24,7 @@ doc_events = {
         "on_update": "ipsol_comms.services.matching.on_opportunity_change"
     },
     "Request for Quotation": {
+        "validate": "ipsol_comms.services.dispatch.set_company_sender",
         "on_update": "ipsol_comms.services.matching.on_rfq_change",
         "on_update_after_submit": "ipsol_comms.services.matching.on_rfq_change",
     },
