@@ -13,7 +13,7 @@ def test_required_doctypes_and_field_mappings():
                      "Trade File", "IPSOL Case Status Log", "Costing Sheet", "IPSOL Costing Line",
                      "IPSOL Costing Offer", "Letter of Credit", "IPSOL LC Document", "CAD Collection",
                      "Advance Payment", "Shipment File", "IPSOL Shipment Item", "IPSOL Shipment Package",
-                     "Expense Entry", "Indent Order"}
+                     "Expense Entry", "Indent Order", "Quick Payment"}
     setup = ast.parse((ROOT / "ipsol_comms" / "setup.py").read_text())
     text = (ROOT / "ipsol_comms" / "setup.py").read_text()
     for legacy in ("custom_customer_rfq_number", "custom_customer_email_threads",

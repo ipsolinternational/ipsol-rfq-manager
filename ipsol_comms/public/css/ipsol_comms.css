@@ -205,3 +205,14 @@ body.ipsol-wide-view .container.page-body { max-width:100% !important; }
 .ipsol-case-step.now{background:var(--blue-500,#2f80ed);border-color:var(--blue-500,#2f80ed);color:#fff;font-weight:600}
 .ipsol-case-exit{margin-left:6px;padding:2px 8px;border-radius:10px;background:var(--red-50,#fdecec);color:var(--red-600,#c0392b);font-weight:600}
 .ipsol-case-reason{margin-top:4px;color:var(--text-muted)}
+
+/* Action Center */
+.ipsol-ac-badge{position:fixed;right:18px;bottom:18px;z-index:1030;background:#d92d20;color:#fff!important;padding:8px 14px;border-radius:20px;font-weight:700;box-shadow:0 4px 12px rgba(0,0,0,.2);cursor:pointer;text-decoration:none!important}
+.ipsol-ac-head{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.ipsol-ac-title{margin:16px 0 6px;font-weight:700}
+.ipsol-ac-row{display:grid;grid-template-columns:1fr 220px 150px;gap:10px;align-items:center;padding:8px 10px;border:1px solid var(--border-color);border-left-width:4px;border-radius:6px;margin-bottom:6px;background:var(--card-bg)}
+.ipsol-ac-row.overdue{border-left-color:#d92d20}.ipsol-ac-row.today{border-left-color:#f79009}.ipsol-ac-row.soon{border-left-color:#2f80ed}
+.ipsol-ac-meta{color:var(--text-muted);font-size:12px}
+.ipsol-ac-empty{padding:30px;text-align:center;color:var(--text-muted)}
+.ipsol-ac-pop li{margin-bottom:6px}
+@media (max-width:700px){.ipsol-ac-row{grid-template-columns:1fr}}

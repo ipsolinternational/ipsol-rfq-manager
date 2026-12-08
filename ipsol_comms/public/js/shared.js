@@ -1499,6 +1499,32 @@
     const sendOffer = sendDocument;
     const sendProforma = sendDocument;
 
-    window.ipsolComms={renderCaseConversation,sendDocument,renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
+    // Urgent work is always visible: a red badge on every screen, and once a
+    // day a pop-up with what is overdue or due today.
+    function actionBadge() {
+        if (!frappe.session || frappe.session.user === "Guest" || !frappe.boot?.user?.can_read) return;
+        call("actions.badge").then(data => {
+            $(".ipsol-ac-badge").remove();
+            if (!data || !data.urgent) return;
+            $(`<a class="ipsol-ac-badge" title="${__("Open the Action Center")}">`)
+                .text(`⚠ ${data.urgent} ${__("urgent")}`)
+                .on("click", () => frappe.set_route("action-center")).appendTo(document.body);
+            const key = "ipsol-ac-shown-" + frappe.datetime.get_today();
+            let shown = false;
+            try { shown = localStorage.getItem(key) === "1"; localStorage.setItem(key, "1"); } catch (e) { /* private */ }
+            if (shown || !data.top?.length) return;
+            const list = data.top.map(a => `<li><b>${esc(a.title)}</b>${a.due ? " · " + esc(frappe.datetime.str_to_user(a.due)) : ""}</li>`).join("");
+            const d = new frappe.ui.Dialog({title: __("{0} urgent action(s) for you", [data.urgent]),
+                fields: [{fieldtype: "HTML", options: `<ul class="ipsol-ac-pop">${list}</ul>`}],
+                primary_action_label: __("Open Action Center"),
+                primary_action() { d.hide(); frappe.set_route("action-center"); }});
+            d.show();
+        }).catch(() => {});
+    }
+    $(document).on("app_ready", () => setTimeout(actionBadge, 1500));
+    if (window.frappe?.boot?.user?.can_read) setTimeout(actionBadge, 4000);
+    setInterval(actionBadge, 10 * 60 * 1000);
+
+    window.ipsolComms={actionBadge,renderCaseConversation,sendDocument,renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
         classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc};
 })();

@@ -63,7 +63,8 @@ doc_events = {
                           on_submit=[f"{_CASE}.on_document_event",
                                      "ipsol_comms.services.accounting.commission_invoice_submitted"]),
     "Purchase Invoice": _case_filled,
-    "Payment Entry": _case_events,
+    "Payment Entry": {"on_submit": [f"{_CASE}.on_document_event", "ipsol_comms.services.payments.payment_entry_changed"],
+                      "on_cancel": [f"{_CASE}.on_document_event", "ipsol_comms.services.payments.payment_entry_changed"]},
     "ToDo": {"after_insert": f"{_CASE}.on_todo_insert"},
     "IPSOL Conversation Link": {"after_insert": f"{_CASE}.on_conversation_link"},
     "Supplier": {
@@ -94,6 +95,7 @@ doctype_js = {
     "Letter of Credit": "public/js/letter_of_credit.js",
     "Shipment File": "public/js/shipment_file.js",
     "Expense Entry": "public/js/expense_entry.js",
+    "Quick Payment": "public/js/quick_payment.js",
     "Indent Order": "public/js/indent_order.js",
     "CAD Collection": "public/js/payment_doc.js",
     "Advance Payment": "public/js/payment_doc.js",
@@ -116,8 +118,10 @@ scheduler_events = {
               "ipsol_comms.services.quotation.daily_follow_ups",
               "ipsol_comms.services.orders.daily_lc_reminders",
               "ipsol_comms.services.payment_docs.daily_payment_reminders",
-              "ipsol_comms.services.accounting.daily_indent_refresh"],
+              "ipsol_comms.services.accounting.daily_indent_refresh",
+              "ipsol_comms.services.actions.close_paid_cases"],
     "cron": {
+        "0 8 * * *": ["ipsol_comms.services.actions.daily_digest"],
         "*/5 * * * *": [
             "ipsol_comms.services.dispatch.process_queue",
             "ipsol_comms.services.dispatch.reconcile_email_queue",
