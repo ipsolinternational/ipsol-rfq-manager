@@ -38,7 +38,7 @@
   {%- endif %}
   {%- set sf = doc -%}
   <div class="title">PACKING LIST</div>
-  <div class="sub">{{ quotation_number(doc.pl_no or doc.name) }} &nbsp;·&nbsp; Date {{ frappe.utils.formatdate(doc.shipped_on or doc.modified, "dd/MM/yyyy") }}</div>
+  <div class="sub">{{ quotation_number(doc.pl_no or doc.name) }} &nbsp;·&nbsp; Date {{ frappe.utils.formatdate(doc.shipped_on or doc.modified, "dd/MM/yyyy") }}{% if doc.partial_shipment == "Allowed" %} &nbsp;·&nbsp; Partial shipment {{ doc.shipment_part }}{% endif %}{% if doc.dispatched_from %} &nbsp;·&nbsp; From {{ doc.dispatched_from }}{% endif %}</div>
   <table class="box"><tr>
     <td style="width:34%"><span class="lbl">Shipper / Exporter</span><span class="pre">{{ sf.shipper or "" }}</span></td>
     <td style="width:33%"><span class="lbl">Consignee</span><span class="pre">{{ sf.consignee or "" }}</span></td>

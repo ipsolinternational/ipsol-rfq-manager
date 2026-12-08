@@ -53,3 +53,14 @@ def test_phase4_wiring_and_prints():
 def test_freight_sync_never_touches_manual_rows():
     q = (ROOT / "services/quotation.py").read_text()
     assert '.endswith("Freight + Docs")' in q
+
+
+def test_partial_shipments_numbered_by_part_with_limit():
+    shipping = (ROOT / "services/shipping.py").read_text()
+    assert "MAX_PARTIAL_SHIPMENTS = 3" in shipping
+    assert 'f"SHP-{case_no}-{part:02d}"' in shipping and 'f"{base}-{part:02d}"' in shipping
+    assert "Partial shipment is not allowed" in shipping and 'setting == "Allowed"' in shipping
+    assert "custom_partial_shipment" in (ROOT / "setup.py").read_text()
+    sf = json.loads((ROOT / "ipsol_comms/doctype/shipment_file/shipment_file.json").read_text())
+    names = {f["fieldname"] for f in sf["fields"]}
+    assert {"shipment_part", "supplier", "dispatched_from", "partial_shipment"} <= names

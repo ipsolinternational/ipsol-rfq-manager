@@ -66,6 +66,7 @@
 {% elif doc.bank_contract_no %}BANK CONTRACT NO.: {{ doc.bank_contract_no }}{% if doc.bank_contract_date %} DATED {{ frappe.utils.formatdate(doc.bank_contract_date, "dd/MM/yyyy") }}{% endif %}
 {% endif %}{% if doc.country_of_origin %}COUNTRY OF ORIGIN: {{ doc.country_of_origin | upper }}
 {% endif %}{% if doc.incoterm %}{{ doc.incoterm }} {{ doc.named_place or "" }} (INCOTERMS 2020)
+{% endif %}{% if doc.partial_shipment == "Allowed" %}PARTIAL SHIPMENT NO. {{ doc.shipment_part }}
 {% endif %}FREIGHT {{ (doc.freight_terms or "Prepaid") | upper }}</td>
       <td class="r">{{ "%.2f"|format(doc.total_gross_weight or 0) }}</td>
       <td class="r">{{ "%.3f"|format(doc.total_cbm or 0) }}</td>

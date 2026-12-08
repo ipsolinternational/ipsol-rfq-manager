@@ -18,18 +18,56 @@ def _opportunity(doc):
         return None
 
 
-def name_shipment(doc):
-    from ipsol_comms.services.costing import case_revision_name
+MAX_PARTIAL_SHIPMENTS = 3
 
+
+def partial_allowed(so):
+    lc = so.get("custom_letter_of_credit")
+    if lc and frappe.db.exists("Letter of Credit", lc):
+        setting = frappe.db.get_value("Letter of Credit", lc, "partial_shipment")
+        if setting:
+            return setting == "Allowed"
+    return (so.get("custom_partial_shipment") or "Not Allowed") == "Allowed"
+
+
+def active_shipments(sales_order, exclude=None):
+    filters = {"sales_order": sales_order, "status": ["!=", "Cancelled"]}
+    if exclude:
+        filters["name"] = ["!=", exclude]
+    return frappe.get_all("Shipment File", filters=filters, fields=["name", "shipment_part"])
+
+
+def check_shipment_limit(so, exclude=None):
+    existing = active_shipments(so.name, exclude)
+    allowed = partial_allowed(so)
+    if existing and not allowed:
+        frappe.throw(f"Partial shipment is not allowed for {so.name}: it already has Shipment File "
+                     f"{existing[0].name}. Change Partial Shipment to Allowed (or as per the LC) to ship in parts.")
+    if allowed and len(existing) >= MAX_PARTIAL_SHIPMENTS:
+        frappe.throw(f"{so.name} already has {len(existing)} shipments; the maximum is {MAX_PARTIAL_SHIPMENTS}.")
+    return existing
+
+
+def name_shipment(doc):
+    """SHP-<case>-01 (02, 03 for partial shipments); its packing list is PL-<case>-01-R00."""
     so = frappe.get_doc("Sales Order", doc.sales_order)
-    name, revision = case_revision_name("SHP", "Shipment File", _opportunity(so))
-    if not name:
-        from frappe.model.naming import make_autoname
-        name = make_autoname("SHP-.YYYY.-.#####", doc=doc)
-        doc.pl_no = name.replace("SHP-", "PL-", 1)
+    existing = check_shipment_limit(so)
+    opp = _opportunity(so)
+    case_no = frappe.db.get_value("Opportunity", opp, "custom_case_no") if opp else None
+    if case_no:
+        frappe.db.sql("select name from `tabTrade File` where name=%s for update", case_no)
+        used = [int(n.rsplit("-", 1)[1]) for n in frappe.get_all(
+            "Shipment File", filters={"name": ["like", f"SHP-{case_no}-%"]}, pluck="name")
+            if n.rsplit("-", 1)[1].isdigit()]
+        part = max(used, default=0) + 1
+        name = f"SHP-{case_no}-{part:02d}"
     else:
-        doc.pl_no = name.replace("SHP-", "PL-", 1)
+        from frappe.model.naming import make_autoname
+        part = len(existing) + 1
+        name = make_autoname("SHP-.YYYY.-.#####", doc=doc)
     doc.name = name
+    doc.shipment_part = part
+    doc.pl_no = name.replace("SHP-", "PL-", 1) + "-R00"
 
 
 def calculate(doc):
@@ -41,6 +79,12 @@ def calculate(doc):
         doc.pi_no, doc.po_no, doc.po_date = so.get("custom_pi_no"), so.get("po_no"), so.get("po_date")
         if frappe.get_meta("Sales Order").has_field("trade_file"):
             doc.trade_file = frappe.db.get_value("Sales Order", doc.sales_order, "trade_file")
+    if doc.sales_order:
+        so_doc = frappe.get_doc("Sales Order", doc.sales_order)
+        doc.partial_shipment = "Allowed" if partial_allowed(so_doc) else "Not Allowed"
+        if not doc.is_new() and doc.status != "Cancelled" and doc.has_value_changed("status") \
+                and doc.get_doc_before_save() and doc.get_doc_before_save().status == "Cancelled":
+            check_shipment_limit(so_doc, exclude=doc.name)
     packages = [p.as_dict() for p in doc.packages]
     items = [i.as_dict() for i in doc.items]
     result = totals(packages, items, doc.mode)
@@ -86,6 +130,7 @@ def make_shipment_file(sales_order):
         frappe.throw("Not permitted", frappe.PermissionError)
     if so.docstatus != 1:
         frappe.throw("Submit the Sales Order first.")
+    check_shipment_limit(so)
     lc = frappe.get_doc("Letter of Credit", so.custom_letter_of_credit) \
         if so.get("custom_letter_of_credit") and frappe.db.exists("Letter of Credit", so.custom_letter_of_credit) else None
     shipped = {}
@@ -185,6 +230,10 @@ def si_before_submit(doc, method=None):
     if case_no and not doc.get("custom_ci_no"):
         frappe.db.sql("select name from `tabTrade File` where name=%s for update", case_no)
         base = f"CI-{case_no}"
+        part = cint(frappe.db.get_value("Shipment File", doc.custom_shipment_file, "shipment_part")) \
+            if doc.get("custom_shipment_file") else 0
+        if part:
+            base = f"{base}-{part:02d}"            # CI-2026-00120-01 R00 for shipment part 1
         used = frappe.get_all("Sales Invoice", filters={"custom_ci_no": ["like", f"{base}-R%"]}, pluck="custom_ci_no")
         doc.custom_ci_no = f"{base}-R{next_revision(used, base):02d}"
     if doc.get("custom_shipment_file"):

@@ -7,7 +7,7 @@
  "title_field": "customer",
  "track_changes": 1,
  "engine": "InnoDB",
- "modified": "2026-12-08 23:45:00.000000",
+ "modified": "2026-12-09 00:00:00.000000",
  "sort_field": "creation",
  "sort_order": "DESC",
  "search_fields": "customer,sales_order,bl_awb_no",
@@ -69,6 +69,14 @@
    "in_list_view": 1
   },
   {
+   "fieldname": "shipment_part",
+   "label": "Shipment Part",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "1, 2 or 3 when the order ships in parts"
+  },
+  {
    "fieldname": "pl_no",
    "label": "Packing List No.",
    "fieldtype": "Data",
@@ -110,6 +118,34 @@
    "label": "Currency",
    "fieldtype": "Link",
    "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dispatch_section",
+   "label": "Dispatch",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supplier",
+   "label": "Shipped by Supplier",
+   "fieldtype": "Link",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "dispatched_from",
+   "label": "Dispatched From (region / country)",
+   "fieldtype": "Data",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cold1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "partial_shipment",
+   "label": "Partial Shipment",
+   "fieldtype": "Select",
+   "options": "Not Allowed\nAllowed",
    "read_only": 1
   },
   {

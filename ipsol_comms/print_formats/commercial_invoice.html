@@ -38,7 +38,7 @@
   {%- endif %}
   {%- set sf = shipment_for_invoice(doc) -%}
   <div class="title">COMMERCIAL INVOICE</div>
-  <div class="sub">{{ quotation_number(doc.custom_ci_no or doc.name) }} &nbsp;·&nbsp; Date {{ frappe.utils.formatdate(doc.posting_date, "dd/MM/yyyy") }}</div>
+  <div class="sub">{{ quotation_number(doc.custom_ci_no or doc.name) }} &nbsp;·&nbsp; Date {{ frappe.utils.formatdate(doc.posting_date, "dd/MM/yyyy") }}{% if sf and sf.partial_shipment == "Allowed" %} &nbsp;·&nbsp; Partial shipment {{ sf.shipment_part }}{% endif %}</div>
   {%- if sf %}
   <table class="box"><tr>
     <td style="width:34%"><span class="lbl">Shipper / Exporter</span><span class="pre">{{ sf.shipper or "" }}</span></td>
