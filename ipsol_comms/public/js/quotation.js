@@ -6,12 +6,11 @@ frappe.ui.form.on("Quotation", {
         if (frm.doc.docstatus === 0) ipsolQuoteDefaults(frm);
     },
     refresh(frm) {
-        if (!frm.is_new() && !frm.is_dirty() && window.ipsolComms?.renderQuotationConversation)
-            window.ipsolComms.renderQuotationConversation(frm);
-        if (frm.doc.docstatus === 1 && window.ipsolComms?.sendOffer) {
+        if (!frm.is_new() && !frm.is_dirty() && window.ipsolComms?.renderCaseConversation)
+            window.ipsolComms.renderCaseConversation(frm);
+        if (frm.doc.docstatus === 1 && window.ipsolComms?.sendDocument) {
             frm.add_custom_button(__("Send Offer to Customer"), async () => {
-                if (!frm.__ipsolProxy) await window.ipsolComms.renderQuotationConversation(frm);
-                window.ipsolComms.sendOffer(frm);
+                window.ipsolComms.sendDocument(frm);
             }).addClass("btn-primary");
         }
         if (frm.doc.custom_costing_sheet) {

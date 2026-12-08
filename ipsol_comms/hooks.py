@@ -87,6 +87,8 @@ doctype_js = {
     "Quotation": "public/js/quotation.js",
     "Sales Order": "public/js/sales_order.js",
     "Letter of Credit": "public/js/letter_of_credit.js",
+    "Delivery Note": "public/js/case_conversation.js",
+    "Sales Invoice": "public/js/case_conversation.js",
     "Request for Quotation": "public/js/rfq.js",
 }
 doctype_list_js = {

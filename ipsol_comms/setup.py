@@ -569,6 +569,14 @@ PHASE3_FIELDS = [
     ("Sales Order Item", "custom_delivery", "Delivery", "Data", "", "qty", {"in_list_view": 1, "columns": 1}),
 ]
 
+# Customer documents showing their case's customer conversation (add future ones here).
+CASE_CONVERSATION_DOCTYPES = ("Sales Order", "Delivery Note", "Sales Invoice")  # Letter of Credit: in its JSON
+for _dt in CASE_CONVERSATION_DOCTYPES:
+    PHASE3_FIELDS += [
+        (_dt, "custom_customer_conversation", "Customer Conversation", "Tab Break", "", "", {}),
+        (_dt, "custom_customer_email_threads", "Customer Email Threads", "HTML", "", "custom_customer_conversation", {}),
+    ]
+
 PI_FORMAT = "IPSOL Proforma Invoice"
 
 

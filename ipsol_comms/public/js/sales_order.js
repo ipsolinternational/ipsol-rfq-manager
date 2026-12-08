@@ -1,5 +1,7 @@
 frappe.ui.form.on("Sales Order", {
     refresh(frm) {
+        if (!frm.is_new() && !frm.is_dirty() && window.ipsolComms?.renderCaseConversation)
+            window.ipsolComms.renderCaseConversation(frm);
         if (frm.doc.docstatus !== 1) return;
         if (frm.doc.custom_pi_no && window.ipsolComms?.sendProforma)
             frm.add_custom_button(__("Send Proforma Invoice"), () => window.ipsolComms.sendProforma(frm))

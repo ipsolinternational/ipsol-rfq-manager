@@ -240,6 +240,16 @@
    "hidden": 1,
    "read_only": 1,
    "no_copy": 1
+  },
+  {
+   "fieldname": "custom_customer_conversation",
+   "label": "Customer Conversation",
+   "fieldtype": "Tab Break"
+  },
+  {
+   "fieldname": "custom_customer_email_threads",
+   "label": "Customer Email Threads",
+   "fieldtype": "HTML"
   }
  ],
  "permissions": [

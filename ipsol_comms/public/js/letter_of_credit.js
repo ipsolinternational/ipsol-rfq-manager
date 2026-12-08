@@ -1,6 +1,7 @@
 frappe.ui.form.on("Letter of Credit", {
     refresh(frm) {
         if (frm.is_new()) return;
+        if (!frm.is_dirty() && window.ipsolComms?.renderCaseConversation) window.ipsolComms.renderCaseConversation(frm);
         const today = frappe.datetime.get_today();
         const left = d => d ? frappe.datetime.get_day_diff(d, today) : null;
         const ship = left(frm.doc.latest_shipment_date), exp = left(frm.doc.expiry_date);

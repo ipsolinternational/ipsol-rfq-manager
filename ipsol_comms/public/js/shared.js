@@ -1426,70 +1426,79 @@
         __("Assign / Push to Team"),__("Assign"));
     }
 
-    // The Quotation shows its Opportunity's customer conversation: same list,
-    // reader, reply / reply all / forward and counters. A proxy form points the
-    // shared code at the Opportunity while drawing inside the Quotation's tab.
-    async function renderQuotationConversation(qfrm) {
-        const field = qfrm.fields_dict.custom_customer_email_threads;
-        if (!field || qfrm.is_new()) return;
-        const root = field.$wrapper || $(field.wrapper);
-        if (!qfrm.doc.opportunity) {
-            root.addClass("ipsol-comms").empty().append($("<div class='ipsol-info'>")
-                .text(__("Link this quotation to its Opportunity to see the customer conversation here.")));
-            return;
-        }
-        const opp = await frappe.db.get_doc("Opportunity", qfrm.doc.opportunity).catch(() => null);
-        if (!opp) return;
-        const proxy = Object.create(qfrm);
+    // Every customer document (Quotation, Sales Order / Proforma, Delivery Note,
+    // Sales Invoice, Letter of Credit...) shows its case Opportunity's customer
+    // conversation: same list, reader, reply / reply all / forward and counters.
+    // A proxy form points the shared code at the Opportunity while drawing
+    // inside the document's own Customer Conversation tab.
+    async function caseProxy(frm, opportunity) {
+        const opp = await frappe.db.get_doc("Opportunity", opportunity).catch(() => null);
+        if (!opp) return null;
+        const proxy = Object.create(frm);
         proxy.doc = opp;
-        proxy.fields_dict = qfrm.fields_dict;
+        proxy.fields_dict = frm.fields_dict;
         proxy.is_new = () => false;
         proxy.is_dirty = () => false;
+        return proxy;
+    }
+
+    async function renderCaseConversation(frm) {
+        const field = frm.fields_dict.custom_customer_email_threads;
+        if (!field || frm.is_new()) return;
+        const root = field.$wrapper || $(field.wrapper);
+        const opportunity = frm.doc.opportunity
+            || await call("cases.case_opportunity", {doctype: frm.doc.doctype, name: frm.doc.name}).catch(() => null);
+        if (!opportunity) {
+            root.addClass("ipsol-comms").empty().append($("<div class='ipsol-info'>")
+                .text(__("This document isn't linked to an Opportunity, so there is no customer conversation to show.")));
+            return;
+        }
+        const proxy = await caseProxy(frm, opportunity);
+        if (!proxy) return;
         proxy.__ipsolExtraActions = (actions) => {
-            if (qfrm.doc.docstatus === 1)
-                btn("Send Offer to Customer", () => sendOffer(qfrm), "btn-primary btn-sm").prependTo(actions);
-            const note = __("Customer conversation of {0}", [opp.name]);
-            actions.attr("title", note);
+            if (frm.doc.docstatus === 1 || !frm.meta.is_submittable)
+                btn(sendLabel(frm), () => sendDocument(frm), "btn-primary btn-sm").prependTo(actions);
         };
-        qfrm.__ipsolProxy = proxy;
+        frm.__ipsolProxy = proxy;
         await renderCustomer(proxy);
     }
 
-    async function sendOffer(qfrm) {
-        if (qfrm.doc.docstatus !== 1) {
-            frappe.msgprint(__("The offer can be sent once Ahmad Ali has approved the quotation.")); return;
-        }
-        const proxy = qfrm.__ipsolProxy;
-        if (!proxy) return;
-        const file = await call("quotation.offer_pdf", {quotation: qfrm.doc.name});
-        const number = file.number;
-        const ref = qfrm.doc.custom_customer_ref || proxy.doc.custom_customer_rfq_number || "";
-        const body = `<p>Dear ${esc(qfrm.doc.contact_display || "Sir / Madam")},</p>` +
-            `<p>Thank you for your inquiry${ref ? " " + esc(ref) : ""}. Please find attached our quotation ` +
-            `<b>${esc(number)}</b> for your kind review.</p><p>We look forward to your valued order.</p>`;
-        compose(proxy, "Opportunity", null, null, "new", null, {
-            subject: `Quotation ${number}` + (ref ? ` - Your Ref. ${ref}` : ""),
-            to: qfrm.doc.contact_email || "", body, attachments: [file]});
+    function sendLabel(frm) {
+        const titles = {"Quotation": "Send Offer to Customer", "Sales Order": "Send Proforma Invoice",
+                        "Delivery Note": "Send Delivery Note", "Sales Invoice": "Send Invoice to Customer",
+                        "Letter of Credit": "Email about this LC"};
+        return __(titles[frm.doc.doctype] || "Send to Customer");
     }
 
-    async function sendProforma(sofrm) {
-        const file = await call("orders.proforma_pdf", {sales_order: sofrm.doc.name});
-        if (!file.opportunity) {
-            frappe.msgprint(__("This order has no Opportunity, so use the normal Email button to send {0}.", [file.number]));
-            return;
+    async function sendDocument(frm) {
+        if (frm.doc.doctype === "Quotation" && frm.doc.docstatus !== 1) {
+            frappe.msgprint(__("The offer can be sent once Ahmad Ali has approved the quotation.")); return;
         }
-        const opp = await frappe.db.get_doc("Opportunity", file.opportunity);
-        const proxy = Object.create(sofrm);
-        proxy.doc = opp; proxy.is_new = () => false; proxy.is_dirty = () => false;
-        const ref = sofrm.doc.po_no ? ` - Your PO No. ${sofrm.doc.po_no}` : "";
-        const body = `<p>Dear ${esc(sofrm.doc.contact_display || "Sir / Madam")},</p>` +
-            `<p>Thank you for your valued order${sofrm.doc.po_no ? " " + esc(sofrm.doc.po_no) : ""}. ` +
-            `Please find attached our proforma invoice <b>${esc(file.number)}</b>.</p>`;
+        const file = await call("cases.document_pdf", {doctype: frm.doc.doctype, name: frm.doc.name});
+        if (!file.opportunity) {
+            frappe.msgprint(__("This document has no Opportunity, so use the normal Email button.")); return;
+        }
+        const proxy = frm.__ipsolProxy || await caseProxy(frm, file.opportunity);
+        if (!proxy) return;
+        const isQuote = frm.doc.doctype === "Quotation";
+        const ref = isQuote ? (frm.doc.custom_customer_ref || proxy.doc.custom_customer_rfq_number || "")
+            : (frm.doc.po_no || "");
+        const refText = ref ? (isQuote ? ` - Your Ref. ${ref}` : ` - Your PO No. ${ref}`) : "";
+        const lead = isQuote ? `Thank you for your inquiry${ref ? " " + esc(ref) : ""}. Please find attached our quotation`
+            : `Please find attached our ${esc(file.title.toLowerCase())}`;
+        const body = `<p>Dear ${esc(frm.doc.contact_display || "Sir / Madam")},</p>` +
+            `<p>${lead} <b>${esc(file.number)}</b>${isQuote ? " for your kind review" : ""}.</p>` +
+            (isQuote ? "<p>We look forward to your valued order.</p>" : "");
         compose(proxy, "Opportunity", null, null, "new", null, {
-            subject: `Proforma Invoice ${file.number}${ref}`, to: sofrm.doc.contact_email || "", body,
+            subject: `${file.title} ${file.number}${refText}`, to: frm.doc.contact_email || "", body,
             attachments: [file]});
     }
 
-    window.ipsolComms={renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
+    // Kept for existing callers.
+    const renderQuotationConversation = renderCaseConversation;
+    const sendOffer = sendDocument;
+    const sendProforma = sendDocument;
+
+    window.ipsolComms={renderCaseConversation,sendDocument,renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
         classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc};
 })();

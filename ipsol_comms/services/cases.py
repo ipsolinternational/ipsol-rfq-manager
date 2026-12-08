@@ -62,6 +62,8 @@ def opportunity_for(doc, depth=0):
             via("Delivery Note", set(_item_values(doc, "delivery_note")))
     if dt == "Purchase Invoice":
         return via("Purchase Order", set(_item_values(doc, "purchase_order")))
+    if dt == "Letter of Credit":
+        return via("Sales Order", [doc.sales_order] if doc.get("sales_order") else [])
     if dt == "Payment Entry":
         names = {r.reference_name for r in (doc.get("references") or [])
                  if r.reference_doctype == "Sales Invoice"}
@@ -362,3 +364,49 @@ def protect_case_fields(doc, method=None):
     doc.set("custom_case_history", [])
     for row in rows:
         doc.append("custom_case_history", row)
+
+
+# Customer documents that show their case's customer conversation. Add a
+# doctype here (and its tab in setup.CASE_CONVERSATION_DOCTYPES) to extend it.
+SEND_PRINT_FORMATS = {"Quotation": "IPSOL Quotation", "Sales Order": "IPSOL Proforma Invoice"}
+SEND_TITLES = {"Quotation": "Quotation", "Sales Order": "Proforma Invoice", "Delivery Note": "Delivery Note",
+               "Sales Invoice": "Invoice", "Letter of Credit": "Letter of Credit"}
+
+
+@frappe.whitelist()
+def case_opportunity(doctype, name):
+    doc = frappe.get_doc(doctype, name)
+    if not frappe.has_permission(doctype, "read", doc=doc):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    return opportunity_for(doc)
+
+
+@frappe.whitelist()
+def document_pdf(doctype, name):
+    """The submitted document as a PDF on its company letter head, attached to
+    the document, for sending from the case conversation."""
+    from ipsol_comms.services.quotation import company_letter_head, quotation_number
+
+    doc = frappe.get_doc(doctype, name)
+    if not frappe.has_permission(doctype, "read", doc=doc):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    if doc.meta.is_submittable and doc.docstatus != 1:
+        frappe.throw(f"Submit the {SEND_TITLES.get(doctype, doctype)} before sending it.")
+    raw = doc.get("custom_pi_no") if doctype == "Sales Order" else doc.name
+    if doctype == "Sales Order" and not raw:
+        frappe.throw("The Proforma Invoice number is given when the Sales Order is submitted.")
+    number = quotation_number(raw)
+    file_name = f"{number}.pdf".replace("/", "-")
+    existing = frappe.get_all("File", filters={"attached_to_doctype": doctype, "attached_to_name": name,
+                                               "file_name": file_name}, pluck="name", limit=1)
+    result = {"file_name": file_name, "number": number, "title": SEND_TITLES.get(doctype, doctype),
+              "opportunity": opportunity_for(doc)}
+    if existing:
+        return dict(result, name=existing[0])
+    print_format = SEND_PRINT_FORMATS.get(doctype) or doc.meta.default_print_format or None
+    pdf = frappe.get_print(doctype, name, print_format=print_format, doc=doc, as_pdf=True,
+                           letterhead=company_letter_head(doc.company) if doc.get("company") else None)
+    file = frappe.get_doc({"doctype": "File", "file_name": file_name, "attached_to_doctype": doctype,
+                           "attached_to_name": name, "is_private": 1, "content": pdf})
+    file.insert(ignore_permissions=True)
+    return dict(result, name=file.name)
