@@ -76,3 +76,14 @@ def test_print_uses_each_company_letter_head():
     assert 'id="header-html"' in html and 'id="footer-html"' in html
     assert '"NIKEON" if is_ngt else "IPSOL"' in html and "no_letterhead" in html
     assert 'LETTER_HEADS = {"NGT": "NIKEON", "IPSOL": "IPSOL"}' in (ROOT / "services/quotation.py").read_text()
+
+
+def test_quotation_shows_opportunity_conversation_and_sends_offer():
+    shared = (ROOT / "public/js/shared.js").read_text()
+    assert "async function renderQuotationConversation(qfrm)" in shared
+    assert "proxy.doc = opp" in shared and "renderCustomer(proxy)" in shared
+    assert "quotation.offer_pdf" in shared and "preset?.attachments" in shared
+    qjs = (ROOT / "public/js/quotation.js").read_text()
+    assert "renderQuotationConversation" in qjs and "Send Offer to Customer" in qjs
+    q = (ROOT / "services/quotation.py").read_text()
+    assert "def offer_pdf(quotation)" in q and 'print_format="IPSOL Quotation"' in q

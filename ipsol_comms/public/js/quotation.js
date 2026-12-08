@@ -6,6 +6,14 @@ frappe.ui.form.on("Quotation", {
         if (frm.doc.docstatus === 0) ipsolQuoteDefaults(frm);
     },
     refresh(frm) {
+        if (!frm.is_new() && !frm.is_dirty() && window.ipsolComms?.renderQuotationConversation)
+            window.ipsolComms.renderQuotationConversation(frm);
+        if (frm.doc.docstatus === 1 && window.ipsolComms?.sendOffer) {
+            frm.add_custom_button(__("Send Offer to Customer"), async () => {
+                if (!frm.__ipsolProxy) await window.ipsolComms.renderQuotationConversation(frm);
+                window.ipsolComms.sendOffer(frm);
+            }).addClass("btn-primary");
+        }
         if (frm.doc.custom_costing_sheet) {
             frm.add_custom_button(__("View Costing"), () => frappe.set_route("Form", "Costing Sheet", frm.doc.custom_costing_sheet));
         } else if (frm.doc.opportunity && frm.doc.docstatus === 0 && !frm.is_new()) {

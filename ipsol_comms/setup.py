@@ -353,6 +353,10 @@ PHASE2_FIELDS = [
      {"read_only": 1, "no_copy": 1}),
     ("Quotation", "custom_followups_sent", "Follow-ups Sent", "Int", "", "custom_approved_on",
      {"read_only": 1, "no_copy": 1, "hidden": 1}),
+    ("Quotation", "custom_customer_conversation", "Customer Conversation", "Tab Break", "", "custom_followups_sent",
+     {}),
+    ("Quotation", "custom_customer_email_threads", "Customer Email Threads", "HTML", "",
+     "custom_customer_conversation", {}),
     ("Quotation Item", "custom_delivery", "Delivery", "Data", "", "qty",
      {"in_list_view": 1, "columns": 1, "description": "e.g. 8 WEEKS"}),
 ]

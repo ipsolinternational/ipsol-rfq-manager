@@ -275,3 +275,26 @@ def print_totals(doc):
     if len(rows) > 1:
         rows.append((f"Total {incoterm} {place}".strip() if incoterm else "Grand Total", doc.grand_total))
     return rows
+
+
+@frappe.whitelist()
+def offer_pdf(quotation):
+    """The approved quotation as a PDF on its company letter head, attached to the
+    Quotation (private) so it can be sent from the customer conversation."""
+    doc = frappe.get_doc("Quotation", quotation)
+    if not frappe.has_permission("Quotation", "read", doc=doc):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    if doc.docstatus != 1:
+        frappe.throw("The offer can be sent once the quotation is approved.")
+    number = quotation_number(doc.name)
+    file_name = f"{number}.pdf"
+    existing = frappe.get_all("File", filters={"attached_to_doctype": "Quotation", "attached_to_name": doc.name,
+                                               "file_name": file_name}, pluck="name", limit=1)
+    if existing:
+        return {"name": existing[0], "file_name": file_name, "number": number}
+    pdf = frappe.get_print("Quotation", doc.name, print_format="IPSOL Quotation", doc=doc, as_pdf=True,
+                           letterhead=company_letter_head(doc.company))
+    file = frappe.get_doc({"doctype": "File", "file_name": file_name, "attached_to_doctype": "Quotation",
+                           "attached_to_name": doc.name, "is_private": 1, "content": pdf})
+    file.insert(ignore_permissions=True)
+    return {"name": file.name, "file_name": file_name, "number": number}

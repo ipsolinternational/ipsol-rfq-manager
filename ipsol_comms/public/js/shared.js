@@ -186,7 +186,7 @@
     // Reply window: the employee chooses the sending mailbox and signature,
     // sees the earlier emails that will be quoted, and confirms a full preview
     // before anything is queued.
-    async function compose(frm, scope, supplier, original, mode, section=null) {
+    async function compose(frm, scope, supplier, original, mode, section=null, preset=null) {
         const ctx = await call("conversations.context", {doctype: scope, name: frm.doc.name});
         const accounts = ctx.accounts || [];
         if (!accounts.length) { frappe.msgprint(__("No outgoing company Email Account is configured.")); return; }
@@ -219,10 +219,12 @@
             const row = (frm.doc.suppliers || []).find(r => r.supplier === supplier);
             to = internalMode ? "" : scope === "Opportunity" ? (frm.doc.contact_email || "") : (row?.email_id || "");
         }
+        if (preset?.subject) subject = preset.subject;
+        if (preset?.to) to = preset.to;
         // Keep the Opportunity number in the subject so replies link back.
         if (scope === "Opportunity" && !subject.includes(frm.doc.name)) subject += ` [${frm.doc.name}]`;
         const subjectBase = subject;
-        const attachments = [];
+        const attachments = (preset?.attachments || []).map(a => a.name);
         const docName = frm.doc.name;
         const historySection = scope === "Opportunity" ? (internalMode ? "internal" : "customer")
             : supplier ? null : "internal";
@@ -298,7 +300,7 @@
                 {fieldtype:"Data", fieldname:"to", label:__("To"), reqd:1, default:to},
                 {fieldtype:"Data", fieldname:"cc", label:__("CC"), default:cc},
                 {fieldtype:"Data", fieldname:"subject", label:__("Subject"), reqd:1, default:subjectBase},
-                {fieldtype:"Text Editor", fieldname:"body_html", label:__("Message"), default: ""},
+                {fieldtype:"Text Editor", fieldname:"body_html", label:__("Message"), default: preset?.body || ""},
                 {fieldtype:"HTML", fieldname:"attachment_area"},
                 {fieldtype:"Section Break", label:__("Signature")},
                 {fieldtype:"Select", fieldname:"signature", label:__("Signature"),
@@ -434,6 +436,8 @@
 
         const area = dlg.fields_dict.attachment_area.$wrapper;
         const files = $("<div class='ipsol-muted'>").appendTo(area);
+        if (attachments.length) files.text((preset?.attachments || []).map(a => a.file_name).join(", ")
+            + " · " + attachments.length + " " + __("attachment(s) selected"));
         btn("Add attachments", () => {
             if (!frappe.ui.FileUploader) { frappe.msgprint(__("File uploader is unavailable")); return; }
             new frappe.ui.FileUploader({
@@ -978,6 +982,7 @@
             btn("Refresh", () => renderCustomer(frm), "btn-default btn-sm").appendTo(actions);
             btn("Link an email", () => searchAndLink(frm, "Opportunity"), "btn-default btn-sm").appendTo(actions);
             btn("Restore unlinked", () => restoreUnlinked(frm, "Opportunity"), "btn-default btn-sm").appendTo(actions);
+            if (frm.__ipsolExtraActions) frm.__ipsolExtraActions(actions);
 
             const reference = frm.doc.custom_customer_rfq_number;
             const info = $("<div class='ipsol-info'>").appendTo(root);
@@ -1421,6 +1426,52 @@
         __("Assign / Push to Team"),__("Assign"));
     }
 
-    window.ipsolComms={renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
+    // The Quotation shows its Opportunity's customer conversation: same list,
+    // reader, reply / reply all / forward and counters. A proxy form points the
+    // shared code at the Opportunity while drawing inside the Quotation's tab.
+    async function renderQuotationConversation(qfrm) {
+        const field = qfrm.fields_dict.custom_customer_email_threads;
+        if (!field || qfrm.is_new()) return;
+        const root = field.$wrapper || $(field.wrapper);
+        if (!qfrm.doc.opportunity) {
+            root.addClass("ipsol-comms").empty().append($("<div class='ipsol-info'>")
+                .text(__("Link this quotation to its Opportunity to see the customer conversation here.")));
+            return;
+        }
+        const opp = await frappe.db.get_doc("Opportunity", qfrm.doc.opportunity).catch(() => null);
+        if (!opp) return;
+        const proxy = Object.create(qfrm);
+        proxy.doc = opp;
+        proxy.fields_dict = qfrm.fields_dict;
+        proxy.is_new = () => false;
+        proxy.is_dirty = () => false;
+        proxy.__ipsolExtraActions = (actions) => {
+            if (qfrm.doc.docstatus === 1)
+                btn("Send Offer to Customer", () => sendOffer(qfrm), "btn-primary btn-sm").prependTo(actions);
+            const note = __("Customer conversation of {0}", [opp.name]);
+            actions.attr("title", note);
+        };
+        qfrm.__ipsolProxy = proxy;
+        await renderCustomer(proxy);
+    }
+
+    async function sendOffer(qfrm) {
+        if (qfrm.doc.docstatus !== 1) {
+            frappe.msgprint(__("The offer can be sent once Ahmad Ali has approved the quotation.")); return;
+        }
+        const proxy = qfrm.__ipsolProxy;
+        if (!proxy) return;
+        const file = await call("quotation.offer_pdf", {quotation: qfrm.doc.name});
+        const number = file.number;
+        const ref = qfrm.doc.custom_customer_ref || proxy.doc.custom_customer_rfq_number || "";
+        const body = `<p>Dear ${esc(qfrm.doc.contact_display || "Sir / Madam")},</p>` +
+            `<p>Thank you for your inquiry${ref ? " " + esc(ref) : ""}. Please find attached our quotation ` +
+            `<b>${esc(number)}</b> for your kind review.</p><p>We look forward to your valued order.</p>`;
+        compose(proxy, "Opportunity", null, null, "new", null, {
+            subject: `Quotation ${number}` + (ref ? ` - Your Ref. ${ref}` : ""),
+            to: qfrm.doc.contact_email || "", body, attachments: [file]});
+    }
+
+    window.ipsolComms={renderQuotationConversation,sendOffer,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
         classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc};
 })();
