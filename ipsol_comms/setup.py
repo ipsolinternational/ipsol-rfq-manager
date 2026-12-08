@@ -209,6 +209,7 @@ def after_install():
     ensure_phase2()
     ensure_phase3()
     ensure_phase4()
+    ensure_phase5()
 
 
 def after_migrate():
@@ -222,6 +223,7 @@ def after_migrate():
     ensure_phase2()
     ensure_phase3()
     ensure_phase4()
+    ensure_phase5()
 
 
 # Accounts the blueprint needs that the existing charts do not have.
@@ -706,3 +708,45 @@ def ensure_phase4():
             step()
         except Exception:
             frappe.log_error(title=f"IPSOL Comms Phase 4 setup step {step.__name__} failed")
+
+
+# ----------------------------------------------------------------- Phase 5
+PHASE5_PRINTS = [
+    ("IPSOL Export Collection (Bank)", "CAD Collection", "bank_collection.html"),
+    ("IPSOL LC Presentation (Bank)", "Letter of Credit", "bank_lc_presentation.html"),
+]
+
+
+def ensure_phase5_fields():
+    meta = frappe.get_meta("Sales Invoice", cached=False)
+    if not meta.get_field("custom_indent_order"):
+        frappe.get_doc({"doctype": "Custom Field", "dt": "Sales Invoice", "fieldname": "custom_indent_order",
+                        "label": "Indent Order", "fieldtype": "Link", "options": "Indent Order",
+                        "insert_after": "custom_shipment_file" if meta.get_field("custom_shipment_file") else "",
+                        "read_only": 1, "no_copy": 1}).insert(ignore_permissions=True)
+        frappe.clear_cache(doctype="Sales Invoice")
+
+
+def ensure_phase5_prints():
+    import os
+
+    base = os.path.join(os.path.dirname(__file__), "print_formats")
+    for name, doctype, filename in PHASE5_PRINTS:
+        html = open(os.path.join(base, filename), encoding="utf-8").read()
+        if frappe.db.exists("Print Format", name):
+            if frappe.db.get_value("Print Format", name, "html") != html:
+                frappe.db.set_value("Print Format", name, "html", html)
+            continue
+        frappe.get_doc({"doctype": "Print Format", "name": name, "doc_type": doctype, "module": "IPSOL Comms",
+                        "standard": "No", "custom_format": 1, "print_format_type": "Jinja", "html": html,
+                        "disabled": 0}).insert(ignore_permissions=True)
+
+
+def ensure_phase5():
+    from ipsol_comms.services.accounting import ensure_accounting
+
+    for step in (ensure_phase5_fields, ensure_phase5_prints, ensure_accounting):
+        try:
+            step()
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms Phase 5 setup step {step.__name__} failed")

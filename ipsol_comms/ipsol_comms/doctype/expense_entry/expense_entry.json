@@ -1,0 +1,191 @@
+{
+ "doctype": "DocType",
+ "name": "Expense Entry",
+ "module": "IPSOL Comms",
+ "is_submittable": 1,
+ "naming_rule": "Expression",
+ "autoname": "format:EXP-{YYYY}-{#####}",
+ "title_field": "expense_type",
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-09 00:30:00.000000",
+ "sort_field": "posting_date",
+ "sort_order": "DESC",
+ "search_fields": "expense_type,payee,trade_file",
+ "fields": [
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "label": "Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "expense_type",
+   "label": "Expense Type",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "options": "Office Rent\nSalaries\nUtilities (electricity, water, internet)\nTelephone & Mobile\nTravel\nEntertainment / Meals\nPrinting & Stationery\nMarketing\nLegal & Professional\nOffice Maintenance\nPostage & Courier (office)\nMiscellaneous\nBank Charges - Domestic\nBank Charges - International\nLC / Trade Finance Charges\nSWIFT / Correspondent Charges\nExport Freight (case)\nImport Freight (case)\nCustoms Clearance & Broker (case)\nCustoms Duty (case)\nInspection / Testing / MTC (case)\nCargo Insurance (case)\nCertificates / Documentation (case)\nInland Transport (case)\nPort & Terminal Handling (case)\nDemurrage & Detention (case)\nExport Packing & Crating (case)\nDestination Delivery (case)\nIndent Courier & Documentation (case)"
+  },
+  {
+   "fieldname": "trade_file",
+   "label": "Case No. (for case costs)",
+   "fieldtype": "Link",
+   "options": "Trade File",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "col1",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "paid_from",
+   "label": "Paid From (Cash / Bank)",
+   "fieldtype": "Link",
+   "options": "Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "account_currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount Paid",
+   "fieldtype": "Currency",
+   "options": "account_currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "exchange_rate",
+   "label": "Exchange Rate to Company Currency",
+   "fieldtype": "Float",
+   "precision": "6",
+   "default": "1"
+  },
+  {
+   "fieldname": "base_amount",
+   "label": "Amount (company currency)",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sec2",
+   "label": "",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "payee",
+   "label": "Paid To",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "reference_no",
+   "label": "Receipt / Reference No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "col2",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "receipt",
+   "label": "Receipt (file)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "cost_center",
+   "label": "Cost Center",
+   "fieldtype": "Link",
+   "options": "Cost Center",
+   "description": "Set by the expense type: Administration for overheads, Trading for case costs."
+  },
+  {
+   "fieldname": "expense_account",
+   "label": "Expense Account",
+   "fieldtype": "Link",
+   "options": "Account",
+   "read_only": 1
+  },
+  {
+   "fieldname": "journal_entry",
+   "label": "Journal Entry",
+   "fieldtype": "Link",
+   "options": "Journal Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "label": "Amended From",
+   "fieldtype": "Link",
+   "options": "Expense Entry",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "submit": 1,
+   "cancel": 0,
+   "amend": 1
+  }
+ ]
+}

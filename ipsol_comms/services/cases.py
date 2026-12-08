@@ -164,6 +164,14 @@ def collect_facts(opp):
             negotiation = bool(replies)
         f["negotiation"] = negotiation
 
+    indents = frappe.get_all("Indent Order", filters={"opportunity": opp.name, "status": ["!=", "Cancelled"]},
+                             pluck="status") if frappe.db.table_exists("Indent Order") else []
+    if indents:
+        f["so_submitted"] = True
+        f["shipped"] = any(s != "Order Placed with Principal" for s in indents)
+        f["invoiced"] = any(s in ("Commission Invoiced", "Commission Received") for s in indents)
+        f["paid"] = all(s == "Commission Received" for s in indents)
+        return f
     quote_names = [q.name for q in quotes]
     sos = set()
     if quote_names:
