@@ -62,7 +62,7 @@ def opportunity_for(doc, depth=0):
             via("Delivery Note", set(_item_values(doc, "delivery_note")))
     if dt == "Purchase Invoice":
         return via("Purchase Order", set(_item_values(doc, "purchase_order")))
-    if dt in ("Letter of Credit", "CAD Collection", "Advance Payment"):
+    if dt in ("Letter of Credit", "CAD Collection", "Advance Payment", "Shipment File"):
         return via("Sales Order", [doc.sales_order] if doc.get("sales_order") else [])
     if dt == "Payment Entry":
         names = {r.reference_name for r in (doc.get("references") or [])
@@ -179,6 +179,10 @@ def collect_facts(opp):
                                                 filters={"sales_order": ["in", sos], "docstatus": 1}, limit=1))
         f["delivered"] = bool(frappe.get_all("Delivery Note Item",
                                              filters={"against_sales_order": ["in", sos], "docstatus": 1}, limit=1))
+        shipments = frappe.get_all("Shipment File", filters={"sales_order": ["in", sos]}, pluck="status")
+        f["shipped"] = any(s in ("Shipped", "Arrived", "Delivered") for s in shipments)
+        if any(s in ("Arrived", "Delivered") for s in shipments):
+            f["delivered"] = True
         invoices = list(set(frappe.get_all("Sales Invoice Item",
                                            filters={"sales_order": ["in", sos], "docstatus": 1}, pluck="parent")))
         f["invoiced"] = bool(invoices)
@@ -368,10 +372,12 @@ def protect_case_fields(doc, method=None):
 
 # Customer documents that show their case's customer conversation. Add a
 # doctype here (and its tab in setup.CASE_CONVERSATION_DOCTYPES) to extend it.
-SEND_PRINT_FORMATS = {"Quotation": "IPSOL Quotation", "Sales Order": "IPSOL Proforma Invoice"}
+SEND_PRINT_FORMATS = {"Quotation": "IPSOL Quotation", "Sales Order": "IPSOL Proforma Invoice",
+                      "Shipment File": "IPSOL Packing List"}
 SEND_TITLES = {"Quotation": "Quotation", "Sales Order": "Proforma Invoice", "Delivery Note": "Delivery Note",
                "Sales Invoice": "Invoice", "Letter of Credit": "Letter of Credit",
-               "CAD Collection": "CAD Collection", "Advance Payment": "Advance Payment"}
+               "CAD Collection": "CAD Collection", "Advance Payment": "Advance Payment",
+               "Shipment File": "Packing List"}
 
 
 @frappe.whitelist()
@@ -393,7 +399,8 @@ def document_pdf(doctype, name):
         frappe.throw("Not permitted", frappe.PermissionError)
     if doc.meta.is_submittable and doc.docstatus != 1:
         frappe.throw(f"Submit the {SEND_TITLES.get(doctype, doctype)} before sending it.")
-    raw = doc.get("custom_pi_no") if doctype == "Sales Order" else doc.name
+    raw = (doc.get("custom_pi_no") if doctype == "Sales Order" else doc.get("custom_ci_no") or doc.name
+           if doctype == "Sales Invoice" else doc.get("pl_no") or doc.name if doctype == "Shipment File" else doc.name)
     if doctype == "Sales Order" and not raw:
         frappe.throw("The Proforma Invoice number is given when the Sales Order is submitted.")
     number = quotation_number(raw)
@@ -405,6 +412,9 @@ def document_pdf(doctype, name):
     if existing:
         return dict(result, name=existing[0])
     print_format = SEND_PRINT_FORMATS.get(doctype) or doc.meta.default_print_format or None
+    if doctype == "Sales Invoice" and doc.get("custom_ci_no") and frappe.db.exists("Print Format",
+                                                                                     "IPSOL Commercial Invoice"):
+        print_format = "IPSOL Commercial Invoice"   # export invoice; local FBR invoices keep their format
     pdf = frappe.get_print(doctype, name, print_format=print_format, doc=doc, as_pdf=True,
                            letterhead=company_letter_head(doc.company) if doc.get("company") else None)
     file = frappe.get_doc({"doctype": "File", "file_name": file_name, "attached_to_doctype": doctype,

@@ -121,7 +121,9 @@ def sync_freight_row(doc):
     account = frappe.db.get_value("Account", {"account_name": "Freight Recharged to Customer",
                                               "company": doc.company, "is_group": 0}, "name")
     amount = flt(doc.get("custom_freight_amount"))
-    rows = [r for r in doc.get("taxes") or [] if r.get("account_head") == account and r.charge_type == "Actual"]
+    # Only the row this system manages ("... Freight + Docs"); rows added by hand stay.
+    rows = [r for r in doc.get("taxes") or [] if r.get("account_head") == account and r.charge_type == "Actual"
+            and (r.get("description") or "").endswith("Freight + Docs")]
     if not account:
         return
     if amount <= 0:

@@ -208,6 +208,7 @@ def after_install():
     ensure_case_setup()
     ensure_phase2()
     ensure_phase3()
+    ensure_phase4()
 
 
 def after_migrate():
@@ -220,6 +221,7 @@ def after_migrate():
     ensure_case_setup()
     ensure_phase2()
     ensure_phase3()
+    ensure_phase4()
 
 
 # Accounts the blueprint needs that the existing charts do not have.
@@ -629,3 +631,75 @@ def ensure_phase3():
             step()
         except Exception:
             frappe.log_error(title=f"IPSOL Comms Phase 3 setup step {step.__name__} failed")
+
+
+# ----------------------------------------------------------------- Phase 4
+PHASE4_FIELDS = [
+    ("Sales Invoice", "custom_ci_no", "Commercial Invoice No.", "Data", "", "po_date",
+     {"read_only": 1, "no_copy": 1, "in_standard_filter": 1, "bold": 1,
+      "description": "Given on submit: CI-<case>-R00."}),
+    ("Sales Invoice", "custom_shipment_file", "Shipment File", "Link", "Shipment File", "custom_ci_no", {}),
+    ("Sales Invoice", "custom_pi_no", "Proforma Invoice No.", "Data", "", "custom_shipment_file", {"read_only": 1}),
+    ("Sales Invoice", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier",
+     "custom_pi_no", {}),
+    ("Sales Invoice", "custom_port_of_loading", "Port of Loading", "Data", "", "custom_shipment_mode", {}),
+    ("Sales Invoice", "custom_port_of_discharge", "Port of Discharge", "Data", "", "custom_port_of_loading", {}),
+    ("Sales Invoice", "custom_freight_amount", "Freight + Docs Charged", "Currency", "currency",
+     "custom_port_of_discharge", {}),
+    ("Sales Invoice", "custom_payment_method", "Payment Method", "Data", "", "custom_freight_amount", {}),
+    ("Sales Invoice", "custom_letter_of_credit", "Letter of Credit", "Link", "Letter of Credit",
+     "custom_payment_method", {}),
+    ("Sales Invoice", "custom_bank_contract_no", "Customer Bank Contract No.", "Data", "",
+     "custom_letter_of_credit", {}),
+    ("Sales Invoice", "custom_bank_contract_date", "Bank Contract Date", "Date", "", "custom_bank_contract_no", {}),
+]
+
+SHIPPING_PRINTS = [
+    ("IPSOL Packing List", "Shipment File", "packing_list.html"),
+    ("IPSOL Draft BL Instruction", "Shipment File", "bl_instruction.html"),
+    ("IPSOL Draft AWB Instruction", "Shipment File", "awb_instruction.html"),
+    ("IPSOL Commercial Invoice", "Sales Invoice", "commercial_invoice.html"),
+]
+
+
+def ensure_phase4_fields():
+    for doctype, name, label, kind, options, after, extra in PHASE4_FIELDS:
+        meta = frappe.get_meta(doctype, cached=False)
+        existing = meta.get_field(name)
+        if existing:
+            if existing.fieldtype != kind:
+                frappe.throw(f"IPSOL Comms will not overwrite {doctype}.{name} ({existing.fieldtype} vs {kind}).")
+            continue
+        data = {"doctype": "Custom Field", "dt": doctype, "fieldname": name, "label": label,
+                "fieldtype": kind, "insert_after": after if meta.get_field(after) else ""}
+        if options:
+            data["options"] = options
+        data.update(extra)
+        frappe.get_doc(data).insert(ignore_permissions=True)
+    frappe.clear_cache(doctype="Sales Invoice")
+
+
+def ensure_shipping_prints():
+    import os
+
+    base = os.path.join(os.path.dirname(__file__), "print_formats")
+    for name, doctype, filename in SHIPPING_PRINTS:
+        html = open(os.path.join(base, filename), encoding="utf-8").read()
+        if frappe.db.exists("Print Format", name):
+            if frappe.db.get_value("Print Format", name, "html") != html:
+                frappe.db.set_value("Print Format", name, "html", html)
+            continue
+        frappe.get_doc({"doctype": "Print Format", "name": name, "doc_type": doctype, "module": "IPSOL Comms",
+                        "standard": "No", "custom_format": 1, "print_format_type": "Jinja", "html": html,
+                        "disabled": 0}).insert(ignore_permissions=True)
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    make_property_setter("Shipment File", None, "default_print_format", "IPSOL Packing List", "Data",
+                         for_doctype=True)
+
+
+def ensure_phase4():
+    for step in (ensure_phase4_fields, ensure_shipping_prints):
+        try:
+            step()
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms Phase 4 setup step {step.__name__} failed")

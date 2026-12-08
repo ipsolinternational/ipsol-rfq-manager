@@ -58,7 +58,8 @@ doc_events = {
                                    "ipsol_comms.services.payment_docs.create_for_order"]),
     "Purchase Order": dict(_case_filled, on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
     "Delivery Note": _case_filled,
-    "Sales Invoice": _case_filled,
+    "Sales Invoice": dict(_case_filled, before_validate="ipsol_comms.services.shipping.si_before_validate",
+                          before_submit="ipsol_comms.services.shipping.si_before_submit"),
     "Purchase Invoice": _case_filled,
     "Payment Entry": _case_events,
     "ToDo": {"after_insert": f"{_CASE}.on_todo_insert"},
@@ -89,6 +90,7 @@ doctype_js = {
     "Quotation": "public/js/quotation.js",
     "Sales Order": "public/js/sales_order.js",
     "Letter of Credit": "public/js/letter_of_credit.js",
+    "Shipment File": "public/js/shipment_file.js",
     "CAD Collection": "public/js/payment_doc.js",
     "Advance Payment": "public/js/payment_doc.js",
     "Delivery Note": "public/js/case_conversation.js",
@@ -129,4 +131,6 @@ before_migrate = ["ipsol_comms.setup.ensure_approver_role"]
 # Helpers for the IPSOL Quotation print format.
 jinja = {"methods": ["ipsol_comms.services.quotation.print_terms",
                      "ipsol_comms.services.quotation.print_totals",
-                     "ipsol_comms.services.quotation.quotation_number"]}
+                     "ipsol_comms.services.quotation.quotation_number",
+                     "ipsol_comms.services.shipping.shipment_for_invoice",
+                     "ipsol_comms.services.shipping.shipment_line"]}

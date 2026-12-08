@@ -1,0 +1,205 @@
+"""Phase 4: one Shipment File per shipment. The Packing List, Draft BL / AWB
+instructions and the Commercial Invoice are printed from the same data."""
+
+import frappe
+from frappe.utils import cint, flt, nowdate
+
+from ipsol_comms.services.costing_calc import next_revision
+from ipsol_comms.services.shipping_calc import totals
+
+SHIPPED = ("Shipped", "Arrived", "Delivered")
+
+
+def _opportunity(doc):
+    from ipsol_comms.services.cases import opportunity_for
+    try:
+        return opportunity_for(doc)
+    except Exception:
+        return None
+
+
+def name_shipment(doc):
+    from ipsol_comms.services.costing import case_revision_name
+
+    so = frappe.get_doc("Sales Order", doc.sales_order)
+    name, revision = case_revision_name("SHP", "Shipment File", _opportunity(so))
+    if not name:
+        from frappe.model.naming import make_autoname
+        name = make_autoname("SHP-.YYYY.-.#####", doc=doc)
+        doc.pl_no = name.replace("SHP-", "PL-", 1)
+    else:
+        doc.pl_no = name.replace("SHP-", "PL-", 1)
+    doc.name = name
+
+
+def calculate(doc):
+    if doc.sales_order:
+        so = frappe.db.get_value("Sales Order", doc.sales_order,
+                                 ["customer", "company", "currency", "custom_pi_no", "po_no", "po_date"],
+                                 as_dict=True) or {}
+        doc.customer, doc.company, doc.currency = so.get("customer"), so.get("company"), so.get("currency")
+        doc.pi_no, doc.po_no, doc.po_date = so.get("custom_pi_no"), so.get("po_no"), so.get("po_date")
+        if frappe.get_meta("Sales Order").has_field("trade_file"):
+            doc.trade_file = frappe.db.get_value("Sales Order", doc.sales_order, "trade_file")
+    packages = [p.as_dict() for p in doc.packages]
+    items = [i.as_dict() for i in doc.items]
+    result = totals(packages, items, doc.mode)
+    for row, values in zip(doc.packages, packages):
+        row.cbm = values["cbm"]
+    for row, values in zip(doc.items, items):
+        row.amount = values["amount"]
+    doc.update(result)
+    if doc.status in SHIPPED and not doc.shipped_on:
+        doc.shipped_on = doc.bl_awb_date or nowdate()
+
+
+def on_shipment_update(doc):
+    from ipsol_comms.services.cases import recompute
+    try:
+        opp = _opportunity(frappe.get_doc("Sales Order", doc.sales_order))
+        if opp:
+            recompute(opp, source=("Shipment File", doc.name))
+    except Exception:
+        frappe.log_error(title="IPSOL case status after shipment update failed")
+
+
+def _shipper(company):
+    co = frappe.get_doc("Company", company)
+    addr = frappe.db.get_value("Dynamic Link", {"link_doctype": "Company", "link_name": company,
+                                                "parenttype": "Address"}, "parent")
+    lines = [co.company_name]
+    if addr:
+        a = frappe.get_doc("Address", addr)
+        lines += [x for x in (a.address_line1, a.address_line2, ", ".join(filter(None, (a.city, a.country)))) if x]
+    if co.get("phone_no"):
+        lines.append(f"Tel: {co.phone_no}")
+    if co.get("tax_id"):
+        lines.append(("TRN: " if co.abbr == "NGT" else "NTN: ") + co.tax_id)
+    return "\n".join(lines)
+
+
+@frappe.whitelist()
+def make_shipment_file(sales_order):
+    """One click from the Sales Order: parties, route and every line still to ship."""
+    so = frappe.get_doc("Sales Order", sales_order)
+    if not frappe.has_permission("Shipment File", "create"):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    if so.docstatus != 1:
+        frappe.throw("Submit the Sales Order first.")
+    lc = frappe.get_doc("Letter of Credit", so.custom_letter_of_credit) \
+        if so.get("custom_letter_of_credit") and frappe.db.exists("Letter of Credit", so.custom_letter_of_credit) else None
+    shipped = {}
+    for row in frappe.get_all("IPSOL Shipment Item", filters={"parenttype": "Shipment File",
+                              "sales_order_item": ["in", [i.name for i in so.items]]},
+                              fields=["sales_order_item", "qty", "parent"]):
+        if frappe.db.get_value("Shipment File", row.parent, "status") != "Cancelled":
+            shipped[row.sales_order_item] = shipped.get(row.sales_order_item, 0) + flt(row.qty)
+    mode = {"Air": "Air", "Road": "Road", "Courier": "Courier"}.get(so.get("custom_shipment_mode") or "", "Sea")
+    doc = frappe.new_doc("Shipment File")
+    doc.update({
+        "sales_order": so.name, "mode": mode, "shipper": _shipper(so.company),
+        "consignee": (lc.consignee if lc and lc.consignee else so.get("custom_consignee")) or so.customer_name,
+        "notify_party": (lc.notify_party if lc and lc.notify_party else so.get("custom_notify_party")),
+        "incoterm": so.get("incoterm"), "named_place": so.get("named_place"),
+        "freight_terms": "Collect" if (so.get("incoterm") or "") in ("EXW", "FCA", "FOB", "FAS") else "Prepaid",
+        "port_of_loading": (lc.port_of_loading if lc and lc.port_of_loading else so.get("custom_port_of_loading")),
+        "port_of_discharge": (lc.port_of_discharge if lc and lc.port_of_discharge
+                              else so.get("custom_port_of_discharge")),
+        "letter_of_credit": lc.name if lc else None,
+        "bank_contract_no": so.get("custom_bank_contract_no"), "bank_contract_date": so.get("custom_bank_contract_date"),
+        "goods_description": lc.goods_description if lc else None,
+        "marks": f"{so.customer_name}\nPO No. {so.po_no or ''}\nMADE IN: ",
+    })
+    for item in so.items:
+        pending = flt(item.qty) - shipped.get(item.name, 0)
+        if pending <= 0:
+            continue
+        info = frappe.db.get_value("Item", item.item_code, ["customs_tariff_number", "country_of_origin",
+                                                            "weight_per_unit", "weight_uom"], as_dict=True) or {}
+        net = flt(info.get("weight_per_unit")) * pending if (info.get("weight_uom") or "Kg").lower().startswith("k") else 0
+        doc.append("items", {"item_code": item.item_code, "customer_item_code": item.get("customer_item_code"),
+                             "description": item.description, "qty": pending, "uom": item.uom,
+                             "hs_code": info.get("customs_tariff_number"),
+                             "country_of_origin": info.get("country_of_origin"),
+                             "net_weight": net, "rate": item.rate, "sales_order_item": item.name})
+    if not doc.items:
+        frappe.throw("Everything on this Sales Order is already in a Shipment File.")
+    origins = {i.country_of_origin for i in doc.items if i.country_of_origin}
+    if len(origins) == 1:
+        doc.country_of_origin = origins.pop()
+    doc.insert()
+    return doc.name
+
+
+@frappe.whitelist()
+def make_commercial_invoice(shipment_file):
+    """One click: the Sales Invoice for exactly what is in this shipment."""
+    from erpnext.selling.doctype.sales_order.sales_order import make_sales_invoice
+
+    sf = frappe.get_doc("Shipment File", shipment_file)
+    if not frappe.has_permission("Sales Invoice", "create"):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    if sf.sales_invoice and frappe.db.exists("Sales Invoice", {"name": sf.sales_invoice, "docstatus": ["<", 2]}):
+        return sf.sales_invoice
+    si = make_sales_invoice(sf.sales_order)
+    qty = {i.sales_order_item: flt(i.qty) for i in sf.items if i.sales_order_item}
+    si.items = [row for row in si.items if row.so_detail in qty]
+    for row in si.items:
+        row.qty = qty[row.so_detail]
+    if not si.items:
+        frappe.throw("Nothing left to invoice for this shipment.")
+    si.custom_shipment_file = sf.name
+    si.insert()
+    sf.db_set("sales_invoice", si.name)
+    return si.name
+
+
+# --------------------------------------------------------- Sales Invoice
+def si_before_validate(doc, method=None):
+    from ipsol_comms.services.quotation import sync_freight_row
+    if doc.docstatus != 0:
+        return
+    orders = {i.sales_order for i in doc.items if i.get("sales_order")}
+    if len(orders) == 1:
+        so = frappe.db.get_value("Sales Order", orders.pop(), ["custom_pi_no", "custom_payment_method",
+                                 "custom_letter_of_credit", "custom_bank_contract_no", "custom_bank_contract_date",
+                                 "custom_shipment_mode", "custom_port_of_loading", "custom_port_of_discharge"],
+                                 as_dict=True) or {}
+        for field, value in so.items():
+            if value and doc.meta.has_field(field) and not doc.get(field):
+                doc.set(field, value)
+    sync_freight_row(doc)
+
+
+def si_before_submit(doc, method=None):
+    """Commercial Invoice number CI-<case>-Rnn for an export invoice (NIKEON, or
+    any invoice with a Shipment File); IPSOL's local FBR invoices are untouched."""
+    export = bool(doc.get("custom_shipment_file")) or \
+        frappe.get_cached_value("Company", doc.company, "abbr") == "NGT"
+    if not export:
+        return
+    case_no = doc.get("trade_file")
+    if not case_no:
+        opp = _opportunity(doc)
+        case_no = frappe.db.get_value("Opportunity", opp, "custom_case_no") if opp else None
+    if case_no and not doc.get("custom_ci_no"):
+        frappe.db.sql("select name from `tabTrade File` where name=%s for update", case_no)
+        base = f"CI-{case_no}"
+        used = frappe.get_all("Sales Invoice", filters={"custom_ci_no": ["like", f"{base}-R%"]}, pluck="custom_ci_no")
+        doc.custom_ci_no = f"{base}-R{next_revision(used, base):02d}"
+    if doc.get("custom_shipment_file"):
+        frappe.db.set_value("Shipment File", doc.custom_shipment_file, "sales_invoice", doc.name,
+                            update_modified=False)
+
+
+def shipment_for_invoice(si):
+    if si.get("custom_shipment_file") and frappe.db.exists("Shipment File", si.custom_shipment_file):
+        return frappe.get_doc("Shipment File", si.custom_shipment_file)
+    return None
+
+
+def shipment_line(sf, item_code):
+    """Jinja helper: the shipment line (HS code, origin, weights) for an invoice item."""
+    if not sf:
+        return None
+    return next((i for i in sf.items if i.item_code == item_code), None)

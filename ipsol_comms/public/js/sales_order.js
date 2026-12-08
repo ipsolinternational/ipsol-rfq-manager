@@ -18,6 +18,11 @@ frappe.ui.form.on("Sales Order", {
                         frappe.set_route("List", "Purchase Order", {name: ["in", names]});
                     }
                 }), __("Create"));
+        frm.add_custom_button(__("Shipment File"), () =>
+            frappe.call({method: "ipsol_comms.services.shipping.make_shipment_file",
+                         args: {sales_order: frm.doc.name}, freeze: true,
+                         freeze_message: __("Preparing shipment...")})
+                .then(r => r.message && frappe.set_route("Form", "Shipment File", r.message)), __("Create"));
         const method = frm.doc.custom_payment_method || "";
         if (/LC|CAD|Advance/.test(method)) {
             const linked = frm.doc.custom_letter_of_credit || frm.doc.custom_cad_collection || frm.doc.custom_advance_payment;
