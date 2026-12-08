@@ -53,6 +53,11 @@ frappe.ui.form.on("Opportunity", {
                     frappe.call({method: "ipsol_comms.services.cases.reopen_case", args: {opportunity: frm.doc.name}})
                         .then(() => frm.reload_doc()), __("Case"));
             }
+            frm.add_custom_button(__("Create Costing"), () =>
+                frappe.call({method: "ipsol_comms.services.costing.make_costing_sheet",
+                             args: {opportunity: frm.doc.name}, freeze: true,
+                             freeze_message: __("Loading supplier offers...")})
+                    .then(r => r.message && frappe.set_route("Form", "Costing Sheet", r.message)), __("Case"));
             if (!frm.doc.custom_case_no) {
                 frm.add_custom_button(__("Give Case Number"), () =>
                     frappe.call({method: "ipsol_comms.services.cases.create_case_number",

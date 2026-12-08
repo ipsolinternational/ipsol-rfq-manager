@@ -10,7 +10,8 @@ def test_required_doctypes_and_field_mappings():
     names = {json.loads(p.read_text())["name"] for p in root.rglob("*.json")}
     assert names == {"IPSOL Comms Settings", "IPSOL Supplier Group Row", "IPSOL Conversation Link",
                      "IPSOL Email Seen", "IPSOL Email Delivery", "IPSOL Email Backfill",
-                     "Trade File", "IPSOL Case Status Log"}
+                     "Trade File", "IPSOL Case Status Log", "Costing Sheet", "IPSOL Costing Line",
+                     "IPSOL Costing Offer"}
     setup = ast.parse((ROOT / "ipsol_comms" / "setup.py").read_text())
     text = (ROOT / "ipsol_comms" / "setup.py").read_text()
     for legacy in ("custom_customer_rfq_number", "custom_customer_email_threads",

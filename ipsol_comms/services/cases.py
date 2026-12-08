@@ -141,6 +141,10 @@ def collect_facts(opp):
     f["offers"] = offers
     f["comparison_ready"] = ready
 
+    if frappe.get_meta("Quotation").has_field("workflow_state"):
+        f["awaiting_approval"] = bool(frappe.get_all(
+            "Quotation", filters={"opportunity": opp.name, "docstatus": 0, "workflow_state": "Pending Approval"},
+            limit=1))
     quotes = frappe.get_all("Quotation", filters={"opportunity": opp.name, "docstatus": 1},
                             fields=["name", "valid_till", "modified"], order_by="modified asc")
     f["quotes_submitted"] = len(quotes)

@@ -19,6 +19,7 @@ def test_status_moves_forward_with_each_document():
     assert status(rfqs_submitted=1) == "Under RFQ"
     assert status(rfqs_submitted=1, offers=1) == "Quotations Receiving"
     assert status(rfqs_submitted=1, offers=2, comparison_ready=True) == "Comparison Ready"
+    assert status(rfqs_submitted=1, offers=2, comparison_ready=True, awaiting_approval=True) == "Awaiting Approval"
     assert status(rfqs_submitted=1, offers=2, quotes_submitted=1) == "Offer Submitted"
     assert status(quotes_submitted=1, negotiation=True) == "Under Negotiation"
     assert status(quotes_submitted=1, so_submitted=True) == "PO Received (Won)"

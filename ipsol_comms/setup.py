@@ -34,7 +34,7 @@ FIELD_SPECS = {
         ("custom_last_email_received", "Last Customer Email Received", "Datetime", "", "custom_unread_emails"),
         ("custom_ipsol_received_via", "Received Via Mailbox", "Link", "Email Account", "company"),
         ("custom_case_no", "Case No.", "Link", "Trade File", "status"),
-        ("custom_case_status", "Case Status", "Select", "New Inquiry\nUnder Review\nUnder RFQ\nQuotations Receiving\nComparison Ready\nCosting Approved\nOffer Submitted\nUnder Negotiation\nPO Received (Won)\nPurchase Ordered\nShipped / In Transit\nDelivered\nInvoiced\nClosed - Paid\nLost\nDropped / No Bid\nOn Hold\nOffer Expired", "custom_case_no"),
+        ("custom_case_status", "Case Status", "Select", "New Inquiry\nUnder Review\nUnder RFQ\nQuotations Receiving\nComparison Ready\nAwaiting Approval\nOffer Submitted\nUnder Negotiation\nPO Received (Won)\nPurchase Ordered\nShipped / In Transit\nDelivered\nInvoiced\nClosed - Paid\nLost\nDropped / No Bid\nOn Hold\nOffer Expired", "custom_case_no"),
         ("custom_case_status_since", "Case Status Since", "Datetime", "", "custom_case_status"),
         ("custom_case_reason", "Case Reason / Note", "Small Text", "", "custom_case_status_since"),
         ("custom_case_exit", "Case Exit", "Select", "\nLost\nDropped / No Bid\nOn Hold", "custom_case_reason"),
@@ -206,6 +206,7 @@ def after_install():
     seed_settings()
     initialize_history()
     ensure_case_setup()
+    ensure_phase2()
 
 
 def after_migrate():
@@ -216,6 +217,7 @@ def after_migrate():
     seed_settings()
     initialize_history()
     ensure_case_setup()
+    ensure_phase2()
 
 
 # Accounts the blueprint needs that the existing charts do not have.
@@ -311,3 +313,192 @@ def ensure_case_setup():
             step()
         except Exception:
             frappe.log_error(title=f"IPSOL Comms setup step {step.__name__} failed")
+
+
+# ----------------------------------------------------------------- Phase 2
+APPROVER_ROLE = "Quotation Approver"
+APPROVER_USERS = ("ahmad.ali@ipsol-intl.com",)
+
+# (doctype, fieldname, label, type, options, insert_after, extra properties)
+PHASE2_FIELDS = [
+    ("Quotation", "custom_customer_ref", "Customer Reference (Your Ref.)", "Data", "", "transaction_date", {}),
+    ("Quotation", "custom_customer_ref_date", "Customer RFQ Date", "Date", "", "custom_customer_ref", {}),
+    ("Quotation", "custom_revision", "Revision", "Int", "", "custom_customer_ref_date",
+     {"read_only": 1, "no_copy": 1}),
+    ("Quotation", "custom_costing_sheet", "Costing Sheet", "Link", "Costing Sheet", "custom_revision",
+     {"no_copy": 1}),
+    ("Quotation", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier",
+     "named_place", {}),
+    ("Quotation", "custom_port_of_loading", "Port of Loading", "Data", "", "custom_shipment_mode", {}),
+    ("Quotation", "custom_port_of_discharge", "Port of Discharge", "Data", "", "custom_port_of_loading", {}),
+    ("Quotation", "custom_freight_amount", "Freight + Docs Charged", "Currency", "currency",
+     "custom_port_of_discharge",
+     {"description": "Shown as a separate line: Total Ex Works + Freight + Docs = Total CFR / CPT."}),
+    ("Quotation", "custom_sales_terms_section", "Sales Terms & Conditions", "Section Break", "", "terms",
+     {"description": "Filled with the company's defaults; change only what differs. Empty terms are not printed."}),
+    ("Quotation", "custom_mtc", "MTC", "Data", "", "custom_sales_terms_section", {}),
+    ("Quotation", "custom_marking_packing", "Marking & Packing", "Data", "", "custom_mtc", {}),
+    ("Quotation", "custom_validity", "Validity", "Data", "", "custom_marking_packing", {}),
+    ("Quotation", "custom_payment_terms_text", "Payment Terms (printed)", "Data", "", "custom_validity", {}),
+    ("Quotation", "custom_taxes_text", "Taxes", "Data", "", "custom_payment_terms_text", {}),
+    ("Quotation", "custom_tolerance", "Tolerance of Dimension", "Data", "", "custom_taxes_text", {}),
+    ("Quotation", "custom_terms_col", "", "Column Break", "", "custom_tolerance", {}),
+    ("Quotation", "custom_certificates", "Certificates", "Data", "", "custom_terms_col", {}),
+    ("Quotation", "custom_packing", "Packing", "Data", "", "custom_certificates", {}),
+    ("Quotation", "custom_documentation", "Documentation", "Small Text", "", "custom_packing", {}),
+    ("Quotation", "custom_general_conditions", "General Conditions", "Small Text", "", "custom_documentation", {}),
+    ("Quotation", "custom_bank_charges", "Bank Charges", "Small Text", "", "custom_general_conditions", {}),
+    ("Quotation", "custom_additional_terms", "Additional Terms", "Small Text", "", "custom_bank_charges", {}),
+    ("Quotation", "custom_approved_on", "Approved On", "Datetime", "", "custom_additional_terms",
+     {"read_only": 1, "no_copy": 1}),
+    ("Quotation", "custom_followups_sent", "Follow-ups Sent", "Int", "", "custom_approved_on",
+     {"read_only": 1, "no_copy": 1, "hidden": 1}),
+    ("Quotation Item", "custom_delivery", "Delivery", "Data", "", "qty",
+     {"in_list_view": 1, "columns": 1, "description": "e.g. 8 WEEKS"}),
+]
+# Existing fields reused as printable terms (created by your team earlier).
+REUSED_TERM_FIELDS = {"custom_lead_time": "Data", "custom_origin__make": "Data"}
+
+
+def ensure_phase2_fields():
+    for doctype, name, label, kind, options, after, extra in PHASE2_FIELDS:
+        meta = frappe.get_meta(doctype, cached=False)
+        existing = meta.get_field(name)
+        if existing:
+            if existing.fieldtype != kind:
+                frappe.throw(f"IPSOL Comms will not overwrite {doctype}.{name} ({existing.fieldtype} vs {kind}).")
+            continue
+        data = {"doctype": "Custom Field", "dt": doctype, "fieldname": name, "label": label,
+                "fieldtype": kind, "insert_after": after if meta.get_field(after) else ""}
+        if options:
+            data["options"] = options
+        data.update(extra)
+        frappe.get_doc(data).insert(ignore_permissions=True)
+    for doctype in {d for d, *_ in PHASE2_FIELDS}:
+        frappe.clear_cache(doctype=doctype)
+
+
+def ensure_approver_role():
+    """before_migrate: the role must exist before Costing Sheet permissions sync."""
+    if not frappe.db.exists("Role", APPROVER_ROLE):
+        frappe.get_doc({"doctype": "Role", "role_name": APPROVER_ROLE, "desk_access": 1}).insert(
+            ignore_permissions=True)
+        frappe.db.commit()
+
+
+def ensure_approver_access():
+    from frappe.permissions import add_permission, update_permission_property
+
+    ensure_approver_role()
+    for user in APPROVER_USERS:
+        if frappe.db.exists("User", user) and not frappe.db.exists(
+                "Has Role", {"parent": user, "role": APPROVER_ROLE, "parenttype": "User"}):
+            frappe.get_doc("User", user).add_roles(APPROVER_ROLE)
+    if not frappe.db.exists("Custom DocPerm", {"parent": "Quotation", "role": APPROVER_ROLE, "permlevel": 0}):
+        add_permission("Quotation", APPROVER_ROLE, 0)
+        for prop in ("read", "write", "submit", "cancel", "amend", "print", "email", "report", "export"):
+            update_permission_property("Quotation", APPROVER_ROLE, 0, prop, 1)
+
+
+WORKFLOW_NAME = "IPSOL Quotation Approval"
+
+
+def ensure_quotation_workflow():
+    """Draft -> Send for Approval -> Ahmad Ali approves (= submitted, ready to email)."""
+    if frappe.db.exists("Workflow", WORKFLOW_NAME):
+        return
+    for state, style in (("Draft", ""), ("Pending Approval", "Warning"), ("Approved", "Success"),
+                         ("Rejected", "Danger"), ("Cancelled", "Inverse")):
+        if not frappe.db.exists("Workflow State", state):
+            frappe.get_doc({"doctype": "Workflow State", "workflow_state_name": state, "style": style}).insert(
+                ignore_permissions=True)
+    for action in ("Send for Approval", "Approve", "Reject", "Cancel"):
+        if not frappe.db.exists("Workflow Action Master", action):
+            frappe.get_doc({"doctype": "Workflow Action Master", "workflow_action_name": action}).insert(
+                ignore_permissions=True)
+    sales = ("Sales User", "Sales Manager")
+    transitions = []
+    for role in sales:
+        transitions += [
+            {"state": "Draft", "action": "Send for Approval", "next_state": "Pending Approval", "allowed": role},
+            {"state": "Rejected", "action": "Send for Approval", "next_state": "Pending Approval", "allowed": role},
+        ]
+    transitions += [
+        {"state": "Pending Approval", "action": "Approve", "next_state": "Approved", "allowed": APPROVER_ROLE},
+        {"state": "Pending Approval", "action": "Reject", "next_state": "Rejected", "allowed": APPROVER_ROLE},
+        {"state": "Approved", "action": "Cancel", "next_state": "Cancelled", "allowed": APPROVER_ROLE},
+        {"state": "Approved", "action": "Cancel", "next_state": "Cancelled", "allowed": "Sales Manager"},
+    ]
+    for t in transitions:
+        t["allow_self_approval"] = 1
+    states = []
+    for role in sales:
+        states += [{"state": "Draft", "doc_status": "0", "allow_edit": role},
+                   {"state": "Rejected", "doc_status": "0", "allow_edit": role}]
+    states += [
+        {"state": "Pending Approval", "doc_status": "0", "allow_edit": APPROVER_ROLE},
+        {"state": "Approved", "doc_status": "1", "allow_edit": APPROVER_ROLE},
+        {"state": "Cancelled", "doc_status": "2", "allow_edit": APPROVER_ROLE},
+    ]
+    # Workflow states must be unique per state name: keep the first role for each.
+    seen, unique_states = set(), []
+    for s in states:
+        if s["state"] not in seen:
+            seen.add(s["state"])
+            unique_states.append(s)
+    frappe.get_doc({"doctype": "Workflow", "workflow_name": WORKFLOW_NAME, "document_type": "Quotation",
+                    "is_active": 1, "send_email_alert": 0, "override_status": 0,
+                    "workflow_state_field": "workflow_state",
+                    "states": unique_states, "transitions": transitions}).insert(ignore_permissions=True)
+
+
+PRINT_FORMAT = "IPSOL Quotation"
+
+
+def ensure_quotation_print_format():
+    import os
+
+    path = os.path.join(os.path.dirname(__file__), "print_formats", "quotation.html")
+    html = open(path, encoding="utf-8").read()
+    if frappe.db.exists("Print Format", PRINT_FORMAT):
+        if frappe.db.get_value("Print Format", PRINT_FORMAT, "html") != html:
+            frappe.db.set_value("Print Format", PRINT_FORMAT, "html", html)
+    else:
+        frappe.get_doc({"doctype": "Print Format", "name": PRINT_FORMAT, "doc_type": "Quotation",
+                        "module": "IPSOL Comms", "standard": "No", "custom_format": 1,
+                        "print_format_type": "Jinja", "html": html, "disabled": 0}).insert(ignore_permissions=True)
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    make_property_setter("Quotation", None, "default_print_format", PRINT_FORMAT, "Data", for_doctype=True)
+
+
+def ensure_case_status_options():
+    """Keep the Case Status choices in step with the stages in code."""
+    from ipsol_comms.services.case_status import ALL_STATUSES
+
+    options = "\n".join(ALL_STATUSES)
+    name = frappe.db.get_value("Custom Field", {"dt": "Opportunity", "fieldname": "custom_case_status"}, "name")
+    if name and frappe.db.get_value("Custom Field", name, "options") != options:
+        frappe.db.set_value("Custom Field", name, "options", options)
+        frappe.clear_cache(doctype="Opportunity")
+
+
+def fill_opportunity_owners():
+    """Opportunity Owner from the round-robin assignment where it is still empty."""
+    rows = frappe.get_all("Opportunity", filters={"opportunity_owner": ["is", "not set"]},
+                          fields=["name", "_assign"], limit=0)
+    for row in rows:
+        try:
+            users = frappe.parse_json(row._assign or "[]")
+        except Exception:
+            users = []
+        if users:
+            frappe.db.set_value("Opportunity", row.name, "opportunity_owner", users[0], update_modified=False)
+
+
+def ensure_phase2():
+    for step in (ensure_phase2_fields, ensure_approver_access, ensure_quotation_workflow,
+                 ensure_quotation_print_format, ensure_case_status_options, fill_opportunity_owners):
+        try:
+            step()
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms Phase 2 setup step {step.__name__} failed")

@@ -14,6 +14,7 @@ extend_doctype_class = {
 }
 
 _CASE = "ipsol_comms.services.cases"
+_QTN = "ipsol_comms.services.quotation"
 _case_events = {"on_submit": f"{_CASE}.on_document_event", "on_cancel": f"{_CASE}.on_document_event"}
 _case_filled = dict(_case_events, validate=f"{_CASE}.fill_trade_file")
 
@@ -40,7 +41,15 @@ doc_events = {
     },
     "Supplier Quotation": dict(_case_filled, after_insert=f"{_CASE}.on_document_event",
                                on_trash=f"{_CASE}.on_document_event"),
-    "Quotation": dict(_case_filled, on_update_after_submit=f"{_CASE}.on_document_event"),
+    "Quotation": {
+        "before_insert": f"{_QTN}.before_insert",
+        "before_validate": f"{_QTN}.before_validate",
+        "validate": [f"{_QTN}.validate", f"{_CASE}.fill_trade_file"],
+        "on_update": [f"{_QTN}.on_update", f"{_CASE}.on_document_event"],
+        "on_submit": [f"{_QTN}.on_submit", f"{_CASE}.on_document_event"],
+        "on_cancel": f"{_CASE}.on_document_event",
+        "on_update_after_submit": f"{_CASE}.on_document_event",
+    },
     "Sales Order": _case_filled,
     "Purchase Order": _case_filled,
     "Delivery Note": _case_filled,
@@ -71,6 +80,8 @@ override_whitelisted_methods = {
 doctype_js = {
     "Opportunity": "public/js/opportunity.js",
     "Trade File": "public/js/trade_file.js",
+    "Costing Sheet": "public/js/costing_sheet.js",
+    "Quotation": "public/js/quotation.js",
     "Request for Quotation": "public/js/rfq.js",
 }
 doctype_list_js = {
@@ -84,7 +95,8 @@ app_include_css = f"/assets/ipsol_comms/css/ipsol_comms.css?v={app_version}"
 
 scheduler_events = {
     "daily": ["ipsol_comms.services.matching.reset_previous_day_counts",
-              "ipsol_comms.services.cases.daily_refresh"],
+              "ipsol_comms.services.cases.daily_refresh",
+              "ipsol_comms.services.quotation.daily_follow_ups"],
     "cron": {
         "*/5 * * * *": [
             "ipsol_comms.services.dispatch.process_queue",
@@ -97,3 +109,11 @@ scheduler_events = {
         ],
     }
 }
+
+# The approver role must exist before the Costing Sheet permissions are synced.
+before_migrate = ["ipsol_comms.setup.ensure_approver_role"]
+
+# Helpers for the IPSOL Quotation print format.
+jinja = {"methods": ["ipsol_comms.services.quotation.print_terms",
+                     "ipsol_comms.services.quotation.print_totals",
+                     "ipsol_comms.services.quotation.quotation_number"]}

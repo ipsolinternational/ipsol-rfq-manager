@@ -26,8 +26,8 @@ STAGES = (
     "Under RFQ",            # 3 RFQ submitted to suppliers
     "Quotations Receiving", # 4 first supplier offer recorded
     "Comparison Ready",     # 5 all suppliers answered, or supplier deadline passed with offers
-    "Costing Approved",     # 6 costing / quotation approved (Phase 2)
-    "Offer Submitted",      # 7 Quotation submitted to the customer
+    "Awaiting Approval",    # 6 quotation with its costing sent to Ahmad Ali
+    "Offer Submitted",      # 7 quotation approved (submitted), ready to send
     "Under Negotiation",    # 8 customer replied after the offer, or a revised offer
     "PO Received (Won)",    # 9 Sales Order submitted
     "Purchase Ordered",     # 10 Purchase Order submitted
@@ -57,7 +57,7 @@ def stage_rank(f):
         rank = 4
     if f.get("offers") and f.get("comparison_ready"):
         rank = 5
-    if f.get("costing_approved"):
+    if f.get("awaiting_approval"):
         rank = max(rank, 6)
     if f.get("quotes_submitted"):
         rank = 7

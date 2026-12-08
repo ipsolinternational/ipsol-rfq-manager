@@ -1,0 +1,337 @@
+{
+ "doctype": "DocType",
+ "name": "Costing Sheet",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "istable": 0,
+ "naming_rule": "By script",
+ "autoname": "",
+ "title_field": "customer_name",
+ "track_changes": 1,
+ "search_fields": "opportunity,customer_name,quotation",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "engine": "InnoDB",
+ "modified": "2026-12-08 22:30:00.000000",
+ "fields": [
+  {
+   "fieldname": "opportunity",
+   "label": "Opportunity",
+   "fieldtype": "Link",
+   "options": "Opportunity",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "case_no",
+   "label": "Case No.",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "label": "Customer",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "col_a",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Quotation Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "reqd": 1
+  },
+  {
+   "fieldname": "incoterm",
+   "label": "Our Incoterm",
+   "fieldtype": "Link",
+   "options": "Incoterm"
+  },
+  {
+   "fieldname": "named_place",
+   "label": "Named Place",
+   "fieldtype": "Data",
+   "description": "e.g. Karachi, Karachi Airport, Jebel Ali"
+  },
+  {
+   "fieldname": "shipment_mode",
+   "label": "Shipment Mode",
+   "fieldtype": "Select",
+   "options": "\nSea\nAir\nSea or Air\nRoad\nCourier"
+  },
+  {
+   "fieldname": "col_b",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "default_margin_percent",
+   "label": "Margin % on Cost",
+   "fieldtype": "Percent",
+   "default": "15",
+   "description": "Used for every line without its own margin. Allowed 10% to 100%; outside that range is flagged for Ahmad Ali."
+  },
+  {
+   "fieldname": "quotation",
+   "label": "Quotation",
+   "fieldtype": "Link",
+   "options": "Quotation",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "margin_flag",
+   "label": "Margin Check",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "offers_section",
+   "label": "Supplier Offers",
+   "fieldtype": "Section Break",
+   "description": "All offers received for this case. The cheapest offer per item is picked automatically; change the Supplier Quotation on a line to use another supplier."
+  },
+  {
+   "fieldname": "offers",
+   "label": "Supplier Offers",
+   "fieldtype": "Table",
+   "options": "IPSOL Costing Offer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lines_section",
+   "label": "Costing",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "lines",
+   "label": "Costing Lines",
+   "fieldtype": "Table",
+   "options": "IPSOL Costing Line"
+  },
+  {
+   "fieldname": "costs_section",
+   "label": "Extra Costs (in quotation currency)",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "charge_freight_separately",
+   "label": "Show Freight + Docs as a separate line",
+   "fieldtype": "Check",
+   "default": "1",
+   "description": "On for CFR / CPT offers (Total EX Works + Freight + Docs = Total CFR). Off for FOR / EXW: freight and documents are spread into the item prices."
+  },
+  {
+   "fieldname": "freight_cost",
+   "label": "Freight Cost",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "documentation_cost",
+   "label": "Documentation / Certificates Cost",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "insurance_cost",
+   "label": "Insurance",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "col_c",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "inspection_cost",
+   "label": "Inspection / Testing",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "bank_charges",
+   "label": "Bank / LC Charges",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "other_cost",
+   "label": "Other Costs",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "freight_charged",
+   "label": "Freight + Docs Charged to Customer",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "description": "Leave 0 to charge the freight and documentation cost as it is."
+  },
+  {
+   "fieldname": "summary_section",
+   "label": "Summary",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "total_supplier_cost",
+   "label": "Supplier Cost",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_extra_cost",
+   "label": "Extra Costs in Prices",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_landed_cost",
+   "label": "Landed Cost of Items",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col_d",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "selling_total",
+   "label": "Items Total (Offer)",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_freight_charged",
+   "label": "Freight + Docs (Offer)",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "offer_total",
+   "label": "Offer Total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "col_e",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_cost",
+   "label": "Total Cost",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "margin_amount",
+   "label": "Margin",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "margin_percent",
+   "label": "Margin % on Cost",
+   "fieldtype": "Percent",
+   "read_only": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes for Approver",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Quotation Approver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ]
+}

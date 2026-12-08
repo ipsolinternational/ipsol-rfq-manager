@@ -1,0 +1,32 @@
+frappe.ui.form.on("Quotation", {
+    onload(frm) {
+        if (frm.is_new() && frm.doc.company) ipsolQuoteDefaults(frm);
+    },
+    company(frm) {
+        if (frm.doc.docstatus === 0) ipsolQuoteDefaults(frm);
+    },
+    refresh(frm) {
+        if (frm.doc.custom_costing_sheet) {
+            frm.add_custom_button(__("View Costing"), () => frappe.set_route("Form", "Costing Sheet", frm.doc.custom_costing_sheet));
+        } else if (frm.doc.opportunity && frm.doc.docstatus === 0 && !frm.is_new()) {
+            frm.add_custom_button(__("Create Costing"), () =>
+                frappe.call({method: "ipsol_comms.services.costing.make_costing_sheet",
+                             args: {opportunity: frm.doc.opportunity}, freeze: true})
+                    .then(r => r.message && frappe.set_route("Form", "Costing Sheet", r.message)));
+        }
+        if (frm.doc.workflow_state === "Pending Approval" && frm.doc.custom_costing_sheet) {
+            frappe.db.get_value("Costing Sheet", frm.doc.custom_costing_sheet, ["margin_flag", "margin_percent"]).then(r => {
+                const v = r.message || {};
+                frm.dashboard.set_headline(__("Waiting for Ahmad Ali's approval. Costing margin {0}% · {1}",
+                    [flt(v.margin_percent, 1), frappe.utils.escape_html(v.margin_flag || "")]));
+            });
+        }
+    }
+});
+
+function ipsolQuoteDefaults(frm) {
+    frappe.call({method: "ipsol_comms.services.quotation.term_defaults", args: {company: frm.doc.company}})
+        .then(r => Object.entries(r.message || {}).forEach(([field, value]) => {
+            if (!frm.doc[field]) frm.set_value(field, value);
+        }));
+}

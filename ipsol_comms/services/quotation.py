@@ -1,0 +1,264 @@
+"""Quotation: case-based numbering, default terms, freight line, approval,
+follow-up reminders. Everything here is quick for the team: defaults are
+filled in, and the only manual steps are Send for Approval and Approve."""
+
+import frappe
+from frappe.utils import cint, flt, getdate, now_datetime, nowdate
+
+from ipsol_comms.services.costing import case_revision_name
+
+APPROVER_ROLE = "Quotation Approver"
+APPROVER_USERS = ("ahmad.ali@ipsol-intl.com",)
+FOLLOW_UP_DAYS = (3, 7, 14)
+
+# (fieldname, label) of every printable sales term, in print order.
+TERM_FIELDS = (
+    ("custom_origin__make", "Origin / Make"),
+    ("custom_mtc", "MTC"),
+    ("custom_marking_packing", "Marking & Packing"),
+    ("custom_validity", "Validity"),
+    ("custom_lead_time", "Delivery / Lead Time"),
+    ("custom_payment_terms_text", "Payment Terms"),
+    ("custom_taxes_text", "Taxes"),
+    ("custom_tolerance", "Tolerance of Dimension"),
+    ("custom_certificates", "Certificates"),
+    ("custom_packing", "Packing"),
+    ("custom_documentation", "Documentation"),
+    ("custom_general_conditions", "General Conditions"),
+    ("custom_bank_charges", "Bank Charges"),
+    ("custom_additional_terms", "Additional Terms"),
+)
+
+DEFAULT_TERMS = {
+    "NGT": {
+        "custom_mtc": "Available; EN 10204 Type 3.1 certified copy shall be provided",
+        "custom_marking_packing": "As per mill's standard",
+        "custom_validity": "30 days from date of quotation",
+        "custom_lead_time": "As mentioned against each item, from receipt of purchase order & agreed payment terms",
+        "custom_payment_terms_text": "As agreed",
+        "custom_tolerance": "According to the standard & specifications",
+        "custom_certificates": "Manufacturer's quality certificates provided with shipment",
+        "custom_packing": "Export-worthy packaging; fumigated wooden pallets where applicable",
+        "custom_documentation": "Commercial invoice, packing list, bill of lading / airway bill; certificate of "
+                                "origin (COO) available on request; legalization (invoice/COO) via chamber of "
+                                "commerce at extra cost",
+        "custom_general_conditions": "Delivery dates are indicative and subject to force majeure conditions, "
+                                     "shipping space and regulatory clearances",
+        "custom_bank_charges": "Bank charges inside Pakistan will be on purchaser account and outside Pakistan "
+                               "charges will be on seller. We don't accept any bank charges from intermediary bank",
+    },
+    "IPSOL": {
+        "custom_mtc": "Manufacturer's test certificate will be provided with delivery",
+        "custom_validity": "15 days from date of quotation",
+        "custom_lead_time": "As mentioned against each item, from receipt of purchase order",
+        "custom_payment_terms_text": "30 days net from date of delivery / invoice",
+        "custom_taxes_text": "Prices are exclusive of sales tax (GST 18%). Income tax will be withheld as per law",
+        "custom_tolerance": "According to the standard & specifications",
+        "custom_packing": "Standard packing",
+        "custom_documentation": "Sales tax invoice and delivery challan",
+        "custom_general_conditions": "Subject to prior sale. Delivery subject to force majeure conditions",
+    },
+}
+
+
+def _abbr(company):
+    return frappe.get_cached_value("Company", company, "abbr") if company else None
+
+
+@frappe.whitelist()
+def term_defaults(company):
+    return DEFAULT_TERMS.get(_abbr(company), {})
+
+
+# ------------------------------------------------------------------ hooks
+def before_insert(doc, method=None):
+    """QTN-2026-00120-R00 for quotations of a case; others keep the normal series."""
+    try:
+        name, revision = case_revision_name("QTN", "Quotation", doc.get("opportunity"))
+    except Exception:
+        frappe.log_error(title="IPSOL quotation numbering failed")
+        return
+    if name:
+        doc.name = name
+        doc.custom_revision = revision
+        doc.flags.name_set = True
+
+
+def before_validate(doc, method=None):
+    if doc.is_new():
+        for field, value in DEFAULT_TERMS.get(_abbr(doc.company), {}).items():
+            if not doc.get(field):
+                doc.set(field, value)
+        if doc.get("opportunity") and not doc.get("custom_customer_ref"):
+            doc.custom_customer_ref = frappe.db.get_value("Opportunity", doc.opportunity,
+                                                         "custom_customer_rfq_number")
+    sync_freight_row(doc)
+
+
+def freight_label(doc):
+    mode = (doc.get("custom_shipment_mode") or "").strip()
+    return f"{mode} Freight + Docs".strip() if mode else "Freight + Docs"
+
+
+def sync_freight_row(doc):
+    """Freight + Docs charged to the customer is one 'Actual' charge row, so the
+    totals, the Sales Order and the invoice all carry it."""
+    if doc.docstatus != 0 or not doc.company:
+        return
+    account = frappe.db.get_value("Account", {"account_name": "Freight Recharged to Customer",
+                                              "company": doc.company, "is_group": 0}, "name")
+    amount = flt(doc.get("custom_freight_amount"))
+    rows = [r for r in doc.get("taxes") or [] if r.get("account_head") == account and r.charge_type == "Actual"]
+    if not account:
+        return
+    if amount <= 0:
+        for row in rows:
+            doc.remove(row)
+        return
+    if rows:
+        row = rows[0]
+        for extra in rows[1:]:
+            doc.remove(extra)
+    else:
+        row = doc.append("taxes", {"charge_type": "Actual", "account_head": account})
+    row.tax_amount = amount
+    row.description = freight_label(doc)
+    row.cost_center = row.cost_center or frappe.get_cached_value("Company", doc.company, "cost_center")
+
+
+def validate(doc, method=None):
+    state = doc.get("workflow_state")
+    if state == "Pending Approval" and doc.has_value_changed("workflow_state"):
+        if not doc.get("custom_costing_sheet"):
+            frappe.throw("Link the Costing Sheet before sending for approval, so Ahmad Ali can review the costing.")
+
+
+def _approvers():
+    users = set(frappe.get_all("Has Role", filters={"role": APPROVER_ROLE, "parenttype": "User"}, pluck="parent"))
+    return [u for u in users if u != "Administrator" and frappe.db.get_value("User", u, "enabled")]
+
+
+def _close_todos(doc, users=None):
+    filters = {"reference_type": "Quotation", "reference_name": doc.name, "status": "Open"}
+    if users:
+        filters["allocated_to"] = ["in", users]
+    for name in frappe.get_all("ToDo", filters=filters, pluck="name"):
+        frappe.db.set_value("ToDo", name, "status", "Closed")
+
+
+def _todo(user, doc, text):
+    if not user or frappe.db.exists("ToDo", {"reference_type": "Quotation", "reference_name": doc.name,
+                                             "allocated_to": user, "status": "Open", "description": text}):
+        return
+    frappe.get_doc({"doctype": "ToDo", "allocated_to": user, "reference_type": "Quotation",
+                    "reference_name": doc.name, "description": text, "date": nowdate(),
+                    "priority": "High", "assigned_by": frappe.session.user}).insert(ignore_permissions=True)
+
+
+def on_update(doc, method=None):
+    try:
+        if not doc.has_value_changed("workflow_state"):
+            return
+        state = doc.get("workflow_state")
+        if state == "Pending Approval":
+            margin = frappe.db.get_value("Costing Sheet", doc.custom_costing_sheet, "margin_flag") or ""
+            for user in _approvers():
+                _todo(user, doc, f"Approve quotation {doc.name} for {doc.customer_name} "
+                                 f"({doc.currency} {flt(doc.grand_total):,.2f}). Margin check: {margin}")
+        elif state == "Rejected":
+            _close_todos(doc, _approvers())
+            _todo(doc.owner, doc, f"Quotation {doc.name} was rejected by the approver: please revise.")
+    except Exception:
+        frappe.log_error(title="IPSOL quotation approval notice failed")
+
+
+def on_submit(doc, method=None):
+    _close_todos(doc)
+    doc.db_set("custom_approved_on", now_datetime(), update_modified=False)
+
+
+# -------------------------------------------------------------- follow-ups
+def daily_follow_ups():
+    """3, 7 and 14 days after approval with no order: a to-do for the case owner;
+    at 14 days the approver gets one too."""
+    if not frappe.get_meta("Quotation").has_field("custom_approved_on"):
+        return
+    today = getdate(nowdate())
+    quotes = frappe.get_all("Quotation",
+                            filters={"docstatus": 1, "status": ["in", ["Open", "Replied"]],
+                                     "custom_approved_on": ["is", "set"]},
+                            fields=["name", "custom_approved_on", "custom_followups_sent", "opportunity",
+                                    "owner", "customer_name"], limit=2000)
+    for q in quotes:
+        try:
+            age = (today - getdate(q.custom_approved_on)).days
+            sent = cint(q.custom_followups_sent)
+            due = [d for d in FOLLOW_UP_DAYS if age >= d]
+            if len(due) <= sent:
+                continue
+            step = len(due)
+            owner = (frappe.db.get_value("Opportunity", q.opportunity, "opportunity_owner")
+                     if q.opportunity else None) or q.owner
+            doc = frappe._dict(name=q.name)
+            _todo(owner, doc, f"Follow up quotation {q.name} with {q.customer_name}: "
+                              f"no order {due[-1]} days after it was sent.")
+            if due[-1] >= 14:
+                for user in _approvers():
+                    _todo(user, doc, f"Quotation {q.name} to {q.customer_name} has no order after 14 days.")
+            frappe.db.set_value("Quotation", q.name, "custom_followups_sent", step, update_modified=False)
+        except Exception:
+            frappe.log_error(title="IPSOL quotation follow-up failed")
+    frappe.db.commit()
+
+
+def quotation_number(name):
+    """QTN-2026-00120-R00 -> 'QTN-2026-00120 R00' for print."""
+    head, sep, tail = (name or "").rpartition("-R")
+    return f"{head} R{tail}" if sep and tail.isdigit() else name
+
+
+def print_terms(doc):
+    """[(label, value)] for the printout: incoterm, shipment and currency are
+    built from their fields, the rest come from the term fields."""
+    rows = []
+    place = (doc.get("named_place") or "").strip()
+    incoterm = " ".join(x for x in (doc.get("incoterm"), place) if x)
+    by_field = {f: l for f, l in TERM_FIELDS}
+    for field, label in TERM_FIELDS:
+        value = (doc.get(field) or "").strip()
+        if field == "custom_lead_time" and incoterm:
+            rows.append(("Incoterms", incoterm + " (Incoterms 2020)"))
+            if doc.get("custom_shipment_mode"):
+                rows.append(("Shipment", doc.custom_shipment_mode))
+            ports = " to ".join(x for x in (doc.get("custom_port_of_loading"), doc.get("custom_port_of_discharge")) if x)
+            if ports:
+                rows.append(("Ports", ports))
+        if field == "custom_taxes_text" and doc.get("currency"):
+            rows.append(("Prices", f"Prices are in {doc.currency}"))
+        if value:
+            rows.append((by_field[field], value))
+    return rows
+
+
+def print_totals(doc):
+    """Totals block: NIKEON style (EXW + Freight + Docs = Total <incoterm>) when a
+    freight line is charged, otherwise net, taxes and grand total."""
+    place = (doc.get("named_place") or "").strip()
+    incoterm = (doc.get("incoterm") or "").strip()
+    freight = flt(doc.get("custom_freight_amount"))
+    rows = []
+    if freight:
+        rows.append(("Total Ex Works", doc.net_total))
+        rows.append((freight_label(doc), freight))
+        others = [t for t in doc.taxes or [] if t.description != freight_label(doc)]
+    else:
+        label = "Total Ex Works" if incoterm in ("EXW", "") else f"Total {incoterm} {place}".strip()
+        rows.append(("Sub Total" if doc.taxes else label, doc.net_total))
+        others = list(doc.taxes or [])
+    for tax in others:
+        rows.append((tax.description or tax.account_head, tax.tax_amount_after_discount_amount or tax.tax_amount))
+    if flt(doc.discount_amount):
+        rows.append(("Discount", -flt(doc.discount_amount)))
+    if len(rows) > 1:
+        rows.append((f"Total {incoterm} {place}".strip() if incoterm else "Grand Total", doc.grand_total))
+    return rows
