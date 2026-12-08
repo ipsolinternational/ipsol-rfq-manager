@@ -69,3 +69,10 @@ def test_phase2_wiring_and_print_template():
     jinja2.Environment().parse(html)
     assert "signature" not in html.replace("valid without signature", "")
     assert "print_totals(doc)" in html and "print_terms(doc)" in html
+
+
+def test_print_uses_each_company_letter_head():
+    html = (ROOT / "print_formats/quotation.html").read_text()
+    assert 'id="header-html"' in html and 'id="footer-html"' in html
+    assert '"NIKEON" if is_ngt else "IPSOL"' in html and "no_letterhead" in html
+    assert 'LETTER_HEADS = {"NGT": "NIKEON", "IPSOL": "IPSOL"}' in (ROOT / "services/quotation.py").read_text()

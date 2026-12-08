@@ -84,7 +84,20 @@ def before_insert(doc, method=None):
         doc.flags.name_set = True
 
 
+LETTER_HEADS = {"NGT": "NIKEON", "IPSOL": "IPSOL"}
+
+
+def company_letter_head(company):
+    name = frappe.get_cached_value("Company", company, "default_letter_head") or LETTER_HEADS.get(_abbr(company))
+    return name if name and frappe.db.exists("Letter Head", {"name": name, "disabled": 0}) else None
+
+
 def before_validate(doc, method=None):
+    if doc.docstatus == 0 and doc.company:
+        own = company_letter_head(doc.company)
+        if own and doc.get("letter_head") != own and (not doc.get("letter_head")
+                                                      or doc.letter_head in LETTER_HEADS.values()):
+            doc.letter_head = own          # the quotation's own company letter head
     if doc.is_new():
         for field, value in DEFAULT_TERMS.get(_abbr(doc.company), {}).items():
             if not doc.get(field):

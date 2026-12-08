@@ -7,6 +7,12 @@
 {%- set phone = co.phone_no or ("+971 56 4988975" if is_ngt else "") -%}
 {%- set email = co.email or ("info@ngt-fzco.ae" if is_ngt else "") -%}
 {%- set web = co.website or ("www.ngt-fzco.ae" if is_ngt else "") -%}
+{%- set own_lh = co.default_letter_head or ("NIKEON" if is_ngt else "IPSOL") -%}
+{%- set lh_name = own_lh if frappe.db.exists("Letter Head", own_lh) else doc.letter_head -%}
+{%- set lh = frappe.get_doc("Letter Head", lh_name) if lh_name and frappe.db.exists("Letter Head", lh_name) else None -%}
+{%- set lh_header = (lh.content if lh else (letter_head if letter_head is defined else "")) -%}
+{%- set lh_footer = (lh.footer if lh else (footer if footer is defined else "")) -%}
+{%- set use_lh = lh_header and not (no_letterhead is defined and no_letterhead) -%}
 {%- set tagline = "Urea Grade Products - Valves - Pipes - Fittings - Insulation Materials - Chemicals - Gaskets - Fasteners - Structure Steel - Industrial Hoses - Welding Products" if is_ngt else "" -%}
 <style>
   .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 9.5pt; color: #1d1d1f; }
@@ -35,9 +41,14 @@
   .q .terms .th { background: {{ accent }}; color: #fff; font-weight: 700; padding: 5px 8px; }
   .q .terms td { padding: 3px 8px; vertical-align: top; font-size: 8.5pt; border-bottom: 1px solid #eef0f3; }
   .q .terms .tk { width: 24%; font-weight: 700; text-transform: uppercase; color: {{ brand }}; }
+  .q .lh img, .lh img { max-width: 100%; height: auto !important; }
   .q .foot { margin-top: 12px; text-align: center; font-size: 7.5pt; color: #7a828e; }
 </style>
 <div class="q">
+  {%- if use_lh %}
+  <div id="header-html" class="hidden-pdf"><div class="lh">{{ lh_header }}</div></div>
+  {%- if lh_footer %}<div id="footer-html" class="visible-pdf"><div class="lh">{{ lh_footer }}</div></div>{% endif %}
+  {%- else %}
   <table class="head"><tr>
     <td class="logo" style="width:45%">
       {%- if co.company_logo -%}<img src="{{ co.company_logo }}">{%- else -%}<div class="coname">{{ co.company_name }}</div>{%- endif -%}
@@ -51,6 +62,7 @@
     </td>
   </tr></table>
 
+  {%- endif %}
   <div class="title">QUOTATION</div>
 
   <table class="info"><tr>
@@ -114,5 +126,6 @@
   </table>
   {%- endif %}
 
+  {%- if use_lh and lh_footer %}<div class="hidden-pdf lh" style="margin-top:14px">{{ lh_footer }}</div>{% endif %}
   <div class="foot">This quotation is computer generated and is valid without signature.{% if doc.get("trade_file") %} Case No. {{ doc.trade_file }}{% endif %}</div>
 </div>
