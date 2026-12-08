@@ -19,6 +19,7 @@ _ORD = "ipsol_comms.services.orders"
 _case_events = {"on_submit": f"{_CASE}.on_document_event", "on_cancel": f"{_CASE}.on_document_event"}
 _case_filled = dict(_case_events, validate=f"{_CASE}.fill_trade_file")
 
+_PARTY_ACC = "ipsol_comms.services.accounting.set_party_account"
 doc_events = {
     "Communication": {
         "after_insert": "ipsol_comms.services.matching.capture_creation_email",
@@ -51,18 +52,18 @@ doc_events = {
         "on_cancel": f"{_CASE}.on_document_event",
         "on_update_after_submit": f"{_CASE}.on_document_event",
     },
-    "Sales Order": dict(_case_filled, before_validate=f"{_ORD}.so_before_validate",
+    "Sales Order": dict(_case_filled, before_validate=[f"{_ORD}.so_before_validate", _PARTY_ACC],
                         validate=[f"{_ORD}.so_validate", f"{_CASE}.fill_trade_file"],
                         before_submit=f"{_ORD}.so_before_submit",
                         on_submit=[f"{_CASE}.on_document_event",
                                    "ipsol_comms.services.payment_docs.create_for_order"]),
-    "Purchase Order": dict(_case_filled, on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
+    "Purchase Order": dict(_case_filled, before_validate=_PARTY_ACC, on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
     "Delivery Note": _case_filled,
-    "Sales Invoice": dict(_case_filled, before_validate="ipsol_comms.services.shipping.si_before_validate",
+    "Sales Invoice": dict(_case_filled, before_validate=["ipsol_comms.services.shipping.si_before_validate", _PARTY_ACC],
                           before_submit="ipsol_comms.services.shipping.si_before_submit",
                           on_submit=[f"{_CASE}.on_document_event",
                                      "ipsol_comms.services.accounting.commission_invoice_submitted"]),
-    "Purchase Invoice": _case_filled,
+    "Purchase Invoice": dict(_case_filled, before_validate=_PARTY_ACC),
     "Payment Entry": {"on_submit": [f"{_CASE}.on_document_event", "ipsol_comms.services.payments.payment_entry_changed"],
                       "on_cancel": [f"{_CASE}.on_document_event", "ipsol_comms.services.payments.payment_entry_changed"]},
     "ToDo": {"after_insert": f"{_CASE}.on_todo_insert"},

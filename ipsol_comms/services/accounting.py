@@ -335,3 +335,66 @@ def case_profit_rows(company=None, from_date=None, to_date=None, trade_file=None
         row.margin_percent = flt(row.margin / row.cost * 100, 2) if flt(row.cost) else 0
         row.currency = frappe.get_cached_value("Company", row.company, "default_currency")
     return rows
+
+
+# ------------------------------------------------ party account per currency
+# NIKEON bills customers in USD/EUR/GBP but the company default receivable is
+# the AED one, so ERPNext refuses the invoice ("Party Account ... currency (AED)
+# and document currency (USD) should be same"). When a customer or supplier is
+# first used in a foreign currency, link it to that company's account in the
+# same currency (e.g. "Trade Receivables - USD - NGT"); every later invoice and
+# payment then picks it up by itself.
+PARTY_ACCOUNT_TYPE = {"Customer": ("Receivable", "default_receivable_account"),
+                      "Supplier": ("Payable", "default_payable_account")}
+
+
+def party_account(party_type, party, company, currency):
+    """The party's account in `company` for `currency`; adds the link if needed.
+    Returns None when nothing needs to (or can) change."""
+    if not (party and company and currency) or party_type not in PARTY_ACCOUNT_TYPE:
+        return None
+    account_type, default_field = PARTY_ACCOUNT_TYPE[party_type]
+    linked = frappe.db.get_value("Party Account", {"parenttype": party_type, "parent": party, "company": company},
+                                 "account")
+    if linked:
+        return linked
+    default = frappe.get_cached_value("Company", company, default_field)
+    if default and frappe.get_cached_value("Account", default, "account_currency") == currency:
+        return default
+    # one party = one currency per company in ERPNext: don't fight existing books
+    used = frappe.db.get_value("GL Entry", {"party_type": party_type, "party": party, "company": company,
+                                            "is_cancelled": 0}, "account_currency")
+    if used and used != currency:
+        return None
+    candidates = frappe.get_all("Account", filters={"company": company, "account_type": account_type,
+                                                    "account_currency": currency, "is_group": 0, "disabled": 0},
+                                pluck="name", order_by="name")
+    # prefer the trade account over commission / inter-company ones
+    plain = [a for a in candidates if not any(w in a.lower() for w in ("commission", "inter-company", "intercompany"))]
+    account = (plain or candidates or [None])[0]
+    if not account:
+        return None
+    row = frappe.new_doc("Party Account", parent_doc=frappe.get_doc(party_type, party), parentfield="accounts")
+    row.update({"company": company, "account": account})
+    row.idx = (frappe.db.count("Party Account", {"parenttype": party_type, "parent": party}) or 0) + 1
+    row.db_insert()
+    frappe.clear_document_cache(party_type, party)
+    return account
+
+
+def set_party_account(doc, method=None):
+    """before_validate on orders and invoices (draft only)."""
+    if doc.docstatus != 0:
+        return
+    if doc.doctype in ("Sales Order", "Sales Invoice"):
+        account = party_account("Customer", doc.get("customer"), doc.company, doc.currency)
+        field = "debit_to"
+    else:
+        account = party_account("Supplier", doc.get("supplier"), doc.company, doc.currency)
+        field = "credit_to"
+    if not account or not doc.meta.has_field(field) or doc.get(field) == account or \
+            frappe.get_cached_value("Account", account, "account_currency") != doc.currency:
+        return
+    current = doc.get(field)
+    if not current or frappe.get_cached_value("Account", current, "account_currency") != doc.currency:
+        doc.set(field, account)

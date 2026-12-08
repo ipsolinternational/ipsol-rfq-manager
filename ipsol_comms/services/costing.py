@@ -58,8 +58,9 @@ def calculate(doc):
                      freight_charged=doc.freight_charged or None)
     for row, values in zip(doc.lines, lines):
         for key in ("supplier_amount", "exchange_rate", "cost_amount", "extra_cost", "landed_cost",
-                    "margin_percent", "selling_rate", "selling_amount", "margin_amount", "margin_flag"):
+                    "selling_rate", "selling_amount", "margin_amount", "margin_flag"):
             row.set(key, values[key])
+        row.applied_margin = values["applied_margin"]
     doc.total_supplier_cost = totals["supplier_cost"]
     doc.total_extra_cost = totals["extra_cost"]
     doc.total_landed_cost = totals["landed_cost"]

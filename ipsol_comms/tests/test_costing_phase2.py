@@ -30,9 +30,11 @@ def test_freight_inside_prices_and_currency_conversion():
 
 def test_margin_flags_and_custom_freight_charge():
     lines = [{"qty": 1, "supplier_rate": 100, "margin_percent": 5},
-             {"qty": 1, "supplier_rate": 100, "margin_percent": 150}]
+             {"qty": 1, "supplier_rate": 100, "margin_percent": 150},
+             {"qty": 1, "supplier_rate": 100, "margin_percent": 0}]
     t = compute(lines, {"freight_cost": 100}, charge_freight_separately=True, freight_charged=120)
-    assert [l["margin_flag"] for l in lines] == ["Below 10%", "Above 100%"]
+    assert [l["margin_flag"] for l in lines] == ["Below 10%", "Above 100%", ""]
+    assert lines[2]["applied_margin"] == 15.0      # 0 on a line = the sheet's margin
     assert t["flagged_lines"] == 2 and t["freight_charged"] == 120.0
     assert margin_flag(10) == "" and margin_flag(100) == ""
 

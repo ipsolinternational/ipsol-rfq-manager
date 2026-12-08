@@ -63,9 +63,10 @@ def compute(lines, costs, charge_freight_separately=True, default_margin=15.0, f
         remaining = round(remaining - share, 2)
         line["extra_cost"] = share
         line["landed_cost"] = round(line["cost_amount"] + share, 2)
-        margin = line.get("margin_percent")
-        margin = _f(default_margin) if margin in (None, "") else _f(margin)
-        line["margin_percent"] = margin
+        # 0 / empty on a line = use the sheet's margin (a new line's Percent field is 0).
+        own = _f(line.get("margin_percent"))
+        margin = own if own else _f(default_margin)
+        line["applied_margin"] = margin
         qty = _f(line.get("qty"))
         selling = line["landed_cost"] * (1 + margin / 100.0)
         line["selling_rate"] = round(selling / qty, 2) if qty else 0.0

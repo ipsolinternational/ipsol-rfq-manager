@@ -396,6 +396,24 @@ def ensure_approver_role():
         frappe.db.commit()
 
 
+def _grant_role(user, role):
+    """A user with a Role Profile gets its roles back on every save, so put the
+    role on the profile(s) too."""
+    doc = frappe.get_doc("User", user)
+    profiles = [r.role_profile for r in (doc.get("role_profiles") or [])]
+    if doc.get("role_profile_name"):
+        profiles.append(doc.role_profile_name)
+    for name in set(profiles):
+        if frappe.db.exists("Role Profile", name):
+            profile = frappe.get_doc("Role Profile", name)
+            if role not in [r.role for r in profile.roles]:
+                profile.append("roles", {"role": role})
+                profile.save(ignore_permissions=True)
+    doc.reload()
+    if role not in frappe.get_roles(user):
+        doc.add_roles(role)
+
+
 def ensure_approver_access():
     from frappe.permissions import add_permission, update_permission_property
 
@@ -403,7 +421,7 @@ def ensure_approver_access():
     for user in APPROVER_USERS:
         if frappe.db.exists("User", user) and not frappe.db.exists(
                 "Has Role", {"parent": user, "role": APPROVER_ROLE, "parenttype": "User"}):
-            frappe.get_doc("User", user).add_roles(APPROVER_ROLE)
+            _grant_role(user, APPROVER_ROLE)
     if not frappe.db.exists("Custom DocPerm", {"parent": "Quotation", "role": APPROVER_ROLE, "permlevel": 0}):
         add_permission("Quotation", APPROVER_ROLE, 0)
         for prop in ("read", "write", "submit", "cancel", "amend", "print", "email", "report", "export"):
@@ -416,6 +434,7 @@ WORKFLOW_NAME = "IPSOL Quotation Approval"
 def ensure_quotation_workflow():
     """Draft -> Send for Approval -> Ahmad Ali approves (= submitted, ready to email)."""
     if frappe.db.exists("Workflow", WORKFLOW_NAME):
+        _dedupe_workflow_actions()
         return
     for state, style in (("Draft", ""), ("Pending Approval", "Warning"), ("Approved", "Success"),
                          ("Rejected", "Danger"), ("Cancelled", "Inverse")):
@@ -427,17 +446,16 @@ def ensure_quotation_workflow():
             frappe.get_doc({"doctype": "Workflow Action Master", "workflow_action_name": action}).insert(
                 ignore_permissions=True)
     sales = ("Sales User", "Sales Manager")
-    transitions = []
-    for role in sales:
-        transitions += [
-            {"state": "Draft", "action": "Send for Approval", "next_state": "Pending Approval", "allowed": role},
-            {"state": "Rejected", "action": "Send for Approval", "next_state": "Pending Approval", "allowed": role},
-        ]
+    # one transition per button: Sales Managers hold Sales User too, and two rows
+    # for the same action show the button twice.
+    transitions = [
+        {"state": "Draft", "action": "Send for Approval", "next_state": "Pending Approval", "allowed": "Sales User"},
+        {"state": "Rejected", "action": "Send for Approval", "next_state": "Pending Approval", "allowed": "Sales User"},
+    ]
     transitions += [
         {"state": "Pending Approval", "action": "Approve", "next_state": "Approved", "allowed": APPROVER_ROLE},
         {"state": "Pending Approval", "action": "Reject", "next_state": "Rejected", "allowed": APPROVER_ROLE},
         {"state": "Approved", "action": "Cancel", "next_state": "Cancelled", "allowed": APPROVER_ROLE},
-        {"state": "Approved", "action": "Cancel", "next_state": "Cancelled", "allowed": "Sales Manager"},
     ]
     for t in transitions:
         t["allow_self_approval"] = 1
@@ -460,6 +478,26 @@ def ensure_quotation_workflow():
                     "is_active": 1, "send_email_alert": 0, "override_status": 0,
                     "workflow_state_field": "workflow_state",
                     "states": unique_states, "transitions": transitions}).insert(ignore_permissions=True)
+
+
+def _dedupe_workflow_actions():
+    """Keep one transition per (state, action) on the live workflow, preferring
+    Sales User for 'Send for Approval' and the approver for the rest."""
+    wf = frappe.get_doc("Workflow", WORKFLOW_NAME)
+    preferred = {"Send for Approval": "Sales User"}
+    keep, seen = [], {}
+    for t in wf.transitions:
+        key = (t.state, t.action)
+        if key not in seen:
+            seen[key] = len(keep)
+            keep.append(t)
+        elif t.allowed == preferred.get(t.action, APPROVER_ROLE):
+            keep[seen[key]] = t
+    if len(keep) != len(wf.transitions):
+        wf.transitions = keep
+        for i, t in enumerate(wf.transitions, 1):
+            t.idx = i
+        wf.save(ignore_permissions=True)
 
 
 PRINT_FORMAT = "IPSOL Quotation"
