@@ -108,7 +108,10 @@ def set_classification(rfq, supplier, groups, verification=None, business_type=N
 
 
 @frappe.whitelist(methods=["POST"])
-def set_response(rfq, supplier, status, communication=None):
+def set_response(rfq, supplier, status, communication=None, create_quotation=0):
+    """Mark a supplier's response. 'Quotation Received' only marks the supplier;
+    the drafts are made together with Create Supplier Quotations (or here with
+    create_quotation=1)."""
     rfq_doc = safe_scope("Request for Quotation", rfq, "write")
     row = next((r for r in rfq_doc.suppliers if r.supplier == supplier), None)
     if row is None:
@@ -116,39 +119,9 @@ def set_response(rfq, supplier, status, communication=None):
     if status not in RESPONSE_STATUSES or rfq_doc.docstatus != 1:
         frappe.throw("RFQ must be submitted and response status valid.")
     quotation_name = None
-    if status == "Quotation Received":
-        # Row lock guarantees repeated clicks cannot create concurrent duplicate drafts.
-        frappe.db.sql("SELECT name FROM `tabRequest for Quotation Supplier` WHERE name=%s FOR UPDATE", row.name)
-        from erpnext.buying.doctype.request_for_quotation.request_for_quotation import make_supplier_quotation_from_rfq
-        candidate = frappe.db.sql("""
-            SELECT DISTINCT sq.name FROM `tabSupplier Quotation` sq
-            JOIN `tabSupplier Quotation Item` i ON i.parent=sq.name
-            WHERE i.request_for_quotation=%s AND sq.supplier=%s AND sq.company=%s
-              AND sq.docstatus<2 ORDER BY sq.creation DESC LIMIT 1
-        """, (rfq, supplier, rfq_doc.company), as_dict=True)
-        if candidate:
-            quotation_name = candidate[0].name
-        else:
-            offer = make_supplier_quotation_from_rfq(rfq, for_supplier=supplier)
-            offer.check_permission("create")
-            offer.ignore_pricing_rule = 1
-            for item in offer.items:
-                item.rate = 0
-                item.price_list_rate = 0
-            offer.insert()
-            quotation_name = offer.name
-        from ipsol_comms.services.conversations import attach_offer
-        if not communication:
-            links = frappe.get_all("IPSOL Conversation Link", filters={
-                "scope_doctype": "Request for Quotation", "scope_name": rfq,
-                "supplier": supplier, "state": "Included"},
-                pluck="communication", limit_page_length=0)
-            incoming = frappe.get_all("Communication", filters={"name": ["in", links],
-                "sent_or_received": "Received", "has_attachment": 1},
-                fields=["name"], order_by="communication_date desc", limit_page_length=1) if links else []
-            communication = incoming[0].name if incoming else None
-        if communication:
-            attach_offer(rfq, supplier, quotation_name, communication)
+    if status == "Quotation Received" and frappe.utils.cint(create_quotation):
+        quotation_name = _draft_quotation(rfq_doc, row, supplier)
+        _attach_supplier_files(rfq, supplier, quotation_name, communication)
     frappe.db.set_value(row.doctype, row.name, "custom_ipsol_response_status", status)
     if status == "Do Not Contact":
         master = frappe.get_doc("Supplier", supplier)
@@ -157,6 +130,92 @@ def set_response(rfq, supplier, status, communication=None):
         master.save()
     rfq_doc.add_comment("Comment", f"Supplier {supplier}: {status}")
     return {"status": status, "supplier_quotation": quotation_name}
+
+
+def _draft_quotation(rfq_doc, row, supplier):
+    """The supplier's draft Supplier Quotation for this RFQ (made once, with
+    every RFQ item for that supplier at rate 0)."""
+    rfq = rfq_doc.name
+    # Row lock guarantees repeated clicks cannot create concurrent duplicate drafts.
+    frappe.db.sql("SELECT name FROM `tabRequest for Quotation Supplier` WHERE name=%s FOR UPDATE", row.name)
+    from erpnext.buying.doctype.request_for_quotation.request_for_quotation import make_supplier_quotation_from_rfq
+    candidate = frappe.db.sql("""
+        SELECT DISTINCT sq.name FROM `tabSupplier Quotation` sq
+        JOIN `tabSupplier Quotation Item` i ON i.parent=sq.name
+        WHERE i.request_for_quotation=%s AND sq.supplier=%s AND sq.company=%s
+          AND sq.docstatus<2 ORDER BY sq.creation DESC LIMIT 1
+    """, (rfq, supplier, rfq_doc.company), as_dict=True)
+    if candidate:
+        return candidate[0].name
+    offer = make_supplier_quotation_from_rfq(rfq, for_supplier=supplier)
+    offer.check_permission("create")
+    offer.ignore_pricing_rule = 1
+    for item in offer.items:
+        item.rate = 0
+        item.price_list_rate = 0
+    offer.insert()
+    return offer.name
+
+
+def _attach_supplier_files(rfq, supplier, quotation, communication=None):
+    """Copy the supplier's quotation files (PDF, Excel, Word, drawings…) from
+    their emails on this RFQ onto the Supplier Quotation; email logos skipped."""
+    from ipsol_comms.services.conversations import attach_offer
+    if communication:
+        comms = [communication]
+    else:
+        links = frappe.get_all("IPSOL Conversation Link", filters={
+            "scope_doctype": "Request for Quotation", "scope_name": rfq,
+            "supplier": supplier, "state": "Included"}, pluck="communication", limit_page_length=0)
+        comms = frappe.get_all("Communication", filters={"name": ["in", links], "sent_or_received": "Received",
+                                                        "has_attachment": 1},
+                               order_by="communication_date desc", pluck="name", limit_page_length=20) if links else []
+    copied = 0
+    for name in comms:
+        try:
+            copied += attach_offer(rfq, supplier, quotation, name).get("linked", 0)
+        except Exception:
+            frappe.log_error(title=f"Attach supplier files to {quotation} failed")
+    return copied
+
+
+@frappe.whitelist(methods=["POST"])
+def create_quotations(rfq, suppliers=None):
+    """One click: a draft Supplier Quotation for every supplier marked
+    'Quotation Received' (or the suppliers given), each with that supplier's
+    files attached. Existing drafts are reused, never duplicated."""
+    rfq_doc = safe_scope("Request for Quotation", rfq, "write")
+    if rfq_doc.docstatus != 1:
+        frappe.throw("Submit the RFQ first.")
+    wanted = set(frappe.parse_json(suppliers) or []) if suppliers else None
+    results = []
+    for row in rfq_doc.suppliers:
+        status = row.get("custom_ipsol_response_status")
+        if wanted is not None:
+            if row.supplier not in wanted:
+                continue
+        elif status != "Quotation Received":
+            continue
+        try:
+            existed = bool(frappe.db.sql("""SELECT 1 FROM `tabSupplier Quotation` sq
+                JOIN `tabSupplier Quotation Item` i ON i.parent=sq.name
+                WHERE i.request_for_quotation=%s AND sq.supplier=%s AND sq.docstatus<2 LIMIT 1""",
+                (rfq, row.supplier)))
+            name = _draft_quotation(rfq_doc, row, row.supplier)
+            files = _attach_supplier_files(rfq, row.supplier, name)
+            if status != "Quotation Received":
+                frappe.db.set_value(row.doctype, row.name, "custom_ipsol_response_status", "Quotation Received")
+            frappe.db.commit()
+            results.append({"supplier": row.supplier, "supplier_quotation": name, "files": files,
+                            "existed": existed})
+        except Exception as exc:
+            frappe.db.rollback()
+            frappe.log_error(title=f"Create Supplier Quotation for {row.supplier} failed")
+            results.append({"supplier": row.supplier, "error": str(exc)[:200]})
+    if results:
+        rfq_doc.add_comment("Comment", "Supplier Quotations created: " + ", ".join(
+            f"{r['supplier']} ({r.get('supplier_quotation') or 'failed'})" for r in results))
+    return results
 
 
 @frappe.whitelist()

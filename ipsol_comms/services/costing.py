@@ -47,6 +47,7 @@ def calculate(doc):
         doc.company = opp.get("company") or doc.company
         doc.customer_name = opp.get("customer_name") or opp.get("party_name")
     apply_source_offer(doc)
+    fill_line_details(doc)
     for line in doc.lines:
         if line.supplier_quotation and not flt(line.supplier_rate) \
                 and frappe.db.exists("Supplier Quotation", line.supplier_quotation):
@@ -161,6 +162,38 @@ def apply_source_offer(doc):
         frappe.throw(f"{sq.supplier} ({source}) has no price for any item of this costing.")
 
 
+def fill_line_details(doc):
+    """A line needs only the item: description, UOM and qty come from the item
+    (or the Opportunity), and a line with no supplier gets the cheapest offer."""
+    opp_items = {}
+    if doc.opportunity:
+        for it in frappe.get_all("Opportunity Item", filters={"parent": doc.opportunity},
+                                 fields=["item_code", "qty", "uom", "description"]):
+            opp_items.setdefault(it.item_code, it)
+    need_offer = []
+    for line in doc.lines:
+        if not line.item_code:
+            continue
+        item = frappe.get_cached_value("Item", line.item_code, ["description", "item_name", "stock_uom"],
+                                       as_dict=True) or {}
+        opp = opp_items.get(line.item_code) or {}
+        line.uom = line.uom or opp.get("uom") or item.get("stock_uom") or "Nos"
+        line.description = line.description or opp.get("description") or item.get("description") \
+            or item.get("item_name")
+        if not flt(line.qty):
+            line.qty = flt(opp.get("qty")) or 1
+        if not line.supplier_quotation:
+            need_offer.append(line)
+    if need_offer and doc.opportunity:
+        sqs = supplier_quotations(doc.opportunity)
+        for line in need_offer:
+            candidates = [(flt(i.rate) * fx(sq.currency, doc.currency), sq, i) for sq in sqs for i in sq.items
+                          if i.item_code == line.item_code and flt(i.rate)]
+            if candidates:
+                chosen = min(candidates, key=lambda c: c[0])
+                _apply_offer(line, chosen[1], chosen[2], doc.currency)
+
+
 def _lines_from_opportunity(doc):
     """A sheet without lines (opened from "New" rather than Create Costing)
     gets one line per Opportunity item."""
@@ -273,7 +306,8 @@ def make_quotation(costing_sheet):
                 "custom_source_supplier": cs.get("source_supplier")})
     qtn.set("items", [])
     for line in cs.lines:
-        qtn.append("items", {"item_code": line.item_code, "qty": line.qty, "uom": line.uom,
+        qtn.append("items", {"item_code": line.item_code, "qty": line.qty,
+                             "uom": line.uom or frappe.get_cached_value("Item", line.item_code, "stock_uom"),
                              "description": line.description, "rate": line.selling_rate,
                              "price_list_rate": line.selling_rate, "customer_item_code": line.customer_item_code,
                              "custom_delivery": line.delivery})

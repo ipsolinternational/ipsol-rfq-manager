@@ -532,12 +532,13 @@ def attach_offer(rfq, supplier, quotation, communication):
     if not linked:
         frappe.throw("Supplier email is not linked to the quotation's RFQ tile")
     rows = frappe.get_all("File", filters={"attached_to_doctype": "Communication",
-        "attached_to_name": communication}, fields=["name", "file_url"], limit_page_length=30)
+        "attached_to_name": communication}, fields=["name", "file_url", "file_name", "file_size"],
+        limit_page_length=30)
     linked_urls = set(frappe.get_all("File", filters={"attached_to_doctype": "Supplier Quotation",
         "attached_to_name": quotation}, pluck="file_url", limit_page_length=0))
     copied = 0
     for row in rows:
-        if row.file_url in linked_urls:
+        if row.file_url in linked_urls or _is_email_decoration(row):
             continue
         original = frappe.get_doc("File", row.name)
         duplicate = frappe.copy_doc(original)
@@ -548,6 +549,18 @@ def attach_offer(rfq, supplier, quotation, communication):
         linked_urls.add(row.file_url)
         copied += 1
     return {"linked": copied}
+
+
+DECORATION_WORDS = ("logo", "facebook", "linkedin", "instagram", "youtube", "twitter", "whatsapp", "wechat",
+                    "signature", "banner", "icon", "image0", "imagetools", "outlook-")
+
+
+def _is_email_decoration(row):
+    """Signature logos and social icons are not part of a supplier's offer."""
+    name = (row.get("file_name") or row.get("file_url") or "").lower()
+    if not name.endswith((".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp")):
+        return False
+    return (row.get("file_size") or 0) < 60000 or any(w in name for w in DECORATION_WORDS)
 
 
 @frappe.whitelist()

@@ -76,3 +76,19 @@ def test_outlook_style_quote_and_remove_reply():
     assert logic.classify_incoming("x@ffc.com.pk", "RE: IPSOL International", "REMOVE") == "unsubscribe"
     assert logic.classify_incoming("x@ffc.com.pk", "RE: IPSOL International", "Remove\nthanks") == "unsubscribe"
     assert logic.classify_incoming("x@ffc.com.pk", "RE: IPSOL International", "We will remove the old valves next month") == "reply"
+
+
+def test_bulk_supplier_quotations_and_costing_details():
+    suppliers = (ROOT / "services" / "suppliers.py").read_text()
+    assert "def create_quotations(rfq, suppliers=None):" in suppliers
+    assert 'if status == "Quotation Received" and frappe.utils.cint(create_quotation):' in suppliers
+    conv = (ROOT / "services" / "conversations.py").read_text()
+    assert "_is_email_decoration(row)" in conv
+    js = (ROOT / "public" / "js" / "shared.js").read_text()
+    assert "Mark quotation received" in js and "suppliers.create_quotations" in js
+    assert "Offer received · create Supplier Quotation" not in js
+    costing = (ROOT / "services" / "costing.py").read_text()
+    assert "fill_line_details(doc)" in costing
+    line = json.loads((ROOT / "ipsol_comms" / "doctype" / "ipsol_costing_line" / "ipsol_costing_line.json").read_text())
+    uom = next(f for f in line["fields"] if f["fieldname"] == "uom")
+    assert uom["fetch_from"] == "item_code.stock_uom"

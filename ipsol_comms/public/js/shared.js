@@ -1191,6 +1191,43 @@
         else if (!summary.reminders_enabled) notes.push(__("Automatic reminders are off in IPSOL Comms Settings."));
         $("<p class='ipsol-muted ipsol-rfq-note'>").text(notes.join(" ")).appendTo(root);
 
+        // Bulk: mark offers as they arrive, then one click drafts every Supplier Quotation.
+        const bulk = $("<div class='ipsol-actions ipsol-sq-bulk'>").insertBefore(bar);
+        function drawBulk() {
+            bulk.empty();
+            const ready = tiles.filter(t => t.status === "Quotation Received" && !(t.quotations || []).length);
+            const made = tiles.filter(t => (t.quotations || []).length).length;
+            btn(__("Create Supplier Quotations ({0} marked)", [ready.length]), () => {
+                if (!ready.length) {
+                    frappe.msgprint(__("Open each supplier who sent an offer and click 'Mark quotation received' first."));
+                    return;
+                }
+                const d = new frappe.ui.Dialog({title: __("Create draft Supplier Quotations"), fields: [
+                    {fieldtype: "HTML", options: `<p class="text-muted">${esc(__("One draft per supplier with every RFQ item, and the supplier's offer files (PDF, Excel, drawings) attached. Enter prices, then submit."))}</p>`},
+                    {fieldtype: "MultiCheck", fieldname: "suppliers", label: __("Suppliers marked 'quotation received'"),
+                     options: ready.map(t => ({label: t.supplier, value: t.supplier, checked: 1}))},
+                ], primary_action_label: __("Create"), primary_action(v) {
+                    d.hide(); createQuotations(v.suppliers || []);
+                }});
+                d.show();
+            }, ready.length ? "btn-primary btn-sm" : "btn-default btn-sm").appendTo(bulk);
+            if (made) $("<span class='ipsol-muted'>").text(" " + __("{0} Supplier Quotations already made", [made])).appendTo(bulk);
+        }
+        async function createQuotations(list) {
+            if (!list.length) return;
+            try {
+                const res = await frappe.call({method: "ipsol_comms.services.suppliers.create_quotations",
+                    args: {rfq: ticket, suppliers: JSON.stringify(list)}, freeze: true,
+                    freeze_message: __("Creating Supplier Quotations...")}).then(r => r.message || []);
+                const lines = res.map(x => x.error ? `<li>${esc(x.supplier)}: <span class="text-danger">${esc(x.error)}</span></li>`
+                    : `<li>${esc(x.supplier)}: <a href="${frappe.utils.get_form_link("Supplier Quotation", x.supplier_quotation)}">${esc(x.supplier_quotation)}</a>`
+                      + ` · ${x.existed ? esc(__("already existed")) : esc(__("new draft"))} · ${esc(__("{0} files attached", [x.files]))}</li>`);
+                frappe.msgprint({title: __("Supplier Quotations"), indicator: "green",
+                    message: `<ul>${lines.join("")}</ul><p>${esc(__("Open each draft, enter the prices, currency, Incoterm and validity, then submit."))}</p>`});
+                refreshTiles();
+            } catch (e) { frappe.msgprint(__("Could not create the Supplier Quotations.")); }
+        }
+
         // 3) One full-width row per supplier; the conversation opens inside the row.
         const list = $("<div class='ipsol-sup-list'>").appendTo(root);
         $("<p class='ipsol-muted'>").text(__("Unread and newest first. A supplier moves to the top as soon as they write."))
@@ -1280,13 +1317,10 @@
             const t = r.t;
             const body = r.body.empty();
             const acts = $("<div class='ipsol-actions'>").appendTo(body);
-            btn("Offer received · create Supplier Quotation", () => setStatus(r.t, "Quotation Received", (res) => {
-                if (res?.supplier_quotation) {
-                    frappe.msgprint({title: __("Supplier Quotation ready"), indicator: "green",
-                        message: __("Draft {0} was created with the supplier's latest attachments. Enter the prices and save.",
-                            [`<a href="${frappe.utils.get_form_link("Supplier Quotation", res.supplier_quotation)}">${esc(res.supplier_quotation)}</a>`])});
-                }
-            }), "btn-success btn-sm").appendTo(acts);
+            if (t.status !== "Quotation Received")
+                btn("Mark quotation received", () => setStatus(r.t, "Quotation Received"), "btn-success btn-sm").appendTo(acts);
+            else if (!(t.quotations || []).length)
+                btn("Create this Supplier Quotation now", () => createQuotations([t.supplier]), "btn-default btn-sm").appendTo(acts);
             btn("Not our product", () => setStatus(r.t, "Not Our Product", () => classifySupplier(frm, t.supplier,
                 __("This RFQ is for: {0}. Remove the matching group from this supplier so they aren't picked for it again.",
                     [(summary.item_groups || []).join(", ") || __("these items")]))), "btn-default btn-sm").appendTo(acts);
@@ -1315,7 +1349,9 @@
                 if (frm.doc.name !== ticket || !list[0].isConnected) return;
                 tiles = fresh.tiles || [];
                 (fresh.unmatched || []).forEach(m => addReview(m, null));
-                drawChips(); drawRows();
+                drawChips(); drawRows(); drawBulk();
+                for (const [, r] of rows) if (r.loaded && r.body.is(":visible")) { r.loaded = false; r.body.hide(); }
+                if (ui.selected && rows.get(ui.selected)) { const r = rows.get(ui.selected); r.loaded = true; r.body.show(); fillBody(r); }
             } catch (e) { /* keep the current rows */ }
         }
         ui.refreshTiles = refreshTiles;
@@ -1326,7 +1362,7 @@
             refreshTiles();
         };
         search.on("input", () => { ui.query = search.val(); drawRows(); });
-        drawChips(); drawRows();
+        drawChips(); drawRows(); drawBulk();
         if (ui.selected && rows.has(ui.selected)) { const s0 = ui.selected; ui.selected = null; toggle(s0); }
 
         // 4) Emails among our own team about this RFQ.

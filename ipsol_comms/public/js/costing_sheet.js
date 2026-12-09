@@ -34,6 +34,17 @@ frappe.ui.form.on("Costing Sheet", {
 });
 
 frappe.ui.form.on("IPSOL Costing Line", {
+    item_code(frm, cdt, cdn) {
+        // everything except the price comes from the item; the offer is picked on save
+        const row = locals[cdt][cdn];
+        if (!row.item_code) return;
+        frappe.db.get_value("Item", row.item_code, ["stock_uom", "description", "item_name"]).then(r => {
+            const it = r.message || {};
+            if (!row.uom) frappe.model.set_value(cdt, cdn, "uom", it.stock_uom || "Nos");
+            if (!row.description) frappe.model.set_value(cdt, cdn, "description", it.description || it.item_name);
+            if (!row.qty) frappe.model.set_value(cdt, cdn, "qty", 1);
+        });
+    },
     supplier_quotation(frm, cdt, cdn) {
         // A different supplier was chosen: prices are taken from that offer on save.
         frappe.model.set_value(cdt, cdn, "supplier_rate", 0);

@@ -20,7 +20,9 @@
   {
    "fieldname": "description",
    "label": "Description",
-   "fieldtype": "Small Text"
+   "fieldtype": "Small Text",
+   "fetch_from": "item_code.description",
+   "fetch_if_empty": 1
   },
   {
    "fieldname": "customer_item_code",
@@ -33,13 +35,16 @@
    "fieldtype": "Float",
    "reqd": 1,
    "in_list_view": 1,
-   "columns": 1
+   "columns": 1,
+   "default": "1"
   },
   {
    "fieldname": "uom",
    "label": "UOM",
    "fieldtype": "Link",
-   "options": "UOM"
+   "options": "UOM",
+   "fetch_from": "item_code.stock_uom",
+   "fetch_if_empty": 1
   },
   {
    "fieldname": "delivery",
