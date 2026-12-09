@@ -350,7 +350,7 @@ PHASE2_FIELDS = [
     ("Quotation", "custom_port_of_discharge", "Port of Discharge", "Data", "", "custom_port_of_loading", {}),
     ("Quotation", "custom_freight_amount", "Freight + Docs Charged", "Currency", "currency",
      "custom_port_of_discharge",
-     {"description": "Shown as a separate line: Total Ex Works + Freight + Docs = Total CFR / CPT."}),
+     {"description": "Printed as: Ex Works + Freight + Docs = Total."}),
     ("Quotation", "custom_sales_terms_section", "Sales Terms & Conditions", "Section Break", "", "terms",
      {"description": "Filled with the company's defaults; change only what differs. Empty terms are not printed."}),
     ("Quotation", "custom_mtc", "MTC", "Data", "", "custom_sales_terms_section", {}),
@@ -388,6 +388,9 @@ def ensure_phase2_fields():
         if existing:
             if existing.fieldtype != kind:
                 frappe.throw(f"IPSOL Comms will not overwrite {doctype}.{name} ({existing.fieldtype} vs {kind}).")
+            custom = frappe.db.get_value("Custom Field", {"dt": doctype, "fieldname": name})
+            if custom and extra.get("description") and existing.description != extra["description"]:
+                frappe.db.set_value("Custom Field", custom, "description", extra["description"])
             continue
         data = {"doctype": "Custom Field", "dt": doctype, "fieldname": name, "label": label,
                 "fieldtype": kind, "insert_after": after if meta.get_field(after) else ""}
@@ -723,6 +726,9 @@ def ensure_phase4_fields():
         if existing:
             if existing.fieldtype != kind:
                 frappe.throw(f"IPSOL Comms will not overwrite {doctype}.{name} ({existing.fieldtype} vs {kind}).")
+            custom = frappe.db.get_value("Custom Field", {"dt": doctype, "fieldname": name})
+            if custom and extra.get("description") and existing.description != extra["description"]:
+                frappe.db.set_value("Custom Field", custom, "description", extra["description"])
             continue
         data = {"doctype": "Custom Field", "dt": doctype, "fieldname": name, "label": label,
                 "fieldtype": kind, "insert_after": after if meta.get_field(after) else ""}

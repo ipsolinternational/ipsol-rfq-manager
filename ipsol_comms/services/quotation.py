@@ -263,26 +263,23 @@ def print_terms(doc):
 
 
 def print_totals(doc):
-    """Totals block: NIKEON style (EXW + Freight + Docs = Total <incoterm>) when a
-    freight line is charged, otherwise net, taxes and grand total."""
-    place = (doc.get("named_place") or "").strip()
-    incoterm = (doc.get("incoterm") or "").strip()
+    """Totals block. The Incoterm is already stated in the offer, so the lines
+    are plain: Ex Works + Freight + Docs = Total (or Sub Total + taxes = Total)."""
     freight = flt(doc.get("custom_freight_amount"))
     rows = []
     if freight:
-        rows.append(("Total Ex Works", doc.net_total))
-        rows.append((freight_label(doc), freight))
+        rows.append(("Ex Works", doc.net_total))
+        rows.append(("Freight + Docs", freight))
         others = [t for t in doc.taxes or [] if t.description != freight_label(doc)]
     else:
-        label = "Total Ex Works" if incoterm in ("EXW", "") else f"Total {incoterm} {place}".strip()
-        rows.append(("Sub Total" if doc.taxes else label, doc.net_total))
+        rows.append(("Sub Total" if doc.taxes else "Total", doc.net_total))
         others = list(doc.taxes or [])
     for tax in others:
         rows.append((tax.description or tax.account_head, tax.tax_amount_after_discount_amount or tax.tax_amount))
     if flt(doc.discount_amount):
         rows.append(("Discount", -flt(doc.discount_amount)))
     if len(rows) > 1:
-        rows.append((f"Total {incoterm} {place}".strip() if incoterm else "Grand Total", doc.grand_total))
+        rows.append(("Total", doc.grand_total))
     return rows
 
 
