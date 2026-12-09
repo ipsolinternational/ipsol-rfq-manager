@@ -105,6 +105,11 @@ def before_validate(doc, method=None):
         if doc.get("opportunity") and not doc.get("custom_customer_ref"):
             doc.custom_customer_ref = frappe.db.get_value("Opportunity", doc.opportunity,
                                                          "custom_customer_rfq_number")
+    # Customer RFQ Date = the day the inquiry was received (the Opportunity date),
+    # unless someone typed a different date.
+    if doc.docstatus == 0 and doc.get("opportunity") and doc.meta.has_field("custom_customer_ref_date") \
+            and not doc.get("custom_customer_ref_date"):
+        doc.custom_customer_ref_date = frappe.db.get_value("Opportunity", doc.opportunity, "transaction_date")
     sync_freight_row(doc)
 
 

@@ -25,3 +25,8 @@ def test_costing_sheet_takes_company_and_lines_from_case():
     assert "def prepare_new(doc)" in src and "_lines_from_opportunity(doc)" in src
     ctrl = (ROOT / "ipsol_comms" / "doctype" / "costing_sheet" / "costing_sheet.py").read_text()
     assert "costing.prepare_new(self)" in ctrl
+
+
+def test_quotation_rfq_date_from_opportunity():
+    src = (ROOT / "services" / "quotation.py").read_text()
+    assert 'doc.custom_customer_ref_date = frappe.db.get_value("Opportunity", doc.opportunity, "transaction_date")' in src
