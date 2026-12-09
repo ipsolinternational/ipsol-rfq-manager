@@ -114,3 +114,18 @@ def test_cost_centers_follow_case_type_and_expense_type():
     assert cc("Case C-2: Export Freight") == ["indent"]
     assert cc("Case C-3: Export Freight") == ["case"]
     assert cc("AI Subscriptions") == ["admin"]
+
+
+def test_demo_rows_are_skipped():
+    book = wb(cases=[["DEMO-IP-T1", IP, "Demo", "Trading", "PO", D, "INV", D, "PKR", 1, 1000, 0, None, "S", 500,
+                      "Closed - Paid", None]],
+              money=[["DEMO-IP-T1", D, "Customer Receipt", "Demo", "PKR", 1000, None, "Company Bank", None, None]],
+              comp_exp=[[D, IP, "Miscellaneous", "x", None, "PKR", 10, "Cash", "DEMO"]], partners=[])
+    plan, _, cases = logic.build(book, COMPANIES, {}, lambda a, b, d: 1, D)
+    assert plan.errors == [] and plan.entries == [] and cases == {}
+
+
+def test_auto_columns_do_not_change_row_key():
+    a = {"Case No": "C-1", "Amount": 10, "Company (auto)": "X", "_row": 2}
+    b = {"Case No": "C-1", "Amount": 10, "Company (auto)": "Y", "In Case Currency (auto)": 3, "_row": 9}
+    assert logic.row_key("Case Expenses", a) == logic.row_key("Case Expenses", b)

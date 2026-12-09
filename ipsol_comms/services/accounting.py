@@ -88,10 +88,12 @@ EXPENSE_TYPES = {
     "Export Packing & Crating (case)": ("Export Packing & Crating", "case"),
     "Destination Delivery (case)": ("Destination Delivery Cost", "case"),
     "Other Direct Costs (case)": ("Other Direct Job Costs", "case"),
+    "Third-Party Commission (case)": ("Third-Party Commission - Trading", "case"),
     "Indent Courier & Documentation (case)": ("Indenting Courier & Documentation", "indent"),
     "Indent Inspection (case)": ("Indenting Client-Specific Inspection", "indent"),
     "Indent Supplier Coordination (case)": ("Indenting Supplier Coordination Costs", "indent"),
     "Indent Tender & Bid Charges (case)": ("Indenting Tender & Bid Charges", "indent"),
+    "Indent Third-Party Commission (case)": ("Third-Party Commission - Indenting", "indent"),
 }
 
 # Where a missing expense account is added: first group found wins.

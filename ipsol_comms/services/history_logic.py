@@ -60,7 +60,8 @@ def rows_by_header(table):
 
 def row_key(sheet, record):
     """Stable fingerprint of one row: importing the same row twice is skipped."""
-    parts = [sheet] + [f"{k}={_text(v)}" for k, v in sorted(record.items()) if k != "_row"]
+    parts = [sheet] + [f"{k}={_text(v)}" for k, v in sorted(record.items())
+                       if k != "_row" and not k.endswith("(auto)")]
     return hashlib.sha1("|".join(parts).encode()).hexdigest()[:16]
 
 
@@ -79,6 +80,12 @@ def _line(key, debit=0.0, credit=0.0, amount=None, currency=None, case=None, cos
             "currency": currency, "case": case, "cost_center": cost_center}
 
 
+def is_demo(record):
+    """Example rows (Case No or Reference starting with DEMO) are never imported."""
+    return any(_text(record.get(f)).upper().startswith("DEMO")
+               for f in ("Case No", "Reference", "Notes"))
+
+
 def case_cc(case_type):
     """Cost center kind of a case: Indenting for commission cases, else Trading."""
     return "indent" if case_type == INDENT else "case"
@@ -92,7 +99,8 @@ def build(workbook, companies, known_cases, rate, today, expense_kinds=None, kno
     known_case_types: {case no: case type} for cases already in ERPNext.
     Returns a Plan whose entries are balanced in company currency."""
     plan = Plan()
-    data = {name: rows_by_header(workbook.get(name) or []) for name in SHEETS + OPTIONAL_SHEETS}
+    data = {name: [r for r in rows_by_header(workbook.get(name) or []) if not is_demo(r)]
+            for name in SHEETS + OPTIONAL_SHEETS}
     cases = {}
     for c in data["Cases"]:
         no, company = _text(c.get("Case No")), _text(c.get("Company"))
