@@ -28,6 +28,8 @@
   .q .pre { white-space: pre-line; }
   .lh img { max-width: 100%; height: auto !important; }
   .q .foot { margin-top: 10px; text-align: center; font-size: 7pt; color: #7a828e; }
+  /* the PDF lifts #footer-html into the page footer; on screen it would sit at the top */
+  #footer-html.visible-pdf { display: none !important; }
 </style>
 <div class="q">
   {%- if use_lh %}

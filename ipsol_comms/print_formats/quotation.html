@@ -47,6 +47,8 @@
   .q .terms .tk { width: 24%; font-weight: 700; text-transform: uppercase; color: {{ brand }}; }
   .q .lh img, .lh img { max-width: 100%; height: auto !important; }
   .q .foot { margin-top: 12px; text-align: center; font-size: 7.5pt; color: #7a828e; }
+  /* the PDF lifts #footer-html into the page footer; on screen it would sit at the top */
+  #footer-html.visible-pdf { display: none !important; }
 </style>
 <div class="q">
   {%- if use_lh %}

@@ -30,3 +30,10 @@ def test_costing_sheet_takes_company_and_lines_from_case():
 def test_quotation_rfq_date_from_opportunity():
     src = (ROOT / "services" / "quotation.py").read_text()
     assert 'doc.custom_customer_ref_date = frappe.db.get_value("Opportunity", doc.opportunity, "transaction_date")' in src
+
+
+def test_letter_head_footer_hidden_on_screen():
+    for p in (ROOT / "print_formats").glob("*.html"):
+        s = p.read_text()
+        if 'id="footer-html"' in s:
+            assert "#footer-html.visible-pdf { display: none !important; }" in s, p.name
