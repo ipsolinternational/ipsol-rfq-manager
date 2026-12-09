@@ -76,3 +76,9 @@ def test_header_uses_letter_head_class():
         s = p.read_text()
         if 'id="header-html"' in s:
             assert '<div class="lh letter-head">' in s, p.name
+
+
+def test_opportunity_list_newest_inquiry_first():
+    src = (ROOT / "setup.py").read_text()
+    assert "def ensure_opportunity_sort()" in src and '("sort_field", "creation")' in src
+    assert "ensure_opportunity_sort):" in src

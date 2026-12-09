@@ -314,11 +314,45 @@ def assign_case_numbers_once():
 
 def ensure_case_setup():
     for step in (ensure_address_types, hide_legacy_rfq_progress, ensure_trade_accounts,
-                 ensure_trade_file_dimension, assign_case_numbers_once, initialize_case_status_once):
+                 ensure_trade_file_dimension, assign_case_numbers_once, initialize_case_status_once,
+                 ensure_opportunity_sort):
         try:
             step()
         except Exception:
             frappe.log_error(title=f"IPSOL Comms setup step {step.__name__} failed")
+
+
+def ensure_opportunity_sort():
+    """Inquiry list newest first by arrival (creation). Sorting by 'Last Updated'
+    lets every incoming email push an old inquiry back to the top."""
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    for prop, value in (("sort_field", "creation"), ("sort_order", "DESC")):
+        if frappe.db.get_value("DocType", "Opportunity", prop) != value or frappe.db.exists(
+                "Property Setter", {"doc_type": "Opportunity", "property": prop, "value": ["!=", value]}):
+            make_property_setter("Opportunity", None, prop, value, "Data", for_doctype=True,
+                                 validate_fields_for_doctype=False)
+    # once: drop the sort each user last picked on the Opportunity list, so the
+    # new default shows for everyone (their filters and columns are kept)
+    if frappe.db.get_default("ipsol_opportunity_sort_reset"):
+        return
+    import json
+    for row in frappe.db.sql("select user, data from `__UserSettings` where doctype='Opportunity'", as_dict=True):
+        try:
+            data = json.loads(row.data or "{}")
+        except ValueError:
+            continue
+        changed = False
+        for view in data.values():
+            if isinstance(view, dict):
+                for key in ("sort_by", "sort_order"):
+                    if key in view:
+                        view.pop(key)
+                        changed = True
+        if changed:
+            frappe.db.sql("update `__UserSettings` set data=%s where user=%s and doctype='Opportunity'",
+                          (json.dumps(data), row.user))
+    frappe.db.set_default("ipsol_opportunity_sort_reset", "1")
+    frappe.clear_cache(doctype="Opportunity")
 
 
 # ----------------------------------------------------------------- Phase 2
