@@ -35,6 +35,7 @@ doc_events = {
                       f"{_CASE}.on_opportunity_update"],
     },
     "Request for Quotation": {
+        "before_validate": "ipsol_comms.services.item_units.fix_units",
         "validate": ["ipsol_comms.services.dispatch.set_company_sender", f"{_CASE}.fill_trade_file"],
         "on_update": "ipsol_comms.services.matching.on_rfq_change",
         "on_update_after_submit": ["ipsol_comms.services.matching.on_rfq_change",
@@ -42,7 +43,8 @@ doc_events = {
         "on_submit": f"{_CASE}.on_document_event",
         "on_cancel": f"{_CASE}.on_document_event",
     },
-    "Supplier Quotation": dict(_case_filled, after_insert=f"{_CASE}.on_document_event",
+    "Supplier Quotation": dict(_case_filled, before_validate="ipsol_comms.services.item_units.fix_units",
+                               after_insert=f"{_CASE}.on_document_event",
                                on_trash=f"{_CASE}.on_document_event"),
     "Quotation": {
         "before_insert": f"{_QTN}.before_insert",
@@ -58,7 +60,7 @@ doc_events = {
                         before_submit=f"{_ORD}.so_before_submit",
                         on_submit=[f"{_CASE}.on_document_event",
                                    "ipsol_comms.services.payment_docs.create_for_order"]),
-    "Purchase Order": dict(_case_filled, before_validate=_PARTY_ACC, on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
+    "Purchase Order": dict(_case_filled, before_validate=[_PARTY_ACC, "ipsol_comms.services.item_units.fix_units"], on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
     "Delivery Note": _case_filled,
     "Sales Invoice": dict(_case_filled, before_validate=["ipsol_comms.services.shipping.si_before_validate", _PARTY_ACC],
                           before_submit="ipsol_comms.services.shipping.si_before_submit",

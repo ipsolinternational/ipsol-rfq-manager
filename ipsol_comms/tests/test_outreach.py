@@ -98,3 +98,10 @@ def test_list_order_follows_chosen_sort():
     src = (ROOT / "services" / "personal_list.py").read_text()
     assert "Case().when(unread > 0" not in src
     assert "query.orderby(primary, order=direction).orderby(allowed.name, order=direction)" in src
+
+
+def test_buying_documents_use_item_stock_unit():
+    hooks = (ROOT / "hooks.py").read_text()
+    assert hooks.count("ipsol_comms.services.item_units.fix_units") == 3
+    src = (ROOT / "services" / "item_units.py").read_text()
+    assert "row.stock_uom = stock_uom" in src and "uom, factor = stock_uom, 1.0" in src
