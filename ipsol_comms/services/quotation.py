@@ -51,6 +51,7 @@ DEFAULT_TERMS = {
         "custom_mtc": "Manufacturer's test certificate will be provided with delivery",
         "custom_validity": "15 days from date of quotation",
         "custom_lead_time": "As mentioned against each item, from receipt of purchase order",
+        "custom_payment_method": "30 Days Net",
         "custom_payment_terms_text": "30 days net from date of delivery / invoice",
         "custom_taxes_text": "Prices are exclusive of sales tax (GST 18%). Income tax will be withheld as per law",
         "custom_tolerance": "According to the standard & specifications",
@@ -110,9 +111,29 @@ def before_validate(doc, method=None):
     if doc.docstatus == 0 and doc.get("opportunity") and doc.meta.has_field("custom_customer_ref_date") \
             and not doc.get("custom_customer_ref_date"):
         doc.custom_customer_ref_date = frappe.db.get_value("Opportunity", doc.opportunity, "transaction_date")
+    if doc.docstatus == 0 and doc.meta.has_field("custom_payment_method"):
+        from ipsol_comms.services.payment_terms import payment_text
+        if doc.is_new() and not doc.get("custom_payment_method"):
+            doc.custom_payment_method = _last_payment_term(doc)
+        doc.custom_payment_terms_text = payment_text(doc.get("custom_payment_method"),
+                                                     doc.get("custom_payment_terms_text"))
     from ipsol_comms.services.costing import sync_quotation_source
     sync_quotation_source(doc)
     sync_freight_row(doc)
+
+
+def _last_payment_term(doc):
+    """The customer's usual term: from their latest order, else latest quotation."""
+    customer = doc.get("party_name") if doc.get("quotation_to") == "Customer" else None
+    if not customer:
+        return None
+    for doctype, field in (("Sales Order", "customer"), ("Quotation", "party_name")):
+        term = frappe.db.get_value(doctype, {field: customer, "company": doc.company, "docstatus": 1,
+                                             "custom_payment_method": ["is", "set"]},
+                                   "custom_payment_method", order_by="creation desc")
+        if term:
+            return term
+    return None
 
 
 def freight_label(doc):
@@ -153,6 +174,8 @@ def validate(doc, method=None):
     if state == "Pending Approval" and doc.has_value_changed("workflow_state"):
         if not doc.get("custom_costing_sheet"):
             frappe.throw("Link the Costing Sheet before sending for approval, so Ahmad Ali can review the costing.")
+        if doc.meta.has_field("custom_payment_method") and not doc.get("custom_payment_method"):
+            frappe.throw("Pick the Payment Term before sending for approval.")
 
 
 def _approvers():

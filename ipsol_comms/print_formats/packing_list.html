@@ -33,7 +33,7 @@
 </style>
 <div class="q">
   {%- if use_lh %}
-  <div id="header-html" class="hidden-pdf"><div class="lh">{{ lh.content }}</div></div>
+  <div id="header-html" class="hidden-pdf"><div class="lh letter-head">{{ lh.content }}</div></div>
   {%- if lh.footer %}<div id="footer-html" class="visible-pdf"><div class="lh">{{ lh.footer }}</div></div>{% endif %}
   {%- else %}
   <div style="font-size:14pt;font-weight:700;color:{{ brand }}">{{ co.company_name }}</div>

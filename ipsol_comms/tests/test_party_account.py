@@ -58,3 +58,21 @@ def test_source_offer_fields_and_hooks():
     costing = (ROOT / "services" / "costing.py").read_text()
     assert "def apply_source_offer(doc)" in costing and "def sync_quotation_source(qtn)" in costing
     assert "sync_quotation_source(doc)" in (ROOT / "services" / "quotation.py").read_text()
+
+
+def test_payment_term_text():
+    from ipsol_comms.services.payment_terms import PAYMENT_TEXT, payment_text
+    assert payment_text("LC at Sight", "As agreed") == PAYMENT_TEXT["LC at Sight"]
+    assert payment_text("CAD (D/P at Sight)", PAYMENT_TEXT["LC at Sight"]) == PAYMENT_TEXT["CAD (D/P at Sight)"]
+    assert payment_text("LC at Sight", "50% by TT, 50% LC") == "50% by TT, 50% LC"   # typed by hand: kept
+    assert payment_text(None, "As agreed") == "As agreed"
+    setup = (ROOT / "setup.py").read_text()
+    for term in PAYMENT_TEXT:
+        assert setup.count(term) >= 2, term     # on Quotation and Sales Order
+
+
+def test_header_uses_letter_head_class():
+    for p in (ROOT / "print_formats").glob("*.html"):
+        s = p.read_text()
+        if 'id="header-html"' in s:
+            assert '<div class="lh letter-head">' in s, p.name
