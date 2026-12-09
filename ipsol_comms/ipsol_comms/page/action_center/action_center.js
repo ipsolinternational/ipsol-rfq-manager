@@ -30,7 +30,7 @@ frappe.pages["action-center"].on_page_load = function (wrapper) {
                     $("<div class='ipsol-ac-meta'>").text([a.due ? __("Due {0}", [frappe.datetime.str_to_user(a.due)]) : "",
                         scope === "all" && a.owner ? a.owner : ""].filter(Boolean).join(" · ")).appendTo(row);
                     $("<button class='btn btn-sm btn-default'>").text(__("Open {0}", [__(a.doctype)]))
-                        .on("click", () => frappe.set_route("Form", a.doctype, a.name)).appendTo(row);
+                        .on("click", () => a.name ? frappe.set_route("Form", a.doctype, a.name) : frappe.set_route("List", a.doctype)).appendTo(row);
                 });
             });
         });

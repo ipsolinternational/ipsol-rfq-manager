@@ -22,7 +22,8 @@ _case_filled = dict(_case_events, validate=f"{_CASE}.fill_trade_file")
 _PARTY_ACC = "ipsol_comms.services.accounting.set_party_account"
 doc_events = {
     "Communication": {
-        "after_insert": "ipsol_comms.services.matching.capture_creation_email",
+        "after_insert": ["ipsol_comms.services.matching.capture_creation_email",
+                         "ipsol_comms.services.outreach.on_communication"],
         "on_update": "ipsol_comms.services.matching.on_communication_change"
     },
     "Opportunity": {
@@ -103,10 +104,13 @@ doctype_js = {
     "Delivery Note": "public/js/case_conversation.js",
     "Sales Invoice": "public/js/case_conversation.js",
     "Request for Quotation": "public/js/rfq.js",
+    "Outreach Account": "public/js/outreach_account.js",
+    "Outreach Settings": "public/js/outreach_settings.js",
 }
 doctype_list_js = {
     "Opportunity": "public/js/opportunity_list.js",
     "Request for Quotation": "public/js/rfq_list.js",
+    "Outreach Account": "public/js/outreach_account_list.js",
 }
 # The version in the address makes every browser load the new files after a
 # deploy instead of a cached copy (the plain path was cached by browsers).
@@ -123,7 +127,9 @@ scheduler_events = {
               "ipsol_comms.services.actions.close_paid_cases"],
     "cron": {
         "0 8 * * *": ["ipsol_comms.services.actions.daily_digest"],
+        "0 18 * * 1-6": ["ipsol_comms.services.outreach.daily_summary"],
         "*/5 * * * *": [
+            "ipsol_comms.services.outreach.send_due",
             "ipsol_comms.services.dispatch.process_queue",
             "ipsol_comms.services.dispatch.reconcile_email_queue",
             "ipsol_comms.services.matching.backfill_recent",

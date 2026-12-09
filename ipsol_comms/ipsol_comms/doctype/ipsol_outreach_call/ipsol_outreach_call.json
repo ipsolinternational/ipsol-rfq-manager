@@ -1,0 +1,59 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Outreach Call",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "modified": "2026-12-09 15:30:00.000000",
+ "fields": [
+  {
+   "fieldname": "call_time",
+   "label": "Time",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "default": "Now"
+  },
+  {
+   "fieldname": "caller",
+   "label": "Caller",
+   "fieldtype": "Link",
+   "options": "User",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "outcome",
+   "label": "Outcome",
+   "fieldtype": "Select",
+   "options": "No Answer\nWrong Number\nGatekeeper - Call Again\nSpoke - Follow Up\nInterested - Send Profile\nVisit Booked\nCall Back Later\nNot Interested\nNot a Fit",
+   "in_list_view": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "spoke_to",
+   "label": "Spoke To",
+   "fieldtype": "Data",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "next_date",
+   "label": "Next Call",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Small Text",
+   "in_list_view": 1
+  }
+ ],
+ "permissions": [],
+ "field_order": [
+  "call_time",
+  "caller",
+  "outcome",
+  "spoke_to",
+  "next_date",
+  "notes"
+ ]
+}

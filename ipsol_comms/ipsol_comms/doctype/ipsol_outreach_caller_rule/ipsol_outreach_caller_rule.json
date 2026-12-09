@@ -1,0 +1,38 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Outreach Caller Rule",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-09 15:30:00.000000",
+ "fields": [
+  {
+   "fieldname": "caller",
+   "label": "Caller",
+   "fieldtype": "Link",
+   "options": "User",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "territories",
+   "label": "Regions (comma separated, empty = any)",
+   "fieldtype": "Small Text",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sizes",
+   "label": "Company sizes (comma separated, empty = any)",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "description": "Use the CRM values: 1000+, 501-1000, 201-500, 51-200, 11-50"
+  }
+ ],
+ "permissions": [],
+ "field_order": [
+  "caller",
+  "territories",
+  "sizes"
+ ]
+}

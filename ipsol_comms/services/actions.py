@@ -141,9 +141,44 @@ def collect(today=None):
         _add(out, ind.owner, f"Raise commission invoice ({ind.customer_name})", "", "Indent Order", ind.name,
              ind.customer_paid_on or today, today, "indent")
 
+    # 9. Outreach: replies and inquiries per company; calls as one line per caller.
+    if frappe.db.table_exists("Outreach Account"):
+        _outreach(out, today)
+
     order = {"overdue": 0, "today": 1, "soon": 2}
     out.sort(key=lambda a: (order[a["level"]], a["due"] or "9999"))
     return out
+
+
+def _outreach(out, today):
+    from ipsol_comms.services.outreach import calls_due
+    rows, visits = calls_due(today)
+    per_caller = {}
+    for r in rows:
+        if r.status in ("Replied", "Inquiry Received"):
+            title = (f"{r.organization} replied: call today" if r.status == "Replied"
+                     else f"Inquiry from {r.organization}: create the Opportunity")
+            _add(out, r.caller, title, f"Outreach: {r.status}", "Outreach Account", r.name, r.next_call_on or today,
+                 today, "outreach")
+        else:
+            per_caller.setdefault(r.caller, []).append(r)
+    for caller, items in per_caller.items():
+        late = sum(1 for r in items if getdate(r.next_call_on) < today)
+        _add(out, caller, f"{len(items)} outreach calls due (open My Calls Today)",
+             f"{late} from earlier days" if late else "", "Outreach Account", "", today, today, "outreach")
+    tomorrow = add_days(today, 1)
+    for v in visits:
+        day = getdate(v.visit_on)
+        if day == getdate(tomorrow):
+            _add(out, v.caller, f"Visit {v.organization} tomorrow: send the WhatsApp reminder", "",
+                 "Outreach Account", v.name, today, today, "outreach")
+        elif day < today and not (v.visit_report or "").strip():
+            _add(out, v.caller, f"Write the visit report for {v.organization}", "", "Outreach Account", v.name,
+                 add_days(day, 1), today, "outreach")
+    for i in frappe.get_all("Outreach Account", filters={"status": "Inquiry Received", "next_call_on": ["is", "not set"]},
+                            fields=["name", "organization", "caller", "inquiry_on"], limit=500):
+        _add(out, i.caller, f"Inquiry from {i.organization}: create the Opportunity", "", "Outreach Account",
+             i.name, i.inquiry_on or today, today, "outreach")
 
 
 def _managers():

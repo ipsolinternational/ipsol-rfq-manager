@@ -210,6 +210,7 @@ def after_install():
     ensure_phase3()
     ensure_phase4()
     ensure_phase5()
+    ensure_outreach()
 
 
 def after_migrate():
@@ -224,6 +225,7 @@ def after_migrate():
     ensure_phase3()
     ensure_phase4()
     ensure_phase5()
+    ensure_outreach()
 
 
 # Accounts the blueprint needs that the existing charts do not have.
@@ -842,3 +844,68 @@ def ensure_phase5():
             step()
         except Exception:
             frappe.log_error(title=f"IPSOL Comms Phase 5 setup step {step.__name__} failed")
+
+
+# ----------------------------------------------------------------- Outreach
+OUTREACH_TEMPLATES = {
+    "IPSOL Outreach - Introduction": (
+        "IPSOL International: valves, piping and sealing supply for {{ company_name }}",
+        """<p>{{ greeting }},</p>
+<p>I would like to introduce <b>IPSOL INTERNATIONAL (PRIVATE) LIMITED</b>, a Lahore-based supplier of
+industrial materials to process plants across Pakistan.</p>
+<p>We supply valves, pipes and fittings, gaskets and seals, fasteners, hoses, insulation, structural
+steel and urea-grade products, and we are authorized partners of international brands including
+<b>JC Valves, BHDT, Fittinox, SKP, Sealmet and Christof Group</b>.</p>
+<p>We would welcome the opportunity to be registered as an approved vendor with {{ company_name }}
+and to introduce our range to your procurement and maintenance teams. Could you let me know the right
+person for vendor registration, or forward this email to them?</p>
+<p style="color:#888;font-size:11px">If this is not relevant to you, just reply REMOVE and we will
+not email you again.</p>"""),
+    "IPSOL Outreach - Visit Request": (
+        "IPSOL International: request for a short meeting at {{ company_name }}",
+        """<p>{{ greeting }},</p>
+<p>Following my email a few days ago, I would like to request a short meeting (about 20 minutes) with
+your procurement and maintenance teams at {{ company_name }}.</p>
+<p>In the meeting we would present the brands we represent, share our company profile and
+authorization letters, and complete your vendor registration requirements.</p>
+<p>Our team will call you in the next few days to agree a convenient date, or you may simply reply with
+a date and time that suits you.</p>
+<p style="color:#888;font-size:11px">If this is not relevant to you, just reply REMOVE and we will
+not email you again.</p>"""),
+    "IPSOL Outreach - Company Profile": (
+        "IPSOL International: company profile and vendor registration documents",
+        """<p>{{ greeting }},</p>
+<p>Thank you for your time. As discussed, please find attached our company profile, line card and the
+authorization letters of the brands we represent.</p>
+<p>Please let us know the vendor registration forms or documents {{ company_name }} requires and we
+will return them promptly. We would also be glad to receive your current requirements and price
+them for you.</p>"""),
+}
+
+OUTREACH_DEFAULTS = {"email_account": "Ahmad Ali Khan", "company": "IPSOL INTERNATIONAL (PRIVATE) LIMITED",
+                     "daily_limit": 100, "visit_after_days": 3, "call_after_days": 2, "start_hour": 9,
+                     "end_hour": 17, "send_on_saturday": 1,
+                     "intro_template": "IPSOL Outreach - Introduction",
+                     "visit_template": "IPSOL Outreach - Visit Request",
+                     "profile_template": "IPSOL Outreach - Company Profile"}
+
+
+def ensure_outreach():
+    """Default email templates (edit them freely afterwards) and settings."""
+    try:
+        for name, (subject, html) in OUTREACH_TEMPLATES.items():
+            if not frappe.db.exists("Email Template", name):
+                frappe.get_doc({"doctype": "Email Template", "name": name, "subject": subject, "use_html": 1,
+                                "response_html": html}).insert(ignore_permissions=True)
+        if not frappe.db.exists("DocType", "Outreach Settings") or frappe.db.get_default("ipsol_outreach_defaults"):
+            return
+        for field, value in OUTREACH_DEFAULTS.items():
+            if field == "email_account" and not frappe.db.exists("Email Account", value):
+                continue
+            if field == "company" and not frappe.db.exists("Company", value):
+                continue
+            if frappe.db.get_single_value("Outreach Settings", field) in (None, "", 0):
+                frappe.db.set_single_value("Outreach Settings", field, value)
+        frappe.db.set_default("ipsol_outreach_defaults", "1")   # once: later edits are kept
+    except Exception:
+        frappe.log_error(title="IPSOL Comms setup step ensure_outreach failed")
