@@ -47,7 +47,7 @@ def unread_filter(row, doctype):
 
 def page_query(args, count_only=False):
     from frappe.query_builder.functions import Coalesce
-    from pypika import Case, Order
+    from pypika import Order
 
     doctype = args.doctype
     if doctype not in SCOPES:
@@ -86,8 +86,10 @@ def page_query(args, count_only=False):
 
     primary = unread if field == UNREAD else allowed[field]
     direction = Order.asc if (sort[2] or "asc").lower() == "asc" else Order.desc
-    return (query.orderby(Case().when(unread > 0, 0).else_(1))
-            .orderby(primary, order=direction).orderby(allowed.name, order=direction)
+    # The chosen sort decides the order (newest inquiry on top with Created On
+    # or Opportunity Date). Unread emails no longer lift old inquiries above new
+    # ones; use the "Unread emails" button or sort by Unread Emails for that.
+    return (query.orderby(primary, order=direction).orderby(allowed.name, order=direction)
             .limit(max(1, cint(args.page_length) or 20)).offset(max(0, cint(args.start))))
 
 

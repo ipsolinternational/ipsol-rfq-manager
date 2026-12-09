@@ -92,3 +92,9 @@ def test_bulk_supplier_quotations_and_costing_details():
     line = json.loads((ROOT / "ipsol_comms" / "doctype" / "ipsol_costing_line" / "ipsol_costing_line.json").read_text())
     uom = next(f for f in line["fields"] if f["fieldname"] == "uom")
     assert uom["fetch_from"] == "item_code.stock_uom"
+
+
+def test_list_order_follows_chosen_sort():
+    src = (ROOT / "services" / "personal_list.py").read_text()
+    assert "Case().when(unread > 0" not in src
+    assert "query.orderby(primary, order=direction).orderby(allowed.name, order=direction)" in src
