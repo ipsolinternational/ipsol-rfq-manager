@@ -5,6 +5,19 @@ frappe.ui.form.on("Quotation", {
     company(frm) {
         if (frm.doc.docstatus === 0) ipsolQuoteDefaults(frm);
     },
+    setup(frm) {
+        frm.set_query("custom_source_supplier_quotation", () => ({
+            filters: {opportunity: frm.doc.opportunity || "__none__", docstatus: ["<", 2]}
+        }));
+    },
+    custom_source_supplier_quotation(frm) {
+        // prices + margin are taken from the costing sheet when saved
+        if (!frm.is_new() && frm.doc.docstatus === 0 && frm.doc.custom_costing_sheet) {
+            frm.save().then(() => frappe.show_alert({indicator: "green",
+                message: __("Prices updated from {0} with the costing margin",
+                            [frm.doc.custom_source_supplier || frm.doc.custom_source_supplier_quotation || __("the costing")])}));
+        }
+    },
     refresh(frm) {
         if (!frm.is_new() && !frm.is_dirty() && window.ipsolComms?.renderCaseConversation)
             window.ipsolComms.renderCaseConversation(frm);

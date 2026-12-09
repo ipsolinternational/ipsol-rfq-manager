@@ -45,3 +45,16 @@ def test_long_description_split_into_rows():
     chunks = description_chunks("".join(f"<p>spec line {i} with some words</p>" for i in range(60)))
     assert len(chunks) > 2 and sum(len(c) for c in chunks) == 60
     assert description_chunks("") == [[]]
+
+
+def test_source_offer_fields_and_hooks():
+    import json
+    cs = json.loads((ROOT / "ipsol_comms" / "doctype" / "costing_sheet" / "costing_sheet.json").read_text())
+    names = [f["fieldname"] for f in cs["fields"]]
+    assert names.index("source_supplier_quotation") == names.index("default_margin_percent") + 1
+    setup = (ROOT / "setup.py").read_text()
+    for needle in ('("Quotation", "custom_source_supplier_quotation"', '("Sales Order", "custom_source_supplier"'):
+        assert needle in setup
+    costing = (ROOT / "services" / "costing.py").read_text()
+    assert "def apply_source_offer(doc)" in costing and "def sync_quotation_source(qtn)" in costing
+    assert "sync_quotation_source(doc)" in (ROOT / "services" / "quotation.py").read_text()

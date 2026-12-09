@@ -46,6 +46,7 @@ def calculate(doc):
         # keeps the user's default company (IPSOL) for a NIKEON inquiry
         doc.company = opp.get("company") or doc.company
         doc.customer_name = opp.get("customer_name") or opp.get("party_name")
+    apply_source_offer(doc)
     for line in doc.lines:
         if line.supplier_quotation and not flt(line.supplier_rate) \
                 and frappe.db.exists("Supplier Quotation", line.supplier_quotation):
@@ -134,6 +135,30 @@ def _apply_offer(line, sq, item, quote_currency):
     if cint(item.lead_time_days) and not line.delivery:
         weeks = max(1, round(cint(item.lead_time_days) / 7))
         line.delivery = f"{weeks} WEEKS"
+
+
+def apply_source_offer(doc):
+    """Costing Sheet with a source offer: every line that offer quotes uses it
+    (lines it does not quote keep their own supplier)."""
+    source = doc.get("source_supplier_quotation")
+    if not source:
+        doc.source_supplier = None
+        return
+    if not frappe.db.exists("Supplier Quotation", {"name": source, "docstatus": ["<", 2]}):
+        frappe.throw(f"Supplier Quotation {source} is cancelled or missing.")
+    sq = frappe.get_doc("Supplier Quotation", source)
+    if doc.opportunity and sq.name not in {s.name for s in supplier_quotations(doc.opportunity)}:
+        frappe.throw(f"{source} is not an offer for this case.")
+    doc.source_supplier = sq.supplier
+    matched = 0
+    for line in doc.lines:
+        item = next((i for i in sq.items if i.item_code == line.item_code and flt(i.rate)), None)
+        if item:
+            matched += 1
+            if line.supplier_quotation != sq.name or flt(line.supplier_rate) != flt(item.rate):
+                _apply_offer(line, sq, item, doc.currency)
+    if doc.lines and not matched:
+        frappe.throw(f"{sq.supplier} ({source}) has no price for any item of this costing.")
 
 
 def _lines_from_opportunity(doc):
@@ -243,7 +268,9 @@ def make_quotation(costing_sheet):
     qtn.update({"currency": cs.currency, "conversion_rate": rate, "price_list_currency": cs.currency,
                 "plc_conversion_rate": 1.0, "ignore_pricing_rule": 1, "incoterm": cs.incoterm,
                 "named_place": cs.named_place, "custom_shipment_mode": cs.shipment_mode,
-                "custom_freight_amount": cs.total_freight_charged, "custom_costing_sheet": cs.name})
+                "custom_freight_amount": cs.total_freight_charged, "custom_costing_sheet": cs.name,
+                "custom_source_supplier_quotation": cs.get("source_supplier_quotation"),
+                "custom_source_supplier": cs.get("source_supplier")})
     qtn.set("items", [])
     for line in cs.lines:
         qtn.append("items", {"item_code": line.item_code, "qty": line.qty, "uom": line.uom,
@@ -253,3 +280,34 @@ def make_quotation(costing_sheet):
     qtn.insert()
     cs.db_set("quotation", qtn.name)
     return qtn.name
+
+
+def sync_quotation_source(qtn):
+    """Quotation before_validate: a new source offer picked on the quotation is
+    written to its costing sheet (recalculated with the margin) and the item
+    prices are taken back from it."""
+    source = qtn.get("custom_source_supplier_quotation") or None
+    if qtn.docstatus != 0 or not qtn.meta.has_field("custom_source_supplier_quotation"):
+        return
+    if not qtn.get("custom_costing_sheet"):
+        if source:
+            frappe.throw("Create the costing sheet first (Create Costing): the source offer's prices "
+                         "and margin come from it.")
+        return
+    cs = frappe.get_doc("Costing Sheet", qtn.custom_costing_sheet)
+    if (cs.get("source_supplier_quotation") or None) == source and not qtn.has_value_changed(
+            "custom_source_supplier_quotation"):
+        return
+    if (cs.get("source_supplier_quotation") or None) != source:
+        cs.source_supplier_quotation = source
+        cs.save()
+    qtn.custom_source_supplier = cs.get("source_supplier") if source else None
+    by_item = {line.item_code: line for line in cs.lines}
+    for row in qtn.items:
+        line = by_item.get(row.item_code)
+        if line and flt(line.selling_rate):
+            row.rate = row.price_list_rate = line.selling_rate
+            row.discount_percentage = 0
+            if line.delivery:
+                row.custom_delivery = line.delivery
+    qtn.custom_freight_amount = cs.total_freight_charged

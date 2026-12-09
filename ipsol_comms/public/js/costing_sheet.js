@@ -1,4 +1,12 @@
 frappe.ui.form.on("Costing Sheet", {
+    setup(frm) {
+        frm.set_query("source_supplier_quotation", () => ({
+            filters: {opportunity: frm.doc.opportunity || "__none__", docstatus: ["<", 2]}
+        }));
+    },
+    source_supplier_quotation(frm) {
+        if (!frm.is_new()) frm.save();
+    },
     refresh(frm) {
         if (frm.is_new()) return;
         const flag = frm.doc.margin_flag || "";

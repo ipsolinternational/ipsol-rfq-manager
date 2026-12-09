@@ -41,6 +41,13 @@ def so_before_validate(doc, method=None):
     if doc.docstatus == 0:
         if not doc.get("custom_our_bank_account") and doc.company and doc.currency:
             doc.custom_our_bank_account = default_bank_account(doc.company, doc.currency)
+        if doc.meta.has_field("custom_source_supplier_quotation") and not doc.get("custom_source_supplier_quotation"):
+            qtn = next((i.prevdoc_docname for i in doc.items if i.get("prevdoc_docname")), None)
+            if qtn:
+                src = frappe.db.get_value("Quotation", qtn, ["custom_source_supplier_quotation",
+                                                             "custom_source_supplier"], as_dict=True) or {}
+                doc.custom_source_supplier_quotation = src.get("custom_source_supplier_quotation")
+                doc.custom_source_supplier = src.get("custom_source_supplier")
         sync_freight_row(doc)
 
 

@@ -110,6 +110,8 @@ def before_validate(doc, method=None):
     if doc.docstatus == 0 and doc.get("opportunity") and doc.meta.has_field("custom_customer_ref_date") \
             and not doc.get("custom_customer_ref_date"):
         doc.custom_customer_ref_date = frappe.db.get_value("Opportunity", doc.opportunity, "transaction_date")
+    from ipsol_comms.services.costing import sync_quotation_source
+    sync_quotation_source(doc)
     sync_freight_row(doc)
 
 

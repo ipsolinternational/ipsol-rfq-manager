@@ -89,6 +89,22 @@
    "description": "Used for every line without its own margin. Allowed 10% to 100%; outside that range is flagged for Ahmad Ali."
   },
   {
+   "fieldname": "source_supplier_quotation",
+   "label": "Offer On Behalf Of (Source Offer)",
+   "fieldtype": "Link",
+   "options": "Supplier Quotation",
+   "description": "Pick one supplier's offer: every line it quotes takes that supplier's price plus your margin, and the Purchase Order goes to that supplier. Leave empty to choose per line."
+  },
+  {
+   "fieldname": "source_supplier",
+   "label": "Source Supplier",
+   "fieldtype": "Link",
+   "options": "Supplier",
+   "read_only": 1,
+   "fetch_from": "source_supplier_quotation.supplier",
+   "in_list_view": 1
+  },
+  {
    "fieldname": "quotation",
    "label": "Quotation",
    "fieldtype": "Link",
