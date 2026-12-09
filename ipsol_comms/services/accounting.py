@@ -15,23 +15,66 @@ from frappe.utils import flt, nowdate
 COMMISSION_ITEM = "INDENTING-COMMISSION"
 
 # label -> (account name, cost center kind); kind "case" = Trading + case number
+# Expense type -> (ledger account name, cost center kind). A dict of account names keyed by company
+# abbreviation picks the account per company. "admin" -> Administration, "case" -> Trading,
+# "indent" -> Indenting cost center. Missing accounts are added under EXPENSE_PARENTS.
 EXPENSE_TYPES = {
+    # registration, legal, tax
+    "Company Registration & Licences": ("Trade License & Renewal", "admin"),
+    "Legal & Professional": ("Legal Expenses", "admin"),
+    "Audit & Accounting Fees": ("Audit & Accounting Fees", "admin"),
+    "Tax Filing & Compliance Fees": ("Legal & Compliance Filing", "admin"),
+    "Income Tax / Corporate Tax": ({"IPSOL": "Pakistan Income Tax Expense", "NGT": "UAE Corporate Tax Expense"},
+                                   "admin"),
+    # office and people
     "Office Rent": ("Office Rent", "admin"),
     "Salaries": ("Salary", "admin"),
+    "Staff Commission & Incentives": ("Commission on Sales", "admin"),
+    "Staff Welfare & Medical": ("Staff Welfare & Medical", "admin"),
+    "Staff Training & Certifications": ("Staff Training", "admin"),
+    "Recruitment": ("Recruitment Expenses", "admin"),
+    "Visas, Permits & Emirates ID": ("Employee Visas & Permits", "admin"),
     "Utilities (electricity, water, internet)": ("Utility Expenses", "admin"),
     "Telephone & Mobile": ("Telephone Expenses", "admin"),
+    "Office Maintenance": ("Office Maintenance Expenses", "admin"),
+    "Office Supplies & Consumables": ("Office Supplies & Consumables", "admin"),
+    "Printing & Stationery": ("Print and Stationery", "admin"),
+    "Postage & Courier (office)": ("Postal Expenses", "admin"),
+    "Vehicle & Fuel": ("Vehicle & Fuel Expenses", "admin"),
+    "Insurance (office / health)": ("Insurance Expense", "admin"),
+    # software and IT
+    "ERP Software (Frappe Cloud)": ("ERP / Software Subscriptions", "admin"),
+    "AI Subscriptions (Claude, ChatGPT etc.)": ("AI Tools Subscriptions", "admin"),
+    "Sales Tools (Apollo, LinkedIn etc.)": ("Sales & Prospecting Tools", "admin"),
+    "Software Development Charges": ("Software Development Charges", "admin"),
+    "Website, Domain & Email Hosting": ("Website, Domain & Email Hosting", "admin"),
+    "IT Services & Computer Repairs": ("IT & Communication", "admin"),
+    # sales and marketing
+    "Marketing": ("Marketing Expenses", "admin"),
+    "Business Development & Client Visits": ("Business Development Travel", "admin"),
+    "Client Hospitality & Gifts": ("Marketing & Client Development", "admin"),
+    "Trade Fairs & Exhibitions": ("Exhibitions & Trade Fairs", "admin"),
+    "Samples to Customers": ("Samples Expense", "admin"),
+    "Memberships & B2B Portals": ("Memberships & Subscriptions", "admin"),
     "Travel": ("Travel Expenses", "admin"),
     "Entertainment / Meals": ("Entertainment Expenses", "admin"),
-    "Printing & Stationery": ("Print and Stationery", "admin"),
-    "Marketing": ("Marketing Expenses", "admin"),
-    "Legal & Professional": ("Legal Expenses", "admin"),
-    "Office Maintenance": ("Office Maintenance Expenses", "admin"),
-    "Postage & Courier (office)": ("Postal Expenses", "admin"),
-    "Miscellaneous": ("Miscellaneous Expenses", "admin"),
+    # bank, finance, FX
     "Bank Charges - Domestic": ("Bank Transfer Charges - Domestic", "admin"),
     "Bank Charges - International": ("Bank Transfer Charges - International", "admin"),
+    "Bank Account Maintenance": ("Bank Account Maintenance Charges", "admin"),
+    "Bank Compliance / KYC Fees": ("Bank Compliance / KYC Fees", "admin"),
+    "Payment Gateway / Card Charges": ("Payment Gateway / Collection Charges", "admin"),
+    "Currency Conversion Spread": ("Bank Currency Conversion Spread / Cost", "admin"),
+    "Interest / Finance Charges": ("Interest Expense", "admin"),
+    "Foreign Exchange Loss / Gain": ("Exchange Gain/Loss", "case"),
     "LC / Trade Finance Charges": ("Letter of Credit / Trade Finance Charges", "case"),
     "SWIFT / Correspondent Charges": ("SWIFT / Correspondent Bank Charges", "case"),
+    # other
+    "Penalties & Fines": ("Penalties & Fines", "admin"),
+    "Donations & Charity": ("Donations & Charity", "admin"),
+    "Bad Debts / Write-off": ("Write Off", "admin"),
+    "Miscellaneous": ("Miscellaneous Expenses", "admin"),
+    # cost of a case
     "Export Freight (case)": ("Export Freight - Cost of Sales", "case"),
     "Import Freight (case)": ("Import Freight - Cost of Sales", "case"),
     "Customs Clearance & Broker (case)": ("Customs Clearance & Broker Costs", "case"),
@@ -44,8 +87,24 @@ EXPENSE_TYPES = {
     "Demurrage & Detention (case)": ("Demurrage & Detention - Direct", "case"),
     "Export Packing & Crating (case)": ("Export Packing & Crating", "case"),
     "Destination Delivery (case)": ("Destination Delivery Cost", "case"),
+    "Other Direct Costs (case)": ("Other Direct Job Costs", "case"),
     "Indent Courier & Documentation (case)": ("Indenting Courier & Documentation", "indent"),
+    "Indent Inspection (case)": ("Indenting Client-Specific Inspection", "indent"),
+    "Indent Supplier Coordination (case)": ("Indenting Supplier Coordination Costs", "indent"),
+    "Indent Tender & Bid Charges (case)": ("Indenting Tender & Bid Charges", "indent"),
 }
+
+# Where a missing expense account is added: first group found wins.
+EXPENSE_PARENTS = {
+    "admin": ("Operating Overheads - Detailed", "Indirect Expenses"),
+    "case": ("Trading Direct Costs", "Direct Expenses"),
+    "indent": ("Indenting Direct Costs", "Direct Expenses"),
+}
+
+
+def expense_account_name(abbr, expense_type):
+    name = EXPENSE_TYPES[expense_type][0]
+    return name.get(abbr) or next(iter(name.values())) if isinstance(name, dict) else name
 
 # Item group -> account name used on bills / invoices (expense) or income.
 GROUP_EXPENSE = {
@@ -61,6 +120,34 @@ GROUP_EXPENSE = {
 def _account(company, account_name):
     return frappe.db.get_value("Account", {"account_name": account_name, "company": company, "is_group": 0},
                                "name")
+
+
+def expense_account(company, expense_type, create=True):
+    """Ledger account of an expense type in a company; adds it under the right group when missing."""
+    abbr = frappe.get_cached_value("Company", company, "abbr")
+    name = expense_account_name(abbr, expense_type)
+    acc = _account(company, name)
+    if acc or not create:
+        return acc
+    for group in EXPENSE_PARENTS[EXPENSE_TYPES[expense_type][1]]:
+        parent = frappe.db.get_value("Account", {"account_name": group, "company": company, "is_group": 1}, "name")
+        if parent:
+            doc = frappe.get_doc({"doctype": "Account", "account_name": name, "company": company,
+                                  "parent_account": parent, "is_group": 0, "root_type": "Expense",
+                                  "report_type": "Profit and Loss"})
+            doc.flags.ignore_permissions = True
+            doc.insert()
+            return doc.name
+    return None
+
+
+def ensure_expense_accounts():
+    for company in frappe.get_all("Company", pluck="name"):
+        for expense_type in EXPENSE_TYPES:
+            try:
+                expense_account(company, expense_type)
+            except Exception:
+                frappe.log_error(title=f"IPSOL Comms could not add the account for {expense_type} ({company})")
 
 
 def _cost_center(company, kind):
@@ -137,7 +224,8 @@ def ensure_commission_item():
 
 
 def ensure_accounting():
-    for step in (ensure_company_defaults, ensure_item_group_defaults, ensure_commission_item):
+    for step in (ensure_company_defaults, ensure_item_group_defaults, ensure_commission_item,
+                 ensure_expense_accounts):
         try:
             step()
         except Exception:
@@ -153,8 +241,9 @@ def expense_types():
 def expense_validate(doc):
     if doc.expense_type not in EXPENSE_TYPES:
         frappe.throw("Choose an expense type from the list.")
-    account_name, kind = EXPENSE_TYPES[doc.expense_type]
-    doc.expense_account = _account(doc.company, account_name)
+    kind = EXPENSE_TYPES[doc.expense_type][1]
+    doc.expense_account = expense_account(doc.company, doc.expense_type)
+    account_name = expense_account_name(frappe.get_cached_value("Company", doc.company, "abbr"), doc.expense_type)
     if not doc.expense_account:
         frappe.throw(f"Account '{account_name}' is missing in {doc.company}.")
     if kind in ("case", "indent") and not doc.trade_file and kind == "case":
