@@ -35,7 +35,12 @@
   .q .intro { margin: 8px 0; }
   .q .items th { background: {{ brand }}; color: #fff; font-size: 8pt; padding: 5px 4px; border: 1px solid {{ brand }}; text-transform: uppercase; }
   .q .items td { border: 1px solid #c9ced6; padding: 4px; vertical-align: top; }
-  .q .items tr:nth-child(even) td { background: #f6f8fb; }
+  .q .items tr.alt td { background: #f6f8fb; }
+  /* a long description is split over several rows (one item) so it can run
+     from page 1 onto page 2; rows of one item look like one box */
+  .q .items tr { page-break-inside: avoid; break-inside: avoid; }
+  .q .items tr.open td { border-bottom: none; }
+  .q .items tr.cont td { border-top: none; }
   .q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
   .q .tot td { border: 1px solid #c9ced6; padding: 4px 6px; }
   .q .tot .k { text-align: right; font-weight: 600; }
@@ -108,16 +113,26 @@
     </tr></thead>
     <tbody>
     {%- for row in doc.items %}
-      <tr>
+      {%- set show_name = row.item_name and row.item_name != row.item_code %}
+      {%- set parts = description_chunks(row.description, row.item_name) %}
+      {%- set alt = "alt" if loop.index is even else "" %}
+      {%- for part in parts %}
+      {%- set cls = alt ~ (" cont" if not loop.first else "") ~ (" open" if not loop.last else "") %}
+      <tr class="{{ cls }}">
+        {%- if loop.first %}
         <td class="c">{{ row.idx }}</td>
         <td class="c">{{ row.customer_item_code or "" }}</td>
-        <td><b>{{ row.item_name if row.item_name and row.item_name != row.item_code else "" }}</b>{% if row.description and row.description != row.item_name %}{% if row.item_name and row.item_name != row.item_code %}<br>{% endif %}{{ row.description }}{% endif %}</td>
+        <td>{% if show_name %}<b>{{ row.item_name }}</b>{% if part %}<br>{% endif %}{% endif %}{{ part | map("e") | join("<br>") }}</td>
         <td class="c">{{ row.uom }}</td>
         <td class="c">{{ "%g"|format(row.qty) }}</td>
         <td class="c"><b>{{ row.custom_delivery or "" }}</b></td>
         <td class="r">{{ frappe.utils.fmt_money(row.rate, currency=doc.currency) }}</td>
         <td class="r">{{ frappe.utils.fmt_money(row.amount, currency=doc.currency) }}</td>
+        {%- else %}
+        <td></td><td></td><td>{{ part | map("e") | join("<br>") }}</td><td></td><td></td><td></td><td></td><td></td>
+        {%- endif %}
       </tr>
+      {%- endfor %}
     {%- endfor %}
     </tbody>
   </table>

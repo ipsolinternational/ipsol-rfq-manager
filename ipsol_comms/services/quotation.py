@@ -305,3 +305,11 @@ def offer_pdf(quotation):
                            "attached_to_name": doc.name, "is_private": 1, "content": pdf})
     file.insert(ignore_permissions=True)
     return {"name": file.name, "file_name": file_name, "number": number}
+
+
+def description_chunks(description, item_name=None):
+    """Jinja: the description in printable blocks (see print_utils)."""
+    from ipsol_comms.services.print_utils import description_chunks as chunks
+    if item_name and (description or "").strip() == item_name.strip():
+        return [[]]
+    return chunks(description)

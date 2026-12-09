@@ -142,5 +142,6 @@ before_migrate = ["ipsol_comms.setup.ensure_approver_role"]
 jinja = {"methods": ["ipsol_comms.services.quotation.print_terms",
                      "ipsol_comms.services.quotation.print_totals",
                      "ipsol_comms.services.quotation.quotation_number",
+                     "ipsol_comms.services.quotation.description_chunks",
                      "ipsol_comms.services.shipping.shipment_for_invoice",
                      "ipsol_comms.services.shipping.shipment_line"]}

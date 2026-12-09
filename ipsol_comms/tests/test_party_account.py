@@ -37,3 +37,11 @@ def test_letter_head_footer_hidden_on_screen():
         s = p.read_text()
         if 'id="footer-html"' in s:
             assert "#footer-html.visible-pdf { display: none !important; }" in s, p.name
+
+
+def test_long_description_split_into_rows():
+    from ipsol_comms.services.print_utils import description_chunks, description_lines
+    assert description_lines("<p>A &amp; B</p><div>C<br>D</div>") == ["A & B", "C", "D"]
+    chunks = description_chunks("".join(f"<p>spec line {i} with some words</p>" for i in range(60)))
+    assert len(chunks) > 2 and sum(len(c) for c in chunks) == 60
+    assert description_chunks("") == [[]]
