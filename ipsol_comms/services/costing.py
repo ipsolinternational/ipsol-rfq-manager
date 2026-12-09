@@ -42,7 +42,9 @@ def calculate(doc):
         opp = frappe.db.get_value("Opportunity", doc.opportunity,
                                   ["custom_case_no", "company", "customer_name", "party_name"], as_dict=True) or {}
         doc.case_no = opp.get("custom_case_no")
-        doc.company = doc.company or opp.get("company")
+        # the case's company always wins: a sheet opened from "New" otherwise
+        # keeps the user's default company (IPSOL) for a NIKEON inquiry
+        doc.company = opp.get("company") or doc.company
         doc.customer_name = opp.get("customer_name") or opp.get("party_name")
     for line in doc.lines:
         if line.supplier_quotation and not flt(line.supplier_rate) \
@@ -134,8 +136,31 @@ def _apply_offer(line, sq, item, quote_currency):
         line.delivery = f"{weeks} WEEKS"
 
 
+def _lines_from_opportunity(doc):
+    """A sheet without lines (opened from "New" rather than Create Costing)
+    gets one line per Opportunity item."""
+    if doc.lines or not doc.opportunity:
+        return
+    for item in frappe.get_doc("Opportunity", doc.opportunity).items:
+        doc.append("lines", {"item_code": item.item_code, "description": item.description or item.item_name,
+                             "qty": item.qty, "uom": item.uom})
+
+
+def prepare_new(doc):
+    """before_insert: same starting point as the Create Costing button."""
+    if not doc.opportunity:
+        return
+    company = frappe.db.get_value("Opportunity", doc.opportunity, "company")
+    if company:
+        doc.company = company
+    _lines_from_opportunity(doc)
+    if doc.lines and not any(line.supplier_quotation for line in doc.lines):
+        refresh_offers(doc)
+
+
 def refresh_offers(doc):
     """Reload all offers; each line keeps its chosen offer, otherwise the cheapest."""
+    _lines_from_opportunity(doc)
     sqs = supplier_quotations(doc.opportunity)
     doc.set("offers", [])
     for row in _offer_rows(sqs, doc.currency):

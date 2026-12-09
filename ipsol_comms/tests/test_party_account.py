@@ -17,3 +17,11 @@ def test_workflow_has_single_send_for_approval():
     assert '"allowed": "Sales Manager"},\n    ]' not in src
     assert "_dedupe_workflow_actions" in src
     ast.parse(src)
+
+
+def test_costing_sheet_takes_company_and_lines_from_case():
+    src = (ROOT / "services" / "costing.py").read_text()
+    assert 'doc.company = opp.get("company") or doc.company' in src
+    assert "def prepare_new(doc)" in src and "_lines_from_opportunity(doc)" in src
+    ctrl = (ROOT / "ipsol_comms" / "doctype" / "costing_sheet" / "costing_sheet.py").read_text()
+    assert "costing.prepare_new(self)" in ctrl
