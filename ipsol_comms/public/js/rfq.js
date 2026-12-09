@@ -10,6 +10,13 @@ async function ipsolDefaultRfqSender(frm) {
         });
         if (result.message?.account && frm.doc.custom_ipsol_sender_account !== result.message.account)
             await frm.set_value("custom_ipsol_sender_account", result.message.account);
+        // the company's own RFQ email template (IPSOL / NIKEON); a template picked
+        // on purpose is kept, the other company's template is replaced
+        const tpl = result.message?.template;
+        const companyTemplates = ["IPSOL - Supplier RFQ", "NIKEON - Supplier RFQ"];
+        if (tpl && frm.doc.email_template !== tpl
+                && (!frm.doc.email_template || companyTemplates.includes(frm.doc.email_template)))
+            await frm.set_value("email_template", tpl);
     } catch(e) {
         // A missing NIKEON outgoing account is reported again on submit;
         // never silently switch companies or use a default ERPNext sender.

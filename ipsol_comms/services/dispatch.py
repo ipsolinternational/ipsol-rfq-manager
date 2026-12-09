@@ -45,8 +45,52 @@ def _sender_for_rfq(doc):
     return email.lower()
 
 
+# Each company's RFQ email template (company abbreviation -> Email Template).
+RFQ_TEMPLATES = {"IPSOL": "IPSOL - Supplier RFQ", "NGT": "NIKEON - Supplier RFQ"}
+
+
+def rfq_template(company):
+    """The company's own RFQ email template, if it exists."""
+    if not company:
+        return None
+    abbr = frappe.get_cached_value("Company", company, "abbr")
+    name = RFQ_TEMPLATES.get(abbr)
+    if not name:
+        first = (company.split() or [""])[0]
+        name = frappe.db.get_value("Email Template", {"name": ["like", f"{first}%Supplier RFQ%"]}, "name")
+    return name if name and frappe.db.exists("Email Template", name) else None
+
+
+def set_company_template(doc):
+    """Fill the company's RFQ template (and its text when the message is empty);
+    replace another company's template left on a copied RFQ."""
+    template = rfq_template(doc.company)
+    if not template or not doc.meta.has_field("email_template"):
+        return
+    current = doc.get("email_template")
+    if current == template:
+        return
+    if current and current not in RFQ_TEMPLATES.values():
+        return   # someone picked a different template on purpose
+    doc.email_template = template
+    tpl = frappe.get_doc("Email Template", template)
+    body = tpl.response_html if tpl.get("use_html") else tpl.response
+    if not current and not (doc.get("message_for_supplier") or "").strip() or current:
+        if doc.meta.has_field("use_html") and tpl.get("use_html"):
+            doc.use_html = 1
+            doc.mfs_html = body
+        doc.message_for_supplier = body
+        if tpl.subject and doc.meta.has_field("subject"):
+            doc.subject = tpl.subject
+
+
 def set_company_sender(doc, method=None):
-    """RFQ validate: always use the company's own procurement mailbox."""
+    """RFQ validate: always use the company's own procurement mailbox and RFQ template."""
+    if doc.docstatus == 0:
+        try:
+            set_company_template(doc)
+        except Exception:
+            frappe.log_error(title="RFQ: company email template not applied")
     if doc.docstatus != 0 or not required_company_rfq_sender(doc.company):
         return
     try:
@@ -63,7 +107,10 @@ def default_sender_account(company):
     if not company or not frappe.has_permission("Company", doc=company, ptype="read"):
         frappe.throw("Company access required", frappe.PermissionError)
     name = default_rfq_account(company)
-    return {"account": name, "email": required_company_rfq_sender(company)} if name else None
+    template = rfq_template(company)
+    if not name:
+        return {"account": None, "email": None, "template": template}
+    return {"account": name, "email": required_company_rfq_sender(company), "template": template}
 
 
 def _render_subject_template(doc, text):

@@ -105,3 +105,11 @@ def test_buying_documents_use_item_stock_unit():
     assert hooks.count("ipsol_comms.services.item_units.fix_units") == 3
     src = (ROOT / "services" / "item_units.py").read_text()
     assert "row.stock_uom = stock_uom" in src and "uom, factor = stock_uom, 1.0" in src
+
+
+def test_rfq_template_by_company():
+    src = (ROOT / "services" / "dispatch.py").read_text()
+    assert 'RFQ_TEMPLATES = {"IPSOL": "IPSOL - Supplier RFQ", "NGT": "NIKEON - Supplier RFQ"}' in src
+    assert "set_company_template(doc)" in src
+    js = (ROOT / "public" / "js" / "rfq.js").read_text()
+    assert 'frm.set_value("email_template", tpl)' in js
