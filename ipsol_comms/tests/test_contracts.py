@@ -43,7 +43,7 @@ def test_portal_user_creation_never_called():
 def test_required_screens_and_vendor_actions():
     js = (ROOT / "ipsol_comms" / "public" / "js" / "shared.js").read_text()
     # v0.4 RFQ supplier panel actions (replaces the v0.2 stacked tiles).
-    for action in ("Change supplier groups", "Other status", "Offer received · create Supplier Quotation",
+    for action in ("Change supplier groups", "Other status", "Mark quotation received",
                    "Not our product", "Send reminder now", "Reply all", "Forward",
                    "Show external images", "Quotation"):
         assert action in js or action in (ROOT / "ipsol_comms" / "services" / "suppliers.py").read_text()
