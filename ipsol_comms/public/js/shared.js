@@ -671,6 +671,7 @@
         if (!field || frm.is_new()) return null;
         const root=field.$wrapper || $(field.wrapper);
         root.addClass("ipsol-comms");
+        root.closest(".section-body").addClass("ipsol-full-width");
         return root;
     }
 

@@ -241,3 +241,10 @@ body.ipsol-wide-view .container.page-body { max-width:100% !important; }
 .ipsol-comms .ipsol-attach-size {font-size:11px;color:var(--text-muted,#6b7280);}
 .ipsol-comms .ipsol-attach-dl {position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--text-muted,#6b7280);}
 .ipsol-comms .ipsol-attach-dl:hover {color:#2f6fb2;text-decoration:none;}
+
+/* Conversation sections use the full width of the form (ERPNext centres
+   section bodies at 900px). */
+.form-section .section-body.ipsol-full-width,
+.form-section .section-body:has(.ipsol-comms) { max-width:none !important; width:100% !important; margin-left:0 !important; margin-right:0 !important; }
+.ipsol-comms .ipsol-split-list, .ipsol-comms .ipsol-split-reader { max-height:none; }
+.ipsol-comms .ipsol-split-list { max-height:78vh; }
