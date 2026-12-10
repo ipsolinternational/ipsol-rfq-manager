@@ -82,7 +82,8 @@ def collect(today=None):
                              fields=["name", "customer_name", "owner", "transaction_date", "delivery_date",
                                      "per_delivered", "company"], limit=2000):
         has_po = frappe.db.exists("Purchase Order Item", {"sales_order": so.name, "docstatus": 1})
-        if not has_po and (today - getdate(so.transaction_date)).days >= 2:
+        # delivered in full (from stock or bought without a PO): nothing left to order
+        if not has_po and flt(so.per_delivered) < 100 and (today - getdate(so.transaction_date)).days >= 2:
             _add(out, so.owner, f"Place purchase order for {so.customer_name}", f"Order {so.name}",
                  "Sales Order", so.name, add_days(getdate(so.transaction_date), 2), today, "order")
         shipped = frappe.db.exists("Shipment File", {"sales_order": so.name,

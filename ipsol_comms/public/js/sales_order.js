@@ -3,6 +3,32 @@ frappe.ui.form.on("Sales Order", {
         if (!frm.is_new() && !frm.is_dirty() && window.ipsolComms?.renderCaseConversation)
             window.ipsolComms.renderCaseConversation(frm);
         if (frm.doc.docstatus !== 1) return;
+        if (frm.doc.per_billed < 100)
+            frm.add_custom_button(__("Link Existing Invoice"), () =>
+                frappe.call({method: "ipsol_comms.services.invoice_link.invoice_candidates",
+                             args: {sales_order: frm.doc.name}}).then(r => {
+                    const invs = r.message || [];
+                    if (!invs.length)
+                        return frappe.msgprint(__("No unlinked submitted invoice for this customer."));
+                    const d = new frappe.ui.Dialog({
+                        title: __("Link an existing invoice to {0}", [frm.doc.name]),
+                        fields: [{fieldname: "invoice", fieldtype: "Select", label: __("Sales Invoice"), reqd: 1,
+                                  options: invs.map(i => ({value: i.name, label: `${i.name} - ${i.posting_date} - ` +
+                                      `${i.currency} ${format_number(i.grand_total)}`})), default: invs[0].name}],
+                        primary_action_label: __("Link"),
+                        primary_action(v) {
+                            d.hide();
+                            frappe.call({method: "ipsol_comms.services.invoice_link.link_invoice_to_order",
+                                         args: {sales_invoice: v.invoice, sales_order: frm.doc.name},
+                                         freeze: true, freeze_message: __("Linking...")})
+                                .then(res => {
+                                    frappe.show_alert({message: res.message.message, indicator: "green"}, 10);
+                                    frm.reload_doc();
+                                });
+                        },
+                    });
+                    d.show();
+                }), __("IPSOL"));
         if (frm.doc.custom_pi_no && window.ipsolComms?.sendProforma)
             frm.add_custom_button(__("Send Proforma Invoice"), () => window.ipsolComms.sendProforma(frm))
                 .addClass("btn-primary");

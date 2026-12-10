@@ -108,7 +108,7 @@ doctype_js = {
     "CAD Collection": "public/js/payment_doc.js",
     "Advance Payment": "public/js/payment_doc.js",
     "Delivery Note": "public/js/case_conversation.js",
-    "Sales Invoice": "public/js/case_conversation.js",
+    "Sales Invoice": ["public/js/case_conversation.js", "public/js/sales_invoice.js"],
     "Request for Quotation": "public/js/rfq.js",
     "Outreach Account": "public/js/outreach_account.js",
     "Outreach Settings": "public/js/outreach_settings.js",
