@@ -139,6 +139,47 @@
         }
     }
 
+    // Outlook-style attachment cards, shown under the Reply / Forward buttons.
+    const FILE_KINDS = [
+        [/\.pdf$/i, "PDF", "pdf"], [/\.(xlsx?|xlsm|csv)$/i, "XLS", "xls"], [/\.(docx?|rtf|odt)$/i, "DOC", "doc"],
+        [/\.(pptx?)$/i, "PPT", "ppt"], [/\.(png|jpe?g|gif|bmp|webp|tiff?)$/i, "IMG", "img"],
+        [/\.(zip|rar|7z)$/i, "ZIP", "zip"], [/\.(dwg|dxf|step|stp|igs)$/i, "CAD", "cad"], [/\.(msg|eml)$/i, "MAIL", "mail"]];
+    function fileKind(name) {
+        const hit = FILE_KINDS.find(([re]) => re.test(name || ""));
+        return hit ? {label: hit[1], cls: hit[2]} : {label: ((name || "").split(".").pop() || "FILE").slice(0, 4).toUpperCase(), cls: "file"};
+    }
+    function fileSize(bytes) {
+        bytes = Number(bytes) || 0;
+        if (!bytes) return "";
+        if (bytes < 1024) return bytes + " B";
+        if (bytes < 1048576) return Math.round(bytes / 1024) + " KB";
+        return (bytes / 1048576).toFixed(1) + " MB";
+    }
+    function attachmentBar(attachments, hiddenImages) {
+        const files = (attachments || []).filter(a => a.file_url && /^\/(?!\/)/.test(a.file_url));
+        if (!files.length) return $();
+        const bar = $("<div class='ipsol-attach-bar'>");
+        const total = files.reduce((n, a) => n + (Number(a.file_size) || 0), 0);
+        $("<div class='ipsol-attach-title'>").text("📎 " + __("{0} attachment(s)", [files.length])
+            + (total ? " · " + fileSize(total) : "")
+            + (hiddenImages ? " · " + __("{0} signature image(s) hidden", [hiddenImages]) : "")).appendTo(bar);
+        const grid = $("<div class='ipsol-attach-grid'>").appendTo(bar);
+        files.forEach(a => {
+            const name = a.file_name || a.file_url.split("/").pop();
+            const kind = fileKind(name);
+            const card = $("<div class='ipsol-attach-card'>").attr("title", name).appendTo(grid);
+            const open = $("<a class='ipsol-attach-open' target='_blank' rel='noopener noreferrer'>")
+                .attr("href", a.file_url).appendTo(card);
+            $("<span class='ipsol-attach-icon'>").addClass("is-" + kind.cls).text(kind.label).appendTo(open);
+            const text = $("<span class='ipsol-attach-text'>").appendTo(open);
+            $("<span class='ipsol-attach-name'>").text(name).appendTo(text);
+            $("<span class='ipsol-attach-size'>").text(fileSize(a.file_size)).appendTo(text);
+            $("<a class='ipsol-attach-dl'>").attr({href: a.file_url, download: name, title: __("Download")})
+                .text("⬇").appendTo(card);
+        });
+        return bar;
+    }
+
     async function showMessage(frm, scope, supplier, item, target) {
         if (target.data("loaded") || target.data("loading")) return;
         target.data("loading", true);
@@ -151,18 +192,7 @@
             if (item.forwarded_copy && m.sender) {
                 target.closest(".ipsol-email").find(".ipsol-mail-from").text(m.sender);
             }
-            if (m.attachments && m.attachments.length) {
-                const drawer = $("<details class='ipsol-attachments'>").appendTo(target);
-                $("<summary>").text(__("Attachments") + " (" + m.attachments.length + ")").appendTo(drawer);
-                const files = $("<div class='ipsol-actions'>").appendTo(drawer);
-                m.attachments.forEach(a => {
-                    if (a.file_url && /^\/(?!\/)/.test(a.file_url)) {
-                        $("<a target='_blank' rel='noopener noreferrer'>")
-                            .attr("href", a.file_url).text("📎 " + (a.file_name || "Attachment"))
-                            .appendTo(files);
-                    }
-                });
-            }
+            attachmentBar(m.attachments, m.hidden_images).prependTo(target);
             if (item.unread && target[0].isConnected && target.closest(".ipsol-tile").prop("open")) {
                 await call("conversations.mark_seen", {doctype: scope, name: frm.doc.name,
                     communications: JSON.stringify([item.name])});
@@ -919,16 +949,7 @@
                 addMeta("Date", frappe.datetime.str_to_user(m.communication_date || m.creation));
                 body.empty();
                 frameWithHTML(body, msg.html, true);
-                if (msg.attachments?.length) {
-                    const files = $("<div class='ipsol-attachments'>").appendTo(reader);
-                    $("<strong>").text(__("Attachments") + " (" + msg.attachments.length + ")").appendTo(files);
-                    const wrap = $("<div class='ipsol-actions'>").appendTo(files);
-                    msg.attachments.forEach(a => {
-                        if (a.file_url && /^\/(?!\/)/.test(a.file_url))
-                            $("<a target='_blank' rel='noopener noreferrer'>").attr("href", a.file_url)
-                                .text("📎 " + (a.file_name || __("Attachment"))).appendTo(wrap);
-                    });
-                }
+                attachmentBar(msg.attachments, msg.hidden_images).appendTo(head);
                 if (m.unread) {
                     await call("conversations.mark_seen", {doctype: scope, name: docName,
                         communications: JSON.stringify([m.name])});
@@ -1562,5 +1583,5 @@
     setInterval(actionBadge, 10 * 60 * 1000);
 
     window.ipsolComms={actionBadge,renderCaseConversation,sendDocument,renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
-        classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc};
+        classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc,attachmentBar};
 })();

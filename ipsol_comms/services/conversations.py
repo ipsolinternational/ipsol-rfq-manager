@@ -155,10 +155,12 @@ def message(doctype, name, communication, supplier=None, section=None):
         from frappe.utils import escape_html
         original_html = "<div style='white-space:pre-wrap'>" + escape_html(original_html) + "</div>"
     html = sanitize_html(original_html)
-    attachments = frappe.get_list("File", filters={"attached_to_doctype": "Communication",
-        "attached_to_name": comm.name}, fields=["name", "file_name", "file_url", "is_private"],
-        limit_page_length=30)
+    files = frappe.get_list("File", filters={"attached_to_doctype": "Communication",
+        "attached_to_name": comm.name}, fields=["name", "file_name", "file_url", "is_private", "file_size"],
+        order_by="creation asc", limit_page_length=60)
+    attachments = [f for f in files if not _is_email_decoration(f)]
     return {"name": comm.name, "html": html, "attachments": attachments,
+            "hidden_images": len(files) - len(attachments),
             "subject": comm.subject, "sender": comm.sender,
             "recipients": comm.recipients, "cc": comm.cc, "communication_date": comm.communication_date}
 

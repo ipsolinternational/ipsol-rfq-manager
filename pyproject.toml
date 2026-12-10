@@ -4,7 +4,7 @@ build-backend = "flit_core.buildapi"
 
 [project]
 name = "ipsol_comms"
-version = "0.13.1"
+version = "0.13.2"
 description = "IPSOL / NIKEON CRM and RFQ communication extension for ERPNext v16"
 readme = "README.md"
 authors = [{ name = "IPSOL International" }]
