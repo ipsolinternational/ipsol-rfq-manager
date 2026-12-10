@@ -272,6 +272,19 @@ def _gst_account(company):
                                            "root_type": "Liability"}, "name")
 
 
+def _gst_rate_on_account(account, rate):
+    """The output sales tax account carries the GST rate, so ERPNext never resets
+    a quotation's GST line to 0."""
+    values = frappe.db.get_value("Account", account, ["tax_rate", "account_type"], as_dict=True) or {}
+    update = {}
+    if not flt(values.get("tax_rate")):
+        update["tax_rate"] = rate
+    if not values.get("account_type"):
+        update["account_type"] = "Tax"
+    if update:
+        frappe.db.set_value("Account", account, update)
+
+
 @frappe.whitelist()
 def make_quotation(sheet):
     """PKR quotation: item prices delivered excl. GST, GST 18%, total incl. GST."""
@@ -302,11 +315,18 @@ def make_quotation(sheet):
                              "price_list_rate": line.selling_rate})
     qtn.set("taxes", [])
     account = _gst_account(doc.company)
+    gst = flt(settings().customer_gst)
     if account:
-        gst = flt(settings().customer_gst)
+        _gst_rate_on_account(account, gst)
         qtn.append("taxes", {"charge_type": "On Net Total", "account_head": account, "rate": gst,
                              "description": f"GST {gst:g}%"})
     qtn.insert()
+    if account and any(flt(t.rate) != gst for t in qtn.taxes if t.account_head == account):
+        # ERPNext copied the account's own rate over ours: put 18% back
+        for t in qtn.taxes:
+            if t.account_head == account:
+                t.rate = gst
+        qtn.save()
     doc.db_set("quotation", qtn.name)
     return qtn.name
 

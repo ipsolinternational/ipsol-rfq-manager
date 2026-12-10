@@ -1007,8 +1007,18 @@ def ensure_landed_cost_settings():
     doc.save(ignore_permissions=True)
 
 
+def ensure_gst_accounts():
+    from ipsol_comms.services.landed_cost import _gst_account, _gst_rate_on_account
+
+    company = frappe.db.get_value("Company", {"abbr": "IPSOL"}, "name")
+    account = company and _gst_account(company)
+    if account:
+        _gst_rate_on_account(account, frappe.db.get_single_value("Landed Cost Settings", "customer_gst") or 18)
+
+
 def ensure_landed_cost():
-    for step in (ensure_landed_cost_settings, ensure_landed_cost_fields, ensure_landed_cost_templates):
+    for step in (ensure_landed_cost_settings, ensure_landed_cost_fields, ensure_landed_cost_templates,
+                 ensure_gst_accounts):
         try:
             step()
         except Exception:
