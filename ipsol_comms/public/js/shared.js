@@ -1586,3 +1586,28 @@
     window.ipsolComms={actionBadge,renderCaseConversation,sendDocument,renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
         classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc,attachmentBar};
 })();
+
+// Download / Upload (Excel or CSV) on every child table of every form. ERPNext
+// shows these buttons only on tables marked "Allow Bulk Edit"; this turns them
+// on everywhere. Upload is offered only while the document can still be edited.
+(function () {
+    function ipsolBulkEdit(frm) {
+        if (!frm || !frm.fields_dict || !frm.get_docfield) return;
+        const editable = !frm.doc || frm.doc.docstatus === 0;
+        Object.values(frm.fields_dict).forEach((field) => {
+            const grid = field && field.grid;
+            if (!grid || !grid.wrapper || typeof grid.setup_allow_bulk_edit !== "function") return;
+            const df = frm.get_docfield(field.df.fieldname);
+            if (!df) return;
+            if (!grid.__ipsolBulk) {
+                grid.__ipsolBulk = true;
+                if (!df.allow_bulk_edit) {
+                    df.allow_bulk_edit = 1;
+                    try { grid.setup_allow_bulk_edit(); } catch (e) { console.warn("[ipsol] bulk edit", field.df.fieldname, e); }
+                }
+            }
+            $(grid.wrapper).find(".grid-upload").toggleClass("hidden", !editable || !!df.read_only);
+        });
+    }
+    $(document).on("form-refresh", (e, frm) => ipsolBulkEdit(frm));
+})();
