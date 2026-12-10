@@ -398,9 +398,18 @@ def source_via_nikeon(opportunity):
                 "title": f"IPSOL {opp.get('custom_case_no') or opp.name}: {opp.customer_name or opp.party_name}"})
     if new.meta.has_field("custom_customer_rfq_number"):
         new.custom_customer_rfq_number = opp.get("custom_case_no") or opp.name
+    for field in ("custom_customer_quotation_deadline", "custom_shipment_mode", "custom_incoterm"):
+        if new.meta.has_field(field) and opp.get(field):
+            new.set(field, opp.get(field))
     for item in opp.items:
-        new.append("items", {k: item.get(k) for k in ("item_code", "item_name", "qty", "uom", "description",
-                                                      "item_group", "brand") if item.get(k) is not None})
+        row = {k: item.get(k) for k in ("item_code", "item_name", "qty", "uom", "description", "item_group",
+                                        "brand") if item.get(k) is not None}
+        row.update({"rate": flt(item.get("rate")), "base_rate": flt(item.get("base_rate")),
+                    "amount": flt(item.get("amount")), "base_amount": flt(item.get("base_amount"))})
+        new.append("items", row)
+    # NIKEON prices come later from its suppliers; required fields of the
+    # customer inquiry (deadline, rates) must not stop the inter-company copy
+    new.flags.ignore_mandatory = True
     new.insert()
     opp.db_set("custom_linked_inquiry", new.name)
     if opp.meta.has_field("custom_source_via_nikeon"):
