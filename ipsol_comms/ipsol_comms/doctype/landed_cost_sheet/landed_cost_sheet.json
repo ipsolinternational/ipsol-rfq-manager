@@ -1,0 +1,392 @@
+{
+ "name": "Landed Cost Sheet",
+ "autoname": "format:LCS-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "customer_name",
+ "track_changes": 1,
+ "search_fields": "opportunity,customer_name,case_no",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "fields": [
+  {
+   "fieldname": "opportunity",
+   "label": "IPSOL Opportunity",
+   "fieldtype": "Link",
+   "options": "Opportunity",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "case_no",
+   "label": "Case No.",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "label": "Customer",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "c0",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "source_costing_sheet",
+   "label": "NIKEON costing sheet",
+   "fieldtype": "Link",
+   "options": "Costing Sheet"
+  },
+  {
+   "fieldname": "quotation",
+   "label": "IPSOL quotation",
+   "fieldtype": "Link",
+   "options": "Quotation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "margin_status",
+   "label": "Margin check",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "s1",
+   "fieldtype": "Section Break",
+   "label": "Shipment and exchange rate"
+  },
+  {
+   "fieldname": "price_basis",
+   "label": "Price basis",
+   "fieldtype": "Select",
+   "options": "CIF\nCIP\nCFR\nCPT\nFOB\nEXW",
+   "default": "CIF",
+   "description": "CIF / CIP include insurance; others add the insurance % below."
+  },
+  {
+   "fieldname": "shipment_mode",
+   "label": "Mode",
+   "fieldtype": "Select",
+   "options": "Sea\nAir\nCourier\nRoad",
+   "default": "Sea"
+  },
+  {
+   "fieldname": "entry_point",
+   "label": "Entry point",
+   "fieldtype": "Select",
+   "options": "\nKarachi Port (KICT / PICT / SAPT)\nPort Qasim (QICT)\nGwadar Port\nKarachi Airport\nLahore Airport\nIslamabad Airport\nSialkot Airport\nPeshawar Airport\nMultan Airport\nFaisalabad Airport\nLahore Dry Port\nSialkot Dry Port\nFaisalabad Dry Port\nMultan Dry Port\nPeshawar Dry Port\nQuetta Dry Port\nTorkham\nChaman\nWagah\nTaftan\nSost"
+  },
+  {
+   "fieldname": "template",
+   "label": "Local charges template",
+   "fieldtype": "Link",
+   "options": "Landed Cost Template"
+  },
+  {
+   "fieldname": "c1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Foreign currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "default": "USD"
+  },
+  {
+   "fieldname": "bank_rate",
+   "label": "Bank selling rate (PKR)",
+   "fieldtype": "Float"
+  },
+  {
+   "fieldname": "fx_buffer",
+   "label": "FX buffer %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "effective_rate",
+   "label": "Rate used",
+   "fieldtype": "Float",
+   "read_only": 1
+  },
+  {
+   "fieldname": "c2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "insurance_percent",
+   "label": "Insurance %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "landing_percent",
+   "label": "Landing %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "contingency_percent",
+   "label": "Contingency %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "default_margin",
+   "label": "Default margin %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "margin_floor",
+   "label": "Margin floor %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "input_tax_recoverable",
+   "label": "Sales tax and VAT claimed back",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "rates_snapshot",
+   "label": "Rates used",
+   "fieldtype": "Small Text",
+   "read_only": 1,
+   "description": "Kept so a later tariff change never alters this sheet."
+  },
+  {
+   "fieldname": "s2",
+   "fieldtype": "Section Break",
+   "label": "Items"
+  },
+  {
+   "fieldname": "lines",
+   "label": "Lines",
+   "fieldtype": "Table",
+   "options": "Landed Cost Line"
+  },
+  {
+   "fieldname": "s3",
+   "fieldtype": "Section Break",
+   "label": "Local charges"
+  },
+  {
+   "fieldname": "charges",
+   "label": "Charges",
+   "fieldtype": "Table",
+   "options": "Landed Cost Charge"
+  },
+  {
+   "fieldname": "s4",
+   "fieldtype": "Section Break",
+   "label": "Totals (PKR)"
+  },
+  {
+   "fieldname": "cif_pkr",
+   "label": "CIF value",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "assessable_value",
+   "label": "Assessable value",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "customs_duty_amount",
+   "label": "Customs duty",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "acd_amount",
+   "label": "Additional customs duty",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "rd_amount",
+   "label": "Regulatory duty",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "fed_amount",
+   "label": "FED",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "c4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sales_tax_amount",
+   "label": "Sales tax (claimed back)",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "vat_amount",
+   "label": "VAT 3% (claimed back)",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "income_tax_amount",
+   "label": "Income tax",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "charges_total",
+   "label": "Local charges",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "contingency",
+   "label": "Contingency",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "cash_at_port",
+   "label": "Cash needed at the port",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "c5",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "landed_cost",
+   "label": "Landed cost",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR",
+   "bold": 1
+  },
+  {
+   "fieldname": "selling_total",
+   "label": "Total excluding GST",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR",
+   "bold": 1
+  },
+  {
+   "fieldname": "gst",
+   "label": "GST",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "total_with_gst",
+   "label": "Total including GST",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR",
+   "bold": 1
+  },
+  {
+   "fieldname": "margin_amount",
+   "label": "Margin",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "options": "PKR"
+  },
+  {
+   "fieldname": "margin_percent",
+   "label": "Margin % on landed cost",
+   "fieldtype": "Percent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "s5",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "modified": "2026-12-10 14:00:00.000000",
+ "engine": "InnoDB"
+}

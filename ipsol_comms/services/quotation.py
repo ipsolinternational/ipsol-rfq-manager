@@ -303,6 +303,10 @@ def print_totals(doc):
         rows.append(("Discount", -flt(doc.discount_amount)))
     if len(rows) > 1:
         rows.append(("Total", doc.grand_total))
+    if doc.get("custom_landed_cost_sheet") and len(rows) > 1:
+        # delivered PKR offer: Total excluding GST, GST, Total including GST
+        rows[0] = ("Total excluding GST", rows[0][1])
+        rows[-1] = ("Total including GST", rows[-1][1])
     return rows
 
 

@@ -1,0 +1,173 @@
+{
+ "name": "Landed Cost Settings",
+ "issingle": 1,
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "s1",
+   "fieldtype": "Section Break",
+   "label": "Defaults for new landed cost sheets"
+  },
+  {
+   "fieldname": "default_margin",
+   "label": "Default margin % (on landed cost)",
+   "fieldtype": "Percent",
+   "default": "15"
+  },
+  {
+   "fieldname": "margin_floor",
+   "label": "Margin floor % (lowest allowed)",
+   "fieldtype": "Percent",
+   "default": "8"
+  },
+  {
+   "fieldname": "fx_buffer",
+   "label": "FX buffer % over bank selling rate",
+   "fieldtype": "Percent",
+   "default": "2"
+  },
+  {
+   "fieldname": "contingency_sea",
+   "label": "Contingency % sea",
+   "fieldtype": "Percent",
+   "default": "2"
+  },
+  {
+   "fieldname": "contingency_air",
+   "label": "Contingency % air / courier",
+   "fieldtype": "Percent",
+   "default": "3"
+  },
+  {
+   "fieldname": "c1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "insurance_percent",
+   "label": "Insurance % (when the price has none)",
+   "fieldtype": "Percent",
+   "default": "1"
+  },
+  {
+   "fieldname": "landing_percent",
+   "label": "Landing charges % (valuation)",
+   "fieldtype": "Percent",
+   "default": "1"
+  },
+  {
+   "fieldname": "input_tax_recoverable",
+   "label": "Sales tax and VAT at import claimed back",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "s2",
+   "fieldtype": "Section Break",
+   "label": "Taxes at import"
+  },
+  {
+   "fieldname": "sales_tax",
+   "label": "Sales tax %",
+   "fieldtype": "Percent",
+   "default": "18"
+  },
+  {
+   "fieldname": "value_addition_tax",
+   "label": "Value addition tax %, commercial import",
+   "fieldtype": "Percent",
+   "default": "3"
+  },
+  {
+   "fieldname": "customer_gst",
+   "label": "GST % on the sale to the customer",
+   "fieldtype": "Percent",
+   "default": "18"
+  },
+  {
+   "fieldname": "c2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "it_part_iii",
+   "label": "Income tax % Part III (commercial importer, ATL)",
+   "fieldtype": "Percent",
+   "default": "6"
+  },
+  {
+   "fieldname": "it_part_ii",
+   "label": "Income tax % Part II (commercial importer, ATL)",
+   "fieldtype": "Percent",
+   "default": "3.5"
+  },
+  {
+   "fieldname": "it_part_i",
+   "label": "Income tax % Part I (ATL)",
+   "fieldtype": "Percent",
+   "default": "1"
+  },
+  {
+   "fieldname": "acd_slabs",
+   "label": "ACD by customs-duty slab",
+   "fieldtype": "Small Text",
+   "default": "0:0\n20:2\n25:4",
+   "description": "One line per slab: 'customs duty from %: ACD %'. Check against the current SRO on ACD (1063(I)/2026)."
+  },
+  {
+   "fieldname": "s3",
+   "fieldtype": "Section Break",
+   "label": "FBR HS code list"
+  },
+  {
+   "fieldname": "di_token",
+   "label": "FBR Digital Invoicing token",
+   "fieldtype": "Password",
+   "description": "IPSOL's Digital Invoicing (PRAL) security token; used only to read the HS code list."
+  },
+  {
+   "fieldname": "di_hs_url",
+   "label": "HS code list address",
+   "fieldtype": "Data",
+   "default": "https://gw.fbr.gov.pk/pdi/v1/itemdesccode"
+  },
+  {
+   "fieldname": "c3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "rates_file",
+   "label": "Duty rates file (.xlsx / .csv)",
+   "fieldtype": "Attach",
+   "description": "Columns: HS Code, CD, ACD, RD, FED, Sales Tax, Part (and Description). Rows update the PCT codes."
+  },
+  {
+   "fieldname": "last_result",
+   "label": "Last load",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "modified": "2026-12-10 14:00:00.000000",
+ "engine": "InnoDB"
+}

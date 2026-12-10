@@ -1,0 +1,64 @@
+import json
+from pathlib import Path
+
+from ipsol_comms.services import landed_logic as logic
+
+ROOT = Path(__file__).resolve().parents[1]
+SETTINGS = {"bank_rate": 280, "fx_buffer": 2, "insurance_percent": 0, "landing_percent": 1, "sales_tax": 18,
+            "value_addition_tax": 3, "it_rates": {"I": 1, "II": 3.5, "III": 6},
+            "acd_slabs": [(0, 0), (20, 2), (25, 4)], "contingency_percent": 2, "default_margin": 15,
+            "margin_floor": 8, "input_tax_recoverable": 1, "customer_gst": 18}
+
+
+def test_worked_example_matches_the_design_doc():
+    line = {"qty": 1, "rate_foreign": 10000, "customs_duty": 20, "additional_customs_duty": None,
+            "regulatory_duty": 0, "federal_excise_duty": 0, "sales_tax": None, "income_tax_part": "III",
+            "margin_percent": None}
+    charges = [{"basis": "Fixed", "rate": 135000}, {"basis": "% of CIF", "rate": 0.5}]
+    t = logic.compute([line], charges, SETTINGS)
+    assert round(t["cif_pkr"]) == 2856000 and round(t["assessable_value"]) == 2884560
+    assert round(t["customs_duty_amount"]) == 576912 and round(t["acd_amount"]) == 57691
+    assert round(t["sales_tax_amount"]) == 633449 and round(t["vat_amount"]) == 105575
+    assert round(t["income_tax_amount"]) == 255491 and round(t["contingency"]) == 77907
+    assert round(t["landed_cost"]) == 3973282
+    assert line["selling_rate"] == 4569275          # rounded up to the next rupee
+    assert round(t["gst"]) == 822470 and t["below_floor"] == 0
+    assert round(t["cash_at_port"]) == 1629119
+
+
+def test_floor_flag_acd_slabs_and_allocation():
+    a = {"qty": 2, "rate_foreign": 100, "customs_duty": 30, "additional_customs_duty": None, "weight_kg": 10,
+         "margin_percent": 5}
+    b = {"qty": 1, "rate_foreign": 100, "customs_duty": 10, "additional_customs_duty": 1, "weight_kg": 30}
+    t = logic.compute([a, b], [{"basis": "Per Kg", "rate": 100, "quantity": 40, "allocate_by": "Weight"}],
+                      SETTINGS)
+    assert a["additional_customs_duty_used"] == 4 and b["additional_customs_duty_used"] == 1
+    assert round(a["charges"]) == 1000 and round(b["charges"]) == 3000
+    assert a["below_floor"] == 1 and b["below_floor"] == 0 and t["below_floor"] == 1
+
+
+def test_tax_not_recoverable_is_cost():
+    line = {"qty": 1, "rate_foreign": 100, "customs_duty": 0}
+    base = logic.compute([dict(line)], [], SETTINGS)["landed_cost"]
+    worse = logic.compute([dict(line)], [], dict(SETTINGS, input_tax_recoverable=0))["landed_cost"]
+    assert worse > base * 1.15
+
+
+def test_doctypes_exist():
+    root = ROOT / "ipsol_comms" / "doctype"
+    names = {json.loads(p.read_text())["name"] for p in root.rglob("*.json")}
+    assert {"PCT Code", "Landed Cost Settings", "Landed Cost Template", "Landed Cost Charge",
+            "Landed Cost Sheet", "Landed Cost Line"} <= names
+
+
+def test_hs_and_rate_file_parsing():
+    rows = logic.hs_rows([{"hS_CODE": "8481.8090", "description": "Valves, other"}, {"hS_CODE": "12"}])
+    assert rows == [("8481.8090", "Valves, other")]
+    recs = logic.rate_rows([["HS Code", "CD", "ACD", "RD", "Part"], ["84818090", "20%", "2", "0", "Part III"],
+                            ["bad", 1, 1, 1, "I"]])
+    assert recs == [{"hs": "84818090", "customs_duty": 20.0, "additional_customs_duty": 2.0,
+                     "regulatory_duty": 0.0, "income_tax_part": "III", "acd_from_slab": 0}]
+    assert logic._norm_code("84818090") == "8481.8090"
+    assert logic.parse_slabs("0:0\n20 : 2\n25:4%") == [(0, 0), (20, 2), (25, 4)]
+    source = (ROOT / "services" / "landed_cost.py").read_text()
+    assert "custom_landed_cost_sheet" in source and "def from_costing" in source

@@ -94,6 +94,8 @@ doctype_js = {
     "Opportunity": "public/js/opportunity.js",
     "Trade File": "public/js/trade_file.js",
     "Costing Sheet": "public/js/costing_sheet.js",
+    "Landed Cost Sheet": "public/js/landed_cost_sheet.js",
+    "Landed Cost Settings": "public/js/landed_cost_settings.js",
     "Quotation": "public/js/quotation.js",
     "Sales Order": "public/js/sales_order.js",
     "Letter of Credit": "public/js/letter_of_credit.js",

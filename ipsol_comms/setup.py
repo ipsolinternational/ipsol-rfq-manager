@@ -211,6 +211,7 @@ def after_install():
     ensure_phase4()
     ensure_phase5()
     ensure_outreach()
+    ensure_landed_cost()
 
 
 def after_migrate():
@@ -909,3 +910,99 @@ def ensure_outreach():
         frappe.db.set_default("ipsol_outreach_defaults", "1")   # once: later edits are kept
     except Exception:
         frappe.log_error(title="IPSOL Comms setup step ensure_outreach failed")
+
+
+# ------------------------------------------------------------ Landed cost
+# Starting charges for each template: estimates to replace with your clearing
+# agent's and transporter's real rates (edit the templates freely).
+LANDED_TEMPLATES = {
+    "Sea FCL - Karachi": ("Sea", "Karachi Port (KICT / PICT / SAPT)", [
+        ("Clearing agent fee", "Fixed", 0, 25000, "Value"),
+        ("Port / terminal handling", "Per Container", 1, 35000, "Value"),
+        ("Shipping line DO and local charges", "Per Container", 1, 30000, "Value"),
+        ("Examination and lab test", "Fixed", 0, 10000, "Value"),
+        ("Demurrage / detention allowance", "Per Container", 1, 15000, "Value"),
+        ("Sindh infrastructure cess", "% of Assessable Value", 0, 1.25, "Value"),
+        ("Inland transport to customer", "Per Container", 1, 60000, "Weight"),
+        ("Unloading at site", "Fixed", 0, 5000, "Weight"),
+        ("Bank / LC / remittance charges", "% of CIF", 0, 0.5, "Value"),
+        ("SWIFT and courier of documents", "Fixed", 0, 8000, "Value"),
+        ("Financing cost (60 days)", "% of CIF", 0, 1.0, "Value")]),
+    "Sea LCL - Karachi": ("Sea", "Karachi Port (KICT / PICT / SAPT)", [
+        ("Clearing agent fee", "Fixed", 0, 20000, "Value"),
+        ("CFS / port handling", "Fixed", 0, 25000, "Weight"),
+        ("Shipping line DO and local charges", "Fixed", 0, 15000, "Value"),
+        ("Examination and lab test", "Fixed", 0, 8000, "Value"),
+        ("Sindh infrastructure cess", "% of Assessable Value", 0, 1.25, "Value"),
+        ("Inland transport to customer", "Fixed", 0, 25000, "Weight"),
+        ("Bank / LC / remittance charges", "% of CIF", 0, 0.5, "Value"),
+        ("SWIFT and courier of documents", "Fixed", 0, 8000, "Value"),
+        ("Financing cost (60 days)", "% of CIF", 0, 1.0, "Value")]),
+    "Air - Lahore": ("Air", "Lahore Airport", [
+        ("Clearing agent fee", "Fixed", 0, 15000, "Value"),
+        ("Airport handling and storage", "Per Kg", 0, 60, "Weight"),
+        ("Airline DO charges", "Fixed", 0, 10000, "Value"),
+        ("Transport to customer", "Fixed", 0, 15000, "Weight"),
+        ("Bank / remittance charges", "% of CIF", 0, 0.5, "Value"),
+        ("SWIFT charges", "Fixed", 0, 5000, "Value"),
+        ("Financing cost (30 days)", "% of CIF", 0, 0.5, "Value")]),
+    "Air - Karachi": ("Air", "Karachi Airport", [
+        ("Clearing agent fee", "Fixed", 0, 15000, "Value"),
+        ("Airport handling and storage", "Per Kg", 0, 60, "Weight"),
+        ("Airline DO charges", "Fixed", 0, 10000, "Value"),
+        ("Sindh infrastructure cess", "% of Assessable Value", 0, 1.25, "Value"),
+        ("Transport to customer", "Fixed", 0, 25000, "Weight"),
+        ("Bank / remittance charges", "% of CIF", 0, 0.5, "Value"),
+        ("SWIFT charges", "Fixed", 0, 5000, "Value"),
+        ("Financing cost (30 days)", "% of CIF", 0, 0.5, "Value")]),
+    "Courier": ("Courier", "", [
+        ("Courier clearance and delivery", "Fixed", 0, 5000, "Value"),
+        ("Bank / remittance charges", "% of CIF", 0, 0.5, "Value")]),
+}
+
+
+def ensure_landed_cost_fields():
+    for dt, fieldname, label, options, after in (
+            ("Quotation", "custom_landed_cost_sheet", "Landed Cost Sheet", "Landed Cost Sheet", "custom_costing_sheet"),
+            ("Item", "custom_pct_code", "PCT / HS Code (Pakistan)", "PCT Code", "item_group")):
+        meta = frappe.get_meta(dt, cached=False)
+        if meta.get_field(fieldname):
+            continue
+        frappe.get_doc({"doctype": "Custom Field", "dt": dt, "fieldname": fieldname, "label": label,
+                        "fieldtype": "Link", "options": options,
+                        "insert_after": after if meta.get_field(after) else "",
+                        "no_copy": 1 if dt == "Quotation" else 0,
+                        "read_only": 1 if dt == "Quotation" else 0}).insert(ignore_permissions=True)
+        frappe.clear_cache(doctype=dt)
+
+
+def ensure_landed_cost_templates():
+    for name, (mode, entry, charges) in LANDED_TEMPLATES.items():
+        if frappe.db.exists("Landed Cost Template", name):
+            continue
+        doc = frappe.get_doc({"doctype": "Landed Cost Template", "template_name": name, "shipment_mode": mode,
+                              "entry_point": entry or None,
+                              "notes": "Starting estimates: replace with your clearing agent's and transporter's rates."})
+        for charge, basis, qty, rate, by in charges:
+            doc.append("charges", {"charge": charge, "basis": basis, "quantity": qty or None, "rate": rate,
+                                   "allocate_by": by})
+        doc.insert(ignore_permissions=True)
+
+
+def ensure_landed_cost_settings():
+    """Write the defaults once (a never-saved single has none)."""
+    if frappe.db.get_single_value("Landed Cost Settings", "default_margin"):
+        return
+    doc = frappe.get_doc("Landed Cost Settings")
+    for field in doc.meta.fields:
+        if field.default and field.fieldtype not in ("Section Break", "Column Break") and not doc.get(field.fieldname):
+            doc.set(field.fieldname, field.default)
+    doc.save(ignore_permissions=True)
+
+
+def ensure_landed_cost():
+    for step in (ensure_landed_cost_settings, ensure_landed_cost_fields, ensure_landed_cost_templates):
+        try:
+            step()
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms landed cost setup step {step.__name__} failed")

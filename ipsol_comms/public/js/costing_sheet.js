@@ -30,6 +30,23 @@ frappe.ui.form.on("Costing Sheet", {
             }).addClass("btn-primary");
         }
         frm.add_custom_button(__("Open Opportunity"), () => frappe.set_route("Form", "Opportunity", frm.doc.opportunity));
+        if ((frm.doc.company || "").startsWith("NIKEON")) {
+            frm.add_custom_button(__("Send to IPSOL (Landed Cost PKR)"), () => {
+                const d = new frappe.ui.Dialog({title: __("Send to IPSOL"), fields: [
+                    {fieldtype: "Link", fieldname: "opportunity", label: __("IPSOL Opportunity of this case"),
+                     options: "Opportunity", get_query: () => ({filters: {company: "IPSOL INTERNATIONAL (PRIVATE) LIMITED"}}),
+                     description: __("The customer's inquiry at IPSOL. Can be set later on the landed cost sheet.")}],
+                    primary_action_label: __("Create Landed Cost Sheet"),
+                    primary_action: (v) => {
+                        d.hide();
+                        frappe.call({method: "ipsol_comms.services.landed_cost.from_costing",
+                            args: {costing_sheet: frm.doc.name, opportunity: v.opportunity || null},
+                            freeze: true, freeze_message: __("Creating the IPSOL landed cost sheet...")})
+                            .then(r => r.message && frappe.set_route("Form", "Landed Cost Sheet", r.message));
+                    }});
+                d.show();
+            });
+        }
     }
 });
 

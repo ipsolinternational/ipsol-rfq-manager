@@ -1,0 +1,168 @@
+{
+ "name": "PCT Code",
+ "autoname": "field:hs_code",
+ "naming_rule": "By fieldname",
+ "title_field": "description",
+ "show_title_field_in_link": 0,
+ "search_fields": "description,chapter",
+ "sort_field": "hs_code",
+ "sort_order": "ASC",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "hs_code",
+   "label": "HS / PCT Code",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "description": "8 digits as 0000.0000"
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "chapter",
+   "label": "Chapter",
+   "fieldtype": "Data",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "uom",
+   "label": "FBR UOM",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "fiscal_year",
+   "label": "Rates of fiscal year",
+   "fieldtype": "Data",
+   "default": "2026-27"
+  },
+  {
+   "fieldname": "source",
+   "label": "Source",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rates",
+   "fieldtype": "Section Break",
+   "label": "Import duty and tax rates"
+  },
+  {
+   "fieldname": "customs_duty",
+   "label": "Customs Duty (CD)",
+   "fieldtype": "Percent",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "acd_from_slab",
+   "label": "ACD by customs-duty slab",
+   "fieldtype": "Check",
+   "default": "1",
+   "description": "Off: use the ACD % below (special PCT codes in SRO 1063)."
+  },
+  {
+   "fieldname": "additional_customs_duty",
+   "label": "Additional Customs Duty (ACD)",
+   "fieldtype": "Percent",
+   "depends_on": "eval:!doc.acd_from_slab"
+  },
+  {
+   "fieldname": "regulatory_duty",
+   "label": "Regulatory Duty (RD)",
+   "fieldtype": "Percent",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "federal_excise_duty",
+   "label": "Federal Excise Duty (FED)",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "sales_tax",
+   "label": "Sales Tax",
+   "fieldtype": "Percent",
+   "default": "18"
+  },
+  {
+   "fieldname": "income_tax_part",
+   "label": "Twelfth Schedule part (income tax)",
+   "fieldtype": "Select",
+   "options": "III\nII\nI",
+   "default": "III",
+   "description": "Part III unless the code is listed in Part I or II."
+  },
+  {
+   "fieldname": "sro_reference",
+   "label": "SRO / notes",
+   "fieldtype": "Small Text"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "modified": "2026-12-10 14:00:00.000000",
+ "engine": "InnoDB"
+}
