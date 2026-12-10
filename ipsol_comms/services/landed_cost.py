@@ -264,8 +264,17 @@ def from_costing(costing_sheet, opportunity=None):
 
 
 def _gst_account(company):
+    """The GST account of the company's 'Pakistan Tax' sales template (what the team
+    uses on quotations and invoices), else the usual output tax accounts."""
     abbr = frappe.get_cached_value("Company", company, "abbr")
-    for name in (f"Output VAT / Sales Tax Payable - {abbr}", f"Sales Tax Payable - {abbr}"):
+    template = frappe.db.get_value("Sales Taxes and Charges Template",
+                                   {"company": company, "name": ["like", "Pakistan Tax%"], "disabled": 0}, "name")
+    if template:
+        account = frappe.db.get_value("Sales Taxes and Charges", {"parent": template,
+                                      "parenttype": "Sales Taxes and Charges Template"}, "account_head")
+        if account:
+            return account
+    for name in (f"GST - {abbr}", f"Output VAT / Sales Tax Payable - {abbr}", f"Sales Tax Payable - {abbr}"):
         if frappe.db.exists("Account", name):
             return name
     return frappe.db.get_value("Account", {"company": company, "account_type": "Tax", "is_group": 0,
