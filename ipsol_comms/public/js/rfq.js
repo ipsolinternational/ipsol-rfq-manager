@@ -26,6 +26,25 @@ async function ipsolDefaultRfqSender(frm) {
 frappe.ui.form.on("Request for Quotation", {
     company(frm) {ipsolDefaultRfqSender(frm);},
     refresh(frm) {
+        if (!frm.is_new()) {
+            frm.add_custom_button(__("Link to Opportunity"), () => {
+                const d = new frappe.ui.Dialog({title: __("Link this RFQ to an inquiry"), fields: [
+                    {fieldtype: "Link", fieldname: "opportunity", label: __("Opportunity"), options: "Opportunity", reqd: 1,
+                     default: frm.doc.opportunity,
+                     description: __("Same company as the RFQ. A NIKEON RFQ may also pick the IPSOL inquiry: it then goes to the linked NIKEON inquiry.")}],
+                    primary_action_label: __("Link"),
+                    primary_action: (v) => {
+                        d.hide();
+                        frappe.call({method: "ipsol_comms.services.landed_cost.link_rfq_to_opportunity",
+                            args: {rfq: frm.doc.name, opportunity: v.opportunity}, freeze: true}).then(r => {
+                                const m = r.message || {};
+                                frappe.show_alert({message: __("Linked to {0} (case {1})", [m.opportunity, m.case_no]), indicator: "green"});
+                                frm.reload_doc();
+                            });
+                    }});
+                d.show();
+            }, __("IPSOL Procurement"));
+        }
         if (frm.doc.docstatus === 1 && frm.doc.opportunity && (frm.doc.company || "").startsWith("NIKEON")) {
             frappe.db.get_value("Opportunity", frm.doc.opportunity, "company").then(r => {
                 if (r.message && r.message.company && r.message.company !== frm.doc.company) {
