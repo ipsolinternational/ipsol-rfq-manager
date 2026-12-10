@@ -10,7 +10,7 @@ import frappe
 from frappe.utils import cint, flt, now_datetime, nowdate
 
 from ipsol_comms.services import landed_logic as logic
-from ipsol_comms.services.landed_logic import _norm_code, hs_rows, parse_slabs, parse_tariff_text, rate_rows
+from ipsol_comms.services.landed_logic import _norm_code, hs_rows, parse_slabs, parse_tariff_text, rate_rows, rd_listed
 
 IPSOL = "IPSOL INTERNATIONAL (PRIVATE) LIMITED"
 LINE_RATES = ("customs_duty", "additional_customs_duty", "regulatory_duty", "federal_excise_duty", "sales_tax")
@@ -638,3 +638,59 @@ def move_rfq_to_nikeon(rfq, ipsol_opportunity=None):
         return None
     target = _nikeon_inquiry_for(ipsol_opp)
     return _relink_rfq(doc, target, f"Moved from IPSOL inquiry {ipsol_opp} to NIKEON inquiry {{target}} (case {{case_no}}).")
+
+
+# ------------------------------------------------- regulatory duty, all codes
+RD_SELF_TEST = ("8481.3010", "3917.3990")   # known to be in SRO 1064(I)/2026
+
+
+@frappe.whitelist()
+def check_rd_all():
+    frappe.only_for(("System Manager", "Accounts Manager"))
+    frappe.enqueue("ipsol_comms.services.landed_cost._check_rd_all", queue="long", timeout=5400)
+    return "started"
+
+
+def _check_rd_all():
+    """Every PCT code not yet checked: not in the RD SRO -> RD 0% and ticked;
+    possibly in it -> left for a person, with a note. Stops without changing
+    anything if the PDF text does not show codes known to be listed."""
+    import requests
+    from pypdf import PdfReader
+
+    s = frappe.get_doc("Landed Cost Settings")
+    url = s.get("rd_sro_url") or "https://download1.fbr.gov.pk/SROs/202663017637155381064-2026.pdf"
+    try:
+        resp = requests.get(url, timeout=300)
+        resp.raise_for_status()
+        reader = PdfReader(io.BytesIO(resp.content))
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)
+    except Exception as e:
+        frappe.log_error(title="IPSOL Comms: RD SRO read failed")
+        s.db_set("last_result", f"RD check failed, nothing changed: {str(e)[:300]}")
+        return
+    missing = [c for c in RD_SELF_TEST if not rd_listed(c, text)]
+    if missing or len(text) < 20000:
+        s.db_set("last_result", "RD check stopped, nothing changed: the SRO text could not be read reliably "
+                                f"(not found: {', '.join(missing) or 'too little text'}). Check codes by hand.")
+        return
+    today = nowdate()
+    codes = frappe.get_all("PCT Code", filters={"rd_checked": 0}, pluck="name", limit_page_length=0)
+    ticked = flagged = 0
+    for i, code in enumerate(codes):
+        if rd_listed(code, text):
+            frappe.db.set_value("PCT Code", code, "sro_reference",
+                                "Possibly listed in RD SRO 1064(I)/2026: enter the RD % and tick 'RD checked'.",
+                                update_modified=False)
+            flagged += 1
+        else:
+            frappe.db.set_value("PCT Code", code, {
+                "regulatory_duty": 0, "rd_checked": 1, "rd_checked_on": today,
+                "sro_reference": f"RD checked {today}: not listed in SRO 1064(I)/2026 (automatic check)"},
+                update_modified=False)
+            ticked += 1
+        if i % 500 == 0:
+            frappe.db.commit()
+    frappe.db.commit()
+    s.db_set("last_result", f"{today}: RD check: {ticked} PCT codes not in the RD SRO, ticked with RD 0%; "
+                            f"{flagged} possibly listed, left for a person (filter PCT Code by 'RD checked' = No).")

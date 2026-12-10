@@ -153,6 +153,13 @@
    "default": "1"
   },
   {
+   "fieldname": "rd_sro_url",
+   "label": "Regulatory duty SRO PDF address",
+   "fieldtype": "Data",
+   "default": "https://download1.fbr.gov.pk/SROs/202663017637155381064-2026.pdf",
+   "description": "SRO 1064(I)/2026. 'Check RD against SRO' ticks every PCT code not listed in it (RD 0%) and marks listed codes for a rate."
+  },
+  {
    "fieldname": "rates_file",
    "label": "Duty rates file (.xlsx / .csv)",
    "fieldtype": "Attach",
@@ -187,6 +194,6 @@
  ],
  "doctype": "DocType",
  "module": "IPSOL Comms",
- "modified": "2026-12-10 16:00:00.000000",
+ "modified": "2026-12-10 20:20:00.000000",
  "engine": "InnoDB"
 }

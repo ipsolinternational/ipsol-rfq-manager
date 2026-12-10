@@ -272,3 +272,29 @@ def parse_tariff_text(text):
         elif line.startswith("-") and line.endswith(":"):
             group = line.strip(" -:")[:60]
     return out
+
+
+# ------------------------------------------------------------ RD SRO matching
+def _digits_pattern(digits, dot_after=None, dot_required=False):
+    parts = []
+    for i, d in enumerate(digits):
+        if i and i == dot_after:
+            parts.append(r"\s?\.\s?" if dot_required else r"\s?\.?\s?")
+        elif i:
+            parts.append(r"\s?")
+        parts.append(d)
+    return "".join(parts)
+
+
+def rd_listed(code, text):
+    """True when a PCT code (0000.0000) may be listed in the regulatory-duty SRO text:
+    the full code, its 6-digit subheading (0000.00) or its heading (00.00), written
+    with or without the stray spaces PDF text puts inside numbers. Errs towards
+    'listed' (a person checks it), never towards 'not listed'."""
+    digits = code.replace(".", "")
+    if len(digits) != 8 or not digits.isdigit():
+        return True
+    full = r"(?<!\d)" + _digits_pattern(digits, dot_after=4) + r"(?!\s?\d)"
+    sub6 = r"(?<![\d.])" + _digits_pattern(digits[:6], dot_after=4, dot_required=True) + r"(?!\s?\d)"
+    head = r"(?<![\d.])" + _digits_pattern(digits[:4], dot_after=2, dot_required=True) + r"(?!\s?\d)"
+    return any(_re.search(p, text) for p in (full, sub6, head))

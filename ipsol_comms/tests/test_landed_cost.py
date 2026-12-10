@@ -110,3 +110,23 @@ def test_nikeon_rfq_on_ipsol_case_is_rerouted():
     assert "def route_rfq" in src and "def move_rfq_to_nikeon" in src
     assert "landed_cost.route_rfq" in (ROOT / "hooks.py").read_text()
     assert "move_rfq_to_nikeon(rfq)" in (ROOT / "services" / "suppliers.py").read_text()
+
+
+SRO_SAMPLE = """214 3916.2000 Of polymers of vinyl chloride 16.0
+215 391 7 391 0 Heat shrinkable sleeves and tubes 8.0
+216 391 7 3990 Other 4.0
+520 8481.3010 For tyre tubes 12.8
+600 87.03 Motor cars and other motor vehicles 40.0
+601 8415.10 Air conditioning machines, window or wall types 20.0"""
+
+
+def test_rd_sro_matching_errs_towards_listed():
+    assert logic.rd_listed("3917.3990", SRO_SAMPLE)          # spaces inside the code
+    assert logic.rd_listed("3917.3910", SRO_SAMPLE)
+    assert logic.rd_listed("8481.3010", SRO_SAMPLE)
+    assert logic.rd_listed("8703.2390", SRO_SAMPLE)          # whole heading listed
+    assert logic.rd_listed("8415.1090", SRO_SAMPLE)          # 6-digit subheading listed
+    assert not logic.rd_listed("3917.4000", SRO_SAMPLE)
+    assert not logic.rd_listed("8481.2000", SRO_SAMPLE)
+    assert not logic.rd_listed("8421.3990", SRO_SAMPLE)
+    assert not logic.rd_listed("3917.3200", SRO_SAMPLE)
