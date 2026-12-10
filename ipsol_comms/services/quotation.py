@@ -172,8 +172,13 @@ def sync_freight_row(doc):
 def validate(doc, method=None):
     state = doc.get("workflow_state")
     if state == "Pending Approval" and doc.has_value_changed("workflow_state"):
-        if not doc.get("custom_costing_sheet"):
-            frappe.throw("Link the Costing Sheet before sending for approval, so Ahmad Ali can review the costing.")
+        if not doc.get("custom_costing_sheet") and not doc.get("custom_landed_cost_sheet"):
+            frappe.throw("Link the Costing Sheet (or the Landed Cost Sheet for an import through NIKEON) "
+                         "before sending for approval, so Ahmad Ali can review the costing.")
+        if doc.get("custom_landed_cost_sheet"):
+            status = frappe.db.get_value("Landed Cost Sheet", doc.custom_landed_cost_sheet, "margin_status") or ""
+            if "below the" in status:
+                frappe.throw(f"Landed cost sheet {doc.custom_landed_cost_sheet}: {status}. Raise the margin first.")
         if doc.meta.has_field("custom_payment_method") and not doc.get("custom_payment_method"):
             frappe.throw("Pick the Payment Term before sending for approval.")
 
@@ -206,7 +211,12 @@ def on_update(doc, method=None):
             return
         state = doc.get("workflow_state")
         if state == "Pending Approval":
-            margin = frappe.db.get_value("Costing Sheet", doc.custom_costing_sheet, "margin_flag") or ""
+            if doc.get("custom_costing_sheet"):
+                margin = frappe.db.get_value("Costing Sheet", doc.custom_costing_sheet, "margin_flag") or ""
+            else:
+                margin = (f"landed cost sheet {doc.custom_landed_cost_sheet}: "
+                          + (frappe.db.get_value("Landed Cost Sheet", doc.custom_landed_cost_sheet,
+                                                 "margin_status") or ""))
             for user in _approvers():
                 _todo(user, doc, f"Approve quotation {doc.name} for {doc.customer_name} "
                                  f"({doc.currency} {flt(doc.grand_total):,.2f}). Margin check: {margin}")
