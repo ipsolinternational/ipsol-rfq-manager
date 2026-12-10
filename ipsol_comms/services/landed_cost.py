@@ -27,7 +27,29 @@ TOTALS = {"cif_pkr": "cif_pkr", "assessable_value": "assessable_value", "customs
           "margin_percent": "margin_percent", "effective_rate": "effective_rate"}
 
 
+def ensure_setup():
+    """Fields, templates and defaults of the landed-cost flow; normally made on
+    migrate, made here if a migrate skipped them (cheap check)."""
+    if frappe.get_meta("Opportunity").has_field("custom_linked_inquiry") and \
+            frappe.db.get_single_value("Landed Cost Settings", "default_margin") and \
+            frappe.db.exists("Landed Cost Template", {"shipment_mode": "Sea"}):
+        return
+    from ipsol_comms.setup import ensure_landed_cost
+
+    ensure_landed_cost()
+    frappe.clear_cache(doctype="Opportunity")
+    frappe.clear_document_cache("Landed Cost Settings", "Landed Cost Settings")
+
+
+@frappe.whitelist()
+def run_setup():
+    frappe.only_for(("System Manager", "Accounts Manager", "Sales Manager"))
+    ensure_setup()
+    return True
+
+
 def settings():
+    ensure_setup()
     return frappe.get_cached_doc("Landed Cost Settings")
 
 
@@ -152,6 +174,7 @@ def _check(doctype, name, perm="write"):
 
 @frappe.whitelist()
 def apply_template(sheet, template):
+    ensure_setup()
     doc = _check("Landed Cost Sheet", sheet)
     tpl = frappe.get_doc("Landed Cost Template", template)
     doc.template = template
@@ -168,6 +191,7 @@ def apply_template(sheet, template):
 def from_costing(costing_sheet, opportunity=None):
     """NIKEON's approved costing -> IPSOL landed cost sheet: NIKEON's selling prices
     are IPSOL's CIF / CIP cost."""
+    ensure_setup()
     cs = _check("Costing Sheet", costing_sheet, "read")
     if not opportunity and cs.opportunity:
         opportunity = frappe.db.get_value("Opportunity", cs.opportunity, "custom_linked_inquiry") \
@@ -381,6 +405,7 @@ def _internal_customer(represents, at_company):
 def source_via_nikeon(opportunity):
     """IPSOL inquiry to be imported through NIKEON: NIKEON gets its own inquiry
     (customer = IPSOL) with the same items, linked both ways."""
+    ensure_setup()
     opp = _check("Opportunity", opportunity)
     if opp.get("custom_linked_inquiry") and frappe.db.exists("Opportunity", opp.custom_linked_inquiry):
         return opp.custom_linked_inquiry
@@ -462,6 +487,7 @@ def daily_actuals():
 # ------------------------------------------ RFQ made for NIKEON on an IPSOL case
 def _nikeon_inquiry_for(opportunity):
     """The NIKEON inquiry linked to an IPSOL inquiry, created when missing."""
+    ensure_setup()
     linked = frappe.db.get_value("Opportunity", opportunity, "custom_linked_inquiry")
     if linked and frappe.db.exists("Opportunity", linked):
         return linked
@@ -512,6 +538,7 @@ def route_rfq(doc, method=None):
 @frappe.whitelist()
 def move_rfq_to_nikeon(rfq):
     """Same as route_rfq, for an RFQ that is already submitted (and its draft offers)."""
+    ensure_setup()
     doc = _check("Request for Quotation", rfq)
     ipsol_opp = wrong_side(doc)
     if not ipsol_opp:
