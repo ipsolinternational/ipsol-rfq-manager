@@ -151,7 +151,7 @@
   },
   {
    "fieldname": "input_tax_recoverable",
-   "label": "Sales tax and VAT claimed back",
+   "label": "Sales tax and additional sales tax claimed back",
    "fieldtype": "Check",
    "default": "1"
   },
@@ -237,14 +237,14 @@
   },
   {
    "fieldname": "sales_tax_amount",
-   "label": "Sales tax (claimed back)",
+   "label": "Sales tax 18% (claimed back)",
    "fieldtype": "Currency",
    "read_only": 1,
    "options": "PKR"
   },
   {
    "fieldname": "vat_amount",
-   "label": "VAT 3% (claimed back)",
+   "label": "Additional sales tax 3% (claimed back)",
    "fieldtype": "Currency",
    "read_only": 1,
    "options": "PKR"
@@ -437,6 +437,6 @@
  ],
  "doctype": "DocType",
  "module": "IPSOL Comms",
- "modified": "2026-12-10 15:00:00.000000",
+ "modified": "2026-12-10 16:00:00.000000",
  "engine": "InnoDB"
 }

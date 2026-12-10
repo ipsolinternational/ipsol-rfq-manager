@@ -56,7 +56,7 @@
   },
   {
    "fieldname": "input_tax_recoverable",
-   "label": "Sales tax and VAT at import claimed back",
+   "label": "Sales tax 18% and additional sales tax 3% at import claimed back",
    "fieldtype": "Check",
    "default": "1"
   },
@@ -73,7 +73,7 @@
   },
   {
    "fieldname": "value_addition_tax",
-   "label": "Value addition tax %, commercial import",
+   "label": "Additional sales tax % (commercial import, value addition)",
    "fieldtype": "Percent",
    "default": "3"
   },
@@ -187,6 +187,6 @@
  ],
  "doctype": "DocType",
  "module": "IPSOL Comms",
- "modified": "2026-12-10 15:00:00.000000",
+ "modified": "2026-12-10 16:00:00.000000",
  "engine": "InnoDB"
 }

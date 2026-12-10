@@ -152,7 +152,7 @@
   },
   {
    "fieldname": "vat_amount",
-   "label": "VAT 3%",
+   "label": "Additional sales tax 3%",
    "fieldtype": "Currency",
    "read_only": 1
   },
@@ -234,6 +234,6 @@
  "permissions": [],
  "doctype": "DocType",
  "module": "IPSOL Comms",
- "modified": "2026-12-10 14:00:00.000000",
+ "modified": "2026-12-10 16:00:00.000000",
  "engine": "InnoDB"
 }
