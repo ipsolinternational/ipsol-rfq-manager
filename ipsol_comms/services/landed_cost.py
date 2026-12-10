@@ -190,6 +190,45 @@ def apply_template(sheet, template):
     return doc.name
 
 
+def nikeon_unit_prices(cs):
+    """What IPSOL pays NIKEON per unit: NIKEON's selling rate plus its freight
+    (and other charges billed separately), spread by line value. Customs values
+    the goods on this full CFR / CPT price, so the freight must be in it."""
+    extra = flt(cs.get("total_freight_charged")) if cint(cs.get("charge_freight_separately")) else 0
+    total = sum(flt(l.selling_amount) for l in cs.lines) or 0
+    out = {}
+    for line in cs.lines:
+        share = (flt(line.selling_amount) / total) if total else (1 / len(cs.lines))
+        out[line.name] = flt(line.selling_rate) + (extra * share / flt(line.qty) if flt(line.qty) else 0)
+    return out
+
+
+@frappe.whitelist()
+def update_from_costing(sheet):
+    """Re-read NIKEON's prices (with its freight) into an existing landed cost sheet;
+    PCT codes, rates typed by hand and charges stay as they are."""
+    ensure_setup()
+    doc = _check("Landed Cost Sheet", sheet)
+    if not doc.source_costing_sheet:
+        frappe.throw("This sheet has no NIKEON costing sheet.")
+    cs = frappe.get_doc("Costing Sheet", doc.source_costing_sheet)
+    rates = nikeon_unit_prices(cs)
+    by_item = {}
+    for line in cs.lines:
+        by_item.setdefault(line.item_code, []).append(rates[line.name])
+    changed = 0
+    for row in doc.lines:
+        if by_item.get(row.item_code):
+            new_rate = by_item[row.item_code].pop(0)
+            if abs(flt(row.rate_foreign) - new_rate) > 1e-9:
+                row.rate_foreign = new_rate
+                changed += 1
+    if cs.currency and cs.currency != doc.currency:
+        doc.currency = cs.currency
+    doc.save()
+    return changed
+
+
 @frappe.whitelist()
 def from_costing(costing_sheet, opportunity=None):
     """NIKEON's approved costing -> IPSOL landed cost sheet: NIKEON's selling prices
@@ -210,9 +249,10 @@ def from_costing(costing_sheet, opportunity=None):
     doc = frappe.new_doc("Landed Cost Sheet")
     doc.update({"company": IPSOL, "opportunity": opportunity or None, "source_costing_sheet": cs.name,
                 "price_basis": basis, "shipment_mode": mode, "currency": cs.currency})
+    rates = nikeon_unit_prices(cs)
     for line in cs.lines:
         doc.append("lines", {"item_code": line.item_code, "description": line.description, "qty": line.qty,
-                             "uom": line.uom, "rate_foreign": line.selling_rate})
+                             "uom": line.uom, "rate_foreign": rates[line.name]})
     tpl = frappe.db.get_value("Landed Cost Template", {"shipment_mode": mode}, "name")
     if tpl:
         doc.template = tpl

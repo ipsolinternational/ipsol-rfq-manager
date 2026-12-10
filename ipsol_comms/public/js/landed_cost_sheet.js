@@ -35,6 +35,11 @@ frappe.ui.form.on("Landed Cost Sheet", {
             frm.add_custom_button(__("Refresh Actuals"), () => frappe.call({method: "ipsol_comms.services.landed_cost.refresh_actuals",
                 args: {sheet: frm.doc.name}}).then(() => frm.reload_doc()));
         }
+        if (frm.doc.source_costing_sheet && !frm.doc.quotation) {
+            frm.add_custom_button(__("Update prices from NIKEON costing"), () =>
+                frappe.call({method: "ipsol_comms.services.landed_cost.update_from_costing", args: {sheet: frm.doc.name},
+                             freeze: true}).then(r => { frappe.show_alert({message: __("{0} line(s) updated", [r.message || 0]), indicator: "green"}); frm.reload_doc(); }));
+        }
         if (frm.doc.source_costing_sheet) {
             frm.add_custom_button(__("NIKEON Costing"), () => frappe.set_route("Form", "Costing Sheet", frm.doc.source_costing_sheet));
         }
