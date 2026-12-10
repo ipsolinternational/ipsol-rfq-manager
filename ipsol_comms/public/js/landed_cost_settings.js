@@ -5,6 +5,11 @@ frappe.ui.form.on("Landed Cost Settings", {
                 .then(() => frappe.show_alert({message: __("Loading HS codes in the background; refresh in a few minutes."), indicator: "blue"}));
             frm.is_dirty() ? frm.save().then(go) : go();
         });
+        frm.add_custom_button(__("Load Customs Tariff (CD %)"), () => {
+            const go = () => frappe.call({method: "ipsol_comms.services.landed_cost.load_tariff"})
+                .then(() => frappe.show_alert({message: __("Reading the Customs Tariff in the background (several minutes)."), indicator: "blue"}));
+            frm.is_dirty() ? frm.save().then(go) : go();
+        });
         frm.add_custom_button(__("Import duty rates file"), () => {
             const go = () => frappe.call({method: "ipsol_comms.services.landed_cost.import_rates", freeze: true,
                 freeze_message: __("Updating PCT codes...")}).then(r => { frappe.msgprint(r.message); frm.reload_doc(); });

@@ -62,3 +62,44 @@ def test_hs_and_rate_file_parsing():
     assert logic.parse_slabs("0:0\n20 : 2\n25:4%") == [(0, 0), (20, 2), (25, 4)]
     source = (ROOT / "services" / "landed_cost.py").read_text()
     assert "custom_landed_cost_sheet" in source and "def from_costing" in source
+
+
+TARIFF_SAMPLE = """84.79 Machines and mechanical appliances having individual functions
+- - Other:
+8479.8910 - - - Eyeleting, fastening and thread sucking machines 0
+8479.8920 - - - Automatic machines for attaching rivets, metal buttons,
+eyelets etc on garments.
+0
+8479.8960
+- - - Flat/Conical base silos for grain storage
+0
+- - Parts:
+8479.9010 - - - Of machines of heading 8479.2000, 8479.6000,
+8479.8210, 8479.8230 & 8479. 8290
+0
+8479.9090 - - - Other 0
+8525.6070 - - - Modems 10
+7304.1900 - - Other 20"""
+
+
+def test_tariff_text_parser():
+    rows = {c: (d, r) for c, d, r in logic.parse_tariff_text(TARIFF_SAMPLE)}
+    assert rows["8479.8910"] == ("Eyeleting, fastening and thread sucking machines", 0.0)
+    assert rows["8479.8920"][0].endswith("eyelets etc on garments.") and rows["8479.8920"][1] == 0.0
+    assert rows["8479.8960"][0].startswith("Flat/Conical base silos")
+    assert rows["8479.9010"][1] == 0.0 and "8479.6000" in rows["8479.9010"][0]
+    assert rows["8479.9090"][0] == "Machines and mechanical appliances having individual functions - Parts - Other"
+    assert rows["8525.6070"] == ("Modems", 10.0) and rows["7304.1900"][1] == 20.0
+
+
+def test_complete_flow_is_wired():
+    src = (ROOT / "services" / "landed_cost.py").read_text()
+    for fn in ("def source_via_nikeon", "def from_costing", "def make_quotation", "def load_tariff",
+               "def load_hs_codes", "def import_rates", "def refresh_actuals", "def daily_actuals",
+               "def unchecked_codes"):
+        assert fn in src
+    hooks = (ROOT / "hooks.py").read_text()
+    assert "landed_cost.daily_actuals" in hooks and "landed_cost.pct_before_save" in hooks
+    assert "Source via NIKEON" in (ROOT / "public" / "js" / "opportunity.js").read_text()
+    assert "Send to IPSOL" in (ROOT / "public" / "js" / "costing_sheet.js").read_text()
+    assert (ROOT / "ipsol_comms" / "report" / "landed_cost_variance" / "landed_cost_variance.py").exists()

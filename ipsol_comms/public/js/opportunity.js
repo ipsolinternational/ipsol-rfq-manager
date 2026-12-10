@@ -53,6 +53,28 @@ frappe.ui.form.on("Opportunity", {
                     frappe.call({method: "ipsol_comms.services.cases.reopen_case", args: {opportunity: frm.doc.name}})
                         .then(() => frm.reload_doc()), __("Case"));
             }
+            if ((frm.doc.company || "").startsWith("IPSOL")) {
+                if (frm.doc.custom_linked_inquiry) {
+                    frm.add_custom_button(__("Open NIKEON Inquiry"), () =>
+                        frappe.set_route("Form", "Opportunity", frm.doc.custom_linked_inquiry), __("Case"));
+                    frm.add_custom_button(__("Landed Cost (PKR)"), () =>
+                        frappe.db.get_value("Landed Cost Sheet", {opportunity: frm.doc.name}, "name").then(r => {
+                            const n = r.message && r.message.name;
+                            if (n) frappe.set_route("Form", "Landed Cost Sheet", n);
+                            else frappe.msgprint(__("NIKEON creates it from its costing sheet with 'Send to IPSOL'."));
+                        }), __("Case"));
+                } else {
+                    frm.add_custom_button(__("Source via NIKEON (import)"), () => frappe.confirm(
+                        __("Create a NIKEON inquiry (customer IPSOL) with these items, so NIKEON asks suppliers and quotes IPSOL CIF / CIP?"),
+                        () => frappe.call({method: "ipsol_comms.services.landed_cost.source_via_nikeon",
+                            args: {opportunity: frm.doc.name}, freeze: true})
+                            .then(r => { frm.reload_doc(); r.message && frappe.show_alert({message: __("NIKEON inquiry {0} created", [r.message]), indicator: "green"}); })),
+                        __("Case"));
+                }
+            } else if (frm.doc.custom_linked_inquiry) {
+                frm.add_custom_button(__("Open IPSOL Inquiry"), () =>
+                    frappe.set_route("Form", "Opportunity", frm.doc.custom_linked_inquiry), __("Case"));
+            }
             frm.add_custom_button(__("Create Costing"), () =>
                 frappe.call({method: "ipsol_comms.services.costing.make_costing_sheet",
                              args: {opportunity: frm.doc.name}, freeze: true,

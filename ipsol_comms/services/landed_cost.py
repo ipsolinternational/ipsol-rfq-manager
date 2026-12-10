@@ -7,10 +7,10 @@ import io
 import json
 
 import frappe
-from frappe.utils import cint, flt, nowdate
+from frappe.utils import cint, flt, now_datetime, nowdate
 
 from ipsol_comms.services import landed_logic as logic
-from ipsol_comms.services.landed_logic import _norm_code, hs_rows, parse_slabs, rate_rows
+from ipsol_comms.services.landed_logic import _norm_code, hs_rows, parse_slabs, parse_tariff_text, rate_rows
 
 IPSOL = "IPSOL INTERNATIONAL (PRIVATE) LIMITED"
 LINE_RATES = ("customs_duty", "additional_customs_duty", "regulatory_duty", "federal_excise_duty", "sales_tax")
@@ -117,6 +117,9 @@ def calculate(doc):
     floor = flt(doc.margin_floor)
     doc.margin_status = (f"{totals['below_floor']} line(s) below the {floor:g}% floor" if totals["below_floor"]
                          else f"OK: {flt(totals['margin_percent'], 1):g}% (floor {floor:g}%)")
+    missing = unchecked_codes(doc)
+    if missing:
+        doc.margin_status += " · " + missing
     doc.rates_snapshot = json.dumps({"date": nowdate(), "bank_rate": doc.bank_rate,
                                      "rate_used": round(totals["effective_rate"], 4),
                                      "it": params["it_rates"], "acd_slabs": params["acd_slabs"],
@@ -124,6 +127,19 @@ def calculate(doc):
                                      "lines": [{"pct": r.pct_code, "cd": r.customs_duty,
                                                 "acd": r.additional_customs_duty, "rd": r.regulatory_duty,
                                                 "fed": r.federal_excise_duty} for r in doc.lines]})
+
+
+def unchecked_codes(doc):
+    """'' when every line has a PCT code whose regulatory duty was checked."""
+    no_code = [str(r.idx) for r in doc.lines if not r.pct_code]
+    codes = sorted({r.pct_code for r in doc.lines if r.pct_code})
+    unchecked = [c for c in codes if not cint(frappe.db.get_value("PCT Code", c, "rd_checked"))]
+    parts = []
+    if no_code:
+        parts.append(f"PCT code missing on line {', '.join(no_code)}")
+    if unchecked:
+        parts.append(f"RD not checked: {', '.join(unchecked[:5])}{'…' if len(unchecked) > 5 else ''}")
+    return "; ".join(parts)
 
 
 # ------------------------------------------------------------------ actions
@@ -153,6 +169,9 @@ def from_costing(costing_sheet, opportunity=None):
     """NIKEON's approved costing -> IPSOL landed cost sheet: NIKEON's selling prices
     are IPSOL's CIF / CIP cost."""
     cs = _check("Costing Sheet", costing_sheet, "read")
+    if not opportunity and cs.opportunity:
+        opportunity = frappe.db.get_value("Opportunity", cs.opportunity, "custom_linked_inquiry") \
+            if frappe.get_meta("Opportunity").has_field("custom_linked_inquiry") else None
     existing = frappe.db.get_value("Landed Cost Sheet", {"source_costing_sheet": cs.name}, "name")
     if existing:
         return existing
@@ -196,6 +215,10 @@ def make_quotation(sheet):
         frappe.throw("Select the IPSOL Opportunity of this case first.")
     if not (doc.margin_status or "").startswith("OK"):
         frappe.throw(f"{doc.margin_status}: raise the margin before quoting.")
+    missing = unchecked_codes(doc)
+    if missing and cint(settings().require_rd_check):
+        frappe.throw(f"{missing}. Check the regulatory duty of these PCT codes in the current SRO and tick "
+                     "'RD checked' on each PCT code, then quote.")
     from erpnext.crm.doctype.opportunity.opportunity import make_quotation as erp_make_quotation
 
     qtn = erp_make_quotation(doc.opportunity)
@@ -297,3 +320,131 @@ def import_rates():
     msg = f"{nowdate()}: {len(rows)} rows in the rates file, {changed} PCT codes added or updated."
     s.db_set("last_result", msg)
     return msg
+
+
+PCT_FIELDS_FROM_TARIFF = ("customs_duty", "description", "fiscal_year", "source")
+
+
+@frappe.whitelist()
+def load_tariff():
+    frappe.only_for(("System Manager", "Accounts Manager"))
+    frappe.enqueue("ipsol_comms.services.landed_cost._load_tariff", queue="long", timeout=5400)
+    return "started"
+
+
+def _load_tariff():
+    """Customs duty and description of every PCT code from FBR's Customs Tariff PDF.
+    Regulatory duty is not touched: it is checked per code against the SRO."""
+    import requests
+    from pypdf import PdfReader
+
+    s = frappe.get_doc("Landed Cost Settings")
+    try:
+        resp = requests.get(s.tariff_url, timeout=300)
+        resp.raise_for_status()
+        reader = PdfReader(io.BytesIO(resp.content))
+        text = "\n".join((page.extract_text() or "") for page in reader.pages)
+        rows = parse_tariff_text(text)
+    except Exception as e:
+        frappe.log_error(title="IPSOL Comms: Customs Tariff load failed")
+        s.db_set("last_result", f"Customs Tariff load failed: {str(e)[:300]}")
+        return
+    changed = 0
+    for i, (code, desc, cd) in enumerate(rows):
+        changed += 1 if _upsert(code, {"customs_duty": cd, "description": desc, "fiscal_year": s.tariff_year,
+                                       "source": f"Customs Tariff {s.tariff_year}"}) else 0
+        if i % 500 == 0:
+            frappe.db.commit()
+    frappe.db.commit()
+    s.db_set("last_result", f"{nowdate()}: {len(rows)} tariff lines read from the Customs Tariff "
+                            f"{s.tariff_year}, {changed} PCT codes added or updated. Regulatory duty: check per code.")
+
+
+def pct_before_save(doc, method=None):
+    if doc.has_value_changed("rd_checked") and cint(doc.rd_checked):
+        doc.rd_checked_on = nowdate()
+
+
+# ------------------------------------------------------ inter-company link
+def _internal_customer(represents, at_company):
+    rows = frappe.get_all("Customer", filters={"is_internal_customer": 1, "represents_company": represents,
+                                               "disabled": 0}, pluck="name")
+    for name in rows:
+        allowed = frappe.get_all("Allowed To Transact With", filters={"parent": name, "parenttype": "Customer"},
+                                 pluck="company")
+        if not allowed or at_company in allowed:
+            return name
+    return rows[0] if rows else None
+
+
+@frappe.whitelist()
+def source_via_nikeon(opportunity):
+    """IPSOL inquiry to be imported through NIKEON: NIKEON gets its own inquiry
+    (customer = IPSOL) with the same items, linked both ways."""
+    opp = _check("Opportunity", opportunity)
+    if opp.get("custom_linked_inquiry") and frappe.db.exists("Opportunity", opp.custom_linked_inquiry):
+        return opp.custom_linked_inquiry
+    nikeon = frappe.db.get_value("Company", {"abbr": "NGT"}, "name")
+    if not nikeon or opp.company == nikeon:
+        frappe.throw("Use this on an IPSOL inquiry.")
+    customer = _internal_customer(opp.company, nikeon)
+    if not customer:
+        frappe.throw("No internal customer for IPSOL at NIKEON. Create one (Customer: Is Internal Customer, "
+                     "Represents Company = IPSOL) and try again.")
+    new = frappe.new_doc("Opportunity")
+    new.update({"opportunity_from": "Customer", "party_name": customer, "company": nikeon,
+                "currency": "USD", "conversion_rate": 1, "transaction_date": nowdate(),
+                "custom_linked_inquiry": opp.name,
+                "title": f"IPSOL {opp.get('custom_case_no') or opp.name}: {opp.customer_name or opp.party_name}"})
+    if new.meta.has_field("custom_customer_rfq_number"):
+        new.custom_customer_rfq_number = opp.get("custom_case_no") or opp.name
+    for item in opp.items:
+        new.append("items", {k: item.get(k) for k in ("item_code", "item_name", "qty", "uom", "description",
+                                                      "item_group", "brand") if item.get(k) is not None})
+    new.insert()
+    opp.db_set("custom_linked_inquiry", new.name)
+    if opp.meta.has_field("custom_source_via_nikeon"):
+        opp.db_set("custom_source_via_nikeon", 1)
+    frappe.get_doc({"doctype": "Comment", "comment_type": "Comment", "reference_doctype": "Opportunity",
+                    "reference_name": opp.name,
+                    "content": f"Sourcing through NIKEON: inquiry {new.name} created."}).insert(ignore_permissions=True)
+    return new.name
+
+
+# ------------------------------------------------------- estimate vs actual
+def _actuals(company, case_no):
+    rows = frappe.db.sql("""select acc.root_type, sum(gle.debit) d, sum(gle.credit) c
+        from `tabGL Entry` gle join `tabAccount` acc on acc.name = gle.account
+        where gle.company=%s and gle.trade_file=%s and gle.is_cancelled=0
+          and acc.root_type in ('Income', 'Expense') group by acc.root_type""", (company, case_no), as_dict=True)
+    sales = sum(flt(r.c) - flt(r.d) for r in rows if r.root_type == "Income")
+    cost = sum(flt(r.d) - flt(r.c) for r in rows if r.root_type == "Expense")
+    return sales, cost
+
+
+def update_actuals(doc):
+    if not doc.case_no or not frappe.get_meta("GL Entry").has_field("trade_file"):
+        return False
+    sales, cost = _actuals(doc.company, doc.case_no)
+    values = {"actual_sales": sales, "actual_cost": cost, "actual_margin": sales - cost,
+              "actual_margin_percent": (sales - cost) / cost * 100 if cost else 0,
+              "cost_variance": cost - flt(doc.landed_cost) if cost else 0, "actuals_on": now_datetime()}
+    doc.db_set(values, update_modified=False)
+    return True
+
+
+@frappe.whitelist()
+def refresh_actuals(sheet):
+    doc = _check("Landed Cost Sheet", sheet, "read")
+    if not update_actuals(doc):
+        frappe.throw("Set the IPSOL Opportunity (case number) on this sheet first.")
+    return True
+
+
+def daily_actuals():
+    for name in frappe.get_all("Landed Cost Sheet", filters={"case_no": ["is", "set"], "quotation": ["is", "set"]},
+                               pluck="name", limit=500):
+        try:
+            update_actuals(frappe.get_doc("Landed Cost Sheet", name))
+        except Exception:
+            frappe.log_error(title=f"IPSOL Comms: landed cost actuals {name}")

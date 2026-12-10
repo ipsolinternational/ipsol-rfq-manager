@@ -74,6 +74,7 @@ doc_events = {
     "Supplier": {
         "validate": "ipsol_comms.services.suppliers.validate_supplier"
     },
+    "PCT Code": {"before_save": "ipsol_comms.services.landed_cost.pct_before_save"},
 }
 
 # The case number (Trade File) is an accounting dimension; these documents get
@@ -129,7 +130,8 @@ scheduler_events = {
               "ipsol_comms.services.orders.daily_lc_reminders",
               "ipsol_comms.services.payment_docs.daily_payment_reminders",
               "ipsol_comms.services.accounting.daily_indent_refresh",
-              "ipsol_comms.services.actions.close_paid_cases"],
+              "ipsol_comms.services.actions.close_paid_cases",
+              "ipsol_comms.services.landed_cost.daily_actuals"],
     "cron": {
         "0 8 * * *": ["ipsol_comms.services.actions.daily_digest"],
         "0 18 * * 1-6": ["ipsol_comms.services.outreach.daily_summary"],

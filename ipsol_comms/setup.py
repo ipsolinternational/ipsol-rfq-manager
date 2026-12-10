@@ -962,6 +962,13 @@ LANDED_TEMPLATES = {
 
 
 def ensure_landed_cost_fields():
+    opp = frappe.get_meta("Opportunity", cached=False)
+    if not opp.get_field("custom_linked_inquiry"):
+        frappe.get_doc({"doctype": "Custom Field", "dt": "Opportunity", "fieldname": "custom_linked_inquiry",
+                        "label": "Linked inter-company inquiry", "fieldtype": "Link", "options": "Opportunity",
+                        "insert_after": "company", "read_only": 1, "no_copy": 1,
+                        "description": "IPSOL inquiry <-> the NIKEON inquiry that sources it"}).insert(ignore_permissions=True)
+        frappe.clear_cache(doctype="Opportunity")
     for dt, fieldname, label, options, after in (
             ("Quotation", "custom_landed_cost_sheet", "Landed Cost Sheet", "Landed Cost Sheet", "custom_costing_sheet"),
             ("Item", "custom_pct_code", "PCT / HS Code (Pakistan)", "PCT Code", "item_group")):

@@ -206,3 +206,69 @@ def rate_rows(table):
     return out
 
 
+
+
+# ------------------------------------------------------------ tariff text
+import re as _re
+
+_CODE = _re.compile(r"^(\d{4})\s?\.\s?(\d{4})\b\s*(.*)$")
+_HEADING = _re.compile(r"^(\d{2}\.\d{2})\s+(.*)$")
+_RATE = _re.compile(r"(?:^|\s)(\d{1,3}(?:\.\d+)?)\s*$")
+CD_RATES = {0, 3, 5, 10, 11, 15, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 90, 100}
+
+
+def _rate_at_end(text):
+    m = _RATE.search(text or "")
+    if not m:
+        return None, text
+    value = float(m.group(1))
+    if value not in CD_RATES:
+        return None, text
+    return value, text[:m.start()].rstrip()
+
+
+def parse_tariff_text(text):
+    """Pakistan Customs Tariff text (one line per printed line) -> [(code, description, cd %)].
+    A code line runs on over the next lines until a customs-duty rate closes it.
+    'Other' lines get their heading and group in the description, so search finds them."""
+    out, current, heading, group = [], None, "", ""
+
+    def close(rate):
+        nonlocal current
+        code, parts = current
+        desc = " ".join(p.strip(" -") for p in parts if p.strip(" -")).strip()
+        if desc.lower().rstrip(".:") in ("other", "others") or len(desc) < 4:
+            desc = " - ".join(x for x in (heading, group, desc) if x)
+        out.append((code, _re.sub(r"\s+", " ", desc), rate))
+        current = None
+
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        m = _CODE.match(line)
+        if m and current and m.group(3)[:1] not in ("", "-") and not m.group(3).strip().replace(".", "").isdigit():
+            m = None                    # "8479.8210, 8479.8230 & ..." continues a description
+        if m:
+            if current:
+                current = None          # previous code had no rate (specific duty): skipped
+            code, rest = f"{m.group(1)}.{m.group(2)}", m.group(3)
+            current = (code, [])
+            rate, rest = _rate_at_end(rest)
+            current[1].append(rest)
+            if rate is not None:
+                close(rate)
+            continue
+        h = _HEADING.match(line)
+        if h and not current:
+            heading, group = h.group(2).rstrip(".:;,")[:80], ""
+            continue
+        if current:
+            rate, rest = _rate_at_end(line)
+            if rest:
+                current[1].append(rest)
+            if rate is not None:
+                close(rate)
+        elif line.startswith("-") and line.endswith(":"):
+            group = line.strip(" -:")[:60]
+    return out

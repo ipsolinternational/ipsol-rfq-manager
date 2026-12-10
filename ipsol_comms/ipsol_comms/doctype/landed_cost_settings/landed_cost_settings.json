@@ -134,6 +134,25 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "tariff_url",
+   "label": "Customs Tariff PDF address",
+   "fieldtype": "Data",
+   "default": "https://download1.fbr.gov.pk/Docs/20268251181330180Tariff-2026-27.pdf",
+   "description": "Pakistan Customs Tariff of the current year on fbr.gov.pk. Change it after each budget."
+  },
+  {
+   "fieldname": "tariff_year",
+   "label": "Tariff year",
+   "fieldtype": "Data",
+   "default": "2026-27"
+  },
+  {
+   "fieldname": "require_rd_check",
+   "label": "Block quotes until RD is checked",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
    "fieldname": "rates_file",
    "label": "Duty rates file (.xlsx / .csv)",
    "fieldtype": "Attach",
@@ -168,6 +187,6 @@
  ],
  "doctype": "DocType",
  "module": "IPSOL Comms",
- "modified": "2026-12-10 14:00:00.000000",
+ "modified": "2026-12-10 15:00:00.000000",
  "engine": "InnoDB"
 }

@@ -326,6 +326,56 @@
    "read_only": 1
   },
   {
+   "fieldname": "s_act",
+   "label": "Estimate vs actual (from the books, by case number)",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "actual_sales",
+   "label": "Actual sales",
+   "fieldtype": "Currency",
+   "options": "PKR",
+   "read_only": 1
+  },
+  {
+   "fieldname": "actual_cost",
+   "label": "Actual cost",
+   "fieldtype": "Currency",
+   "options": "PKR",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cost_variance",
+   "label": "Cost over estimate",
+   "fieldtype": "Currency",
+   "options": "PKR",
+   "read_only": 1
+  },
+  {
+   "fieldname": "c_act",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "actual_margin",
+   "label": "Actual margin",
+   "fieldtype": "Currency",
+   "options": "PKR",
+   "read_only": 1
+  },
+  {
+   "fieldname": "actual_margin_percent",
+   "label": "Actual margin % on cost",
+   "fieldtype": "Percent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "actuals_on",
+   "label": "Actuals updated",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
    "fieldname": "s5",
    "fieldtype": "Section Break"
   },
@@ -387,6 +437,6 @@
  ],
  "doctype": "DocType",
  "module": "IPSOL Comms",
- "modified": "2026-12-10 14:00:00.000000",
+ "modified": "2026-12-10 15:00:00.000000",
  "engine": "InnoDB"
 }
