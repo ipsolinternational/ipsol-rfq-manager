@@ -35,7 +35,8 @@ doc_events = {
                       f"{_CASE}.on_opportunity_update"],
     },
     "Request for Quotation": {
-        "before_validate": "ipsol_comms.services.item_units.fix_units",
+        "before_validate": ["ipsol_comms.services.item_units.fix_units",
+                            "ipsol_comms.services.landed_cost.route_rfq"],
         "validate": ["ipsol_comms.services.dispatch.set_company_sender", f"{_CASE}.fill_trade_file"],
         "on_update": "ipsol_comms.services.matching.on_rfq_change",
         "on_update_after_submit": ["ipsol_comms.services.matching.on_rfq_change",

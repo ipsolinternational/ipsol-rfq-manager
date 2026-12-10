@@ -448,3 +448,87 @@ def daily_actuals():
             update_actuals(frappe.get_doc("Landed Cost Sheet", name))
         except Exception:
             frappe.log_error(title=f"IPSOL Comms: landed cost actuals {name}")
+
+
+# ------------------------------------------ RFQ made for NIKEON on an IPSOL case
+def _nikeon_inquiry_for(opportunity):
+    """The NIKEON inquiry linked to an IPSOL inquiry, created when missing."""
+    linked = frappe.db.get_value("Opportunity", opportunity, "custom_linked_inquiry")
+    if linked and frappe.db.exists("Opportunity", linked):
+        return linked
+    return source_via_nikeon(opportunity)
+
+
+def _case_of(opportunity):
+    case_no = frappe.db.get_value("Opportunity", opportunity, "custom_case_no")
+    if not case_no:
+        from ipsol_comms.services.cases import ensure_trade_file
+
+        ensure_trade_file(frappe.get_doc("Opportunity", opportunity))
+        case_no = frappe.db.get_value("Opportunity", opportunity, "custom_case_no")
+    return case_no
+
+
+def wrong_side(doc):
+    """IPSOL inquiry, RFQ for NIKEON: returns the IPSOL inquiry, else None."""
+    if not doc.get("opportunity") or not doc.get("company"):
+        return None
+    opp_company = frappe.db.get_value("Opportunity", doc.opportunity, "company")
+    nikeon = frappe.db.get_value("Company", {"abbr": "NGT"}, "name")
+    if opp_company and opp_company != doc.company and doc.company == nikeon:
+        return doc.opportunity
+    return None
+
+
+def route_rfq(doc, method=None):
+    """RFQ before_validate: a draft RFQ for NIKEON made on an IPSOL inquiry moves to
+    the linked NIKEON inquiry (created when missing) and its own case number."""
+    if doc.docstatus != 0:
+        return
+    ipsol_opp = wrong_side(doc)
+    if not ipsol_opp:
+        return
+    target = _nikeon_inquiry_for(ipsol_opp)
+    doc.opportunity = target
+    case_no = _case_of(target)
+    if doc.meta.has_field("trade_file"):
+        doc.trade_file = case_no
+        for row in doc.items:
+            if row.meta.has_field("trade_file"):
+                row.trade_file = case_no
+    frappe.msgprint(f"This RFQ is for NIKEON, so it now belongs to NIKEON inquiry {target} (case {case_no}), "
+                    f"linked to IPSOL inquiry {ipsol_opp}.", alert=True, indicator="blue")
+
+
+@frappe.whitelist()
+def move_rfq_to_nikeon(rfq):
+    """Same as route_rfq, for an RFQ that is already submitted (and its draft offers)."""
+    doc = _check("Request for Quotation", rfq)
+    ipsol_opp = wrong_side(doc)
+    if not ipsol_opp:
+        return None
+    target = _nikeon_inquiry_for(ipsol_opp)
+    case_no = _case_of(target)
+    doc.db_set("opportunity", target, update_modified=False)
+    if doc.meta.has_field("trade_file"):
+        doc.db_set("trade_file", case_no, update_modified=False)
+        for row in doc.items:
+            if row.meta.has_field("trade_file"):
+                row.db_set("trade_file", case_no, update_modified=False)
+    sqs = frappe.db.sql_list("""select distinct sq.name from `tabSupplier Quotation` sq
+        join `tabSupplier Quotation Item` i on i.parent = sq.name
+        where i.request_for_quotation = %s and sq.docstatus = 0""", rfq)
+    for name in sqs:
+        sq = frappe.get_doc("Supplier Quotation", name)
+        if sq.meta.has_field("opportunity"):
+            sq.db_set("opportunity", target, update_modified=False)
+        if sq.meta.has_field("trade_file"):
+            sq.db_set("trade_file", case_no, update_modified=False)
+            for row in sq.items:
+                if row.meta.has_field("trade_file"):
+                    row.db_set("trade_file", case_no, update_modified=False)
+    frappe.get_doc({"doctype": "Comment", "comment_type": "Comment", "reference_doctype": "Request for Quotation",
+                    "reference_name": doc.name,
+                    "content": f"Moved from IPSOL inquiry {ipsol_opp} to NIKEON inquiry {target} (case {case_no})."
+                    }).insert(ignore_permissions=True)
+    return {"opportunity": target, "case_no": case_no}

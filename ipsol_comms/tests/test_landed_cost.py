@@ -103,3 +103,10 @@ def test_complete_flow_is_wired():
     assert "Source via NIKEON" in (ROOT / "public" / "js" / "opportunity.js").read_text()
     assert "Send to IPSOL" in (ROOT / "public" / "js" / "costing_sheet.js").read_text()
     assert (ROOT / "ipsol_comms" / "report" / "landed_cost_variance" / "landed_cost_variance.py").exists()
+
+
+def test_nikeon_rfq_on_ipsol_case_is_rerouted():
+    src = (ROOT / "services" / "landed_cost.py").read_text()
+    assert "def route_rfq" in src and "def move_rfq_to_nikeon" in src
+    assert "landed_cost.route_rfq" in (ROOT / "hooks.py").read_text()
+    assert "move_rfq_to_nikeon(rfq)" in (ROOT / "services" / "suppliers.py").read_text()

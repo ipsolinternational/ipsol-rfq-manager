@@ -187,6 +187,11 @@ def create_quotations(rfq, suppliers=None):
     rfq_doc = safe_scope("Request for Quotation", rfq, "write")
     if rfq_doc.docstatus != 1:
         frappe.throw("Submit the RFQ first.")
+    from ipsol_comms.services.landed_cost import move_rfq_to_nikeon, wrong_side
+    if wrong_side(rfq_doc):
+        # a NIKEON RFQ on an IPSOL case: move it to the NIKEON inquiry first
+        move_rfq_to_nikeon(rfq)
+        rfq_doc = safe_scope("Request for Quotation", rfq, "write")
     wanted = set(frappe.parse_json(suppliers) or []) if suppliers else None
     results = []
     for row in rfq_doc.suppliers:

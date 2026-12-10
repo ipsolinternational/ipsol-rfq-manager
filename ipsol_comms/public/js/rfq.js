@@ -26,6 +26,20 @@ async function ipsolDefaultRfqSender(frm) {
 frappe.ui.form.on("Request for Quotation", {
     company(frm) {ipsolDefaultRfqSender(frm);},
     refresh(frm) {
+        if (frm.doc.docstatus === 1 && frm.doc.opportunity && (frm.doc.company || "").startsWith("NIKEON")) {
+            frappe.db.get_value("Opportunity", frm.doc.opportunity, "company").then(r => {
+                if (r.message && r.message.company && r.message.company !== frm.doc.company) {
+                    frm.dashboard.set_headline(__("This NIKEON RFQ is on an IPSOL inquiry: move it to the NIKEON inquiry before creating supplier quotations."));
+                    frm.add_custom_button(__("Move to NIKEON inquiry"), () =>
+                        frappe.call({method: "ipsol_comms.services.landed_cost.move_rfq_to_nikeon", args: {rfq: frm.doc.name},
+                                     freeze: true}).then(res => {
+                            const m = res.message || {};
+                            frappe.show_alert({message: __("Moved to {0} (case {1})", [m.opportunity, m.case_no]), indicator: "green"});
+                            frm.reload_doc();
+                        })).addClass("btn-primary");
+                }
+            });
+        }
         ipsolDefaultRfqSender(frm);
         if (!window.ipsolComms) return;
         frm.add_custom_button(__("Fetch Suppliers (Multiple Groups)"), () => ipsolFetchSuppliers(frm), __("IPSOL Procurement"));
