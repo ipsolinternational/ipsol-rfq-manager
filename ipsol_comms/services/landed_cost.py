@@ -157,10 +157,13 @@ def unchecked_codes(doc):
     codes = sorted({r.pct_code for r in doc.lines if r.pct_code})
     unchecked = [c for c in codes if not cint(frappe.db.get_value("PCT Code", c, "rd_checked"))]
     parts = []
+    def short(items, n=5):
+        return ", ".join(items[:n]) + (f" +{len(items) - n} more" if len(items) > n else "")
+
     if no_code:
-        parts.append(f"PCT code missing on line {', '.join(no_code)}")
+        parts.append(f"PCT code missing on {len(no_code)} line(s): {short(no_code)}")
     if unchecked:
-        parts.append(f"RD not checked: {', '.join(unchecked[:5])}{'…' if len(unchecked) > 5 else ''}")
+        parts.append(f"RD not checked on {len(unchecked)} code(s): {short(unchecked)}")
     return "; ".join(parts)
 
 

@@ -57,9 +57,8 @@
   {
    "fieldname": "margin_status",
    "label": "Margin check",
-   "fieldtype": "Data",
-   "read_only": 1,
-   "in_list_view": 1
+   "fieldtype": "Small Text",
+   "read_only": 1
   },
   {
    "fieldname": "s1",
@@ -437,6 +436,6 @@
  ],
  "doctype": "DocType",
  "module": "IPSOL Comms",
- "modified": "2026-12-10 16:00:00.000000",
+ "modified": "2026-12-10 18:10:00.000000",
  "engine": "InnoDB"
 }
