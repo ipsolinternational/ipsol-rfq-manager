@@ -113,6 +113,7 @@ doctype_js = {
     "Outreach Account": "public/js/outreach_account.js",
     "Outreach Settings": "public/js/outreach_settings.js",
     "IPSOL Accounting Import": "public/js/accounting_import.js",
+    "IPSOL Supplier Import": "public/js/supplier_import.js",
 }
 doctype_list_js = {
     "Opportunity": "public/js/opportunity_list.js",

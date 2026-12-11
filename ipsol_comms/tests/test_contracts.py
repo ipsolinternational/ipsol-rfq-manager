@@ -15,7 +15,7 @@ def test_required_doctypes_and_field_mappings():
                      "Advance Payment", "Shipment File", "IPSOL Shipment Item", "IPSOL Shipment Package",
                      "Expense Entry", "Indent Order", "Quick Payment",
                      "Outreach Settings", "IPSOL Outreach Caller Rule", "Outreach Account", "IPSOL Outreach Call",
-                     "IPSOL Accounting Import", "PCT Code", "Landed Cost Settings",
+                     "IPSOL Accounting Import", "IPSOL Supplier Import", "PCT Code", "Landed Cost Settings",
                      "Landed Cost Template", "Landed Cost Charge", "Landed Cost Sheet", "Landed Cost Line"}
     setup = ast.parse((ROOT / "ipsol_comms" / "setup.py").read_text())
     text = (ROOT / "ipsol_comms" / "setup.py").read_text()
