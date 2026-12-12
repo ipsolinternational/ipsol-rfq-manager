@@ -89,7 +89,7 @@ def _base_headers(doctype, name, supplier, start, page_length, section=None):
         "cc", "subject", "sent_or_received", "communication_date", "creation", "has_attachment",
         "in_reply_to", "message_id"], order_by="communication_date desc, creation desc, name desc", limit_start=start,
         limit_page_length=page_length)
-    seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
+    seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={
         "scope_doctype": doctype, "scope_name": name, "communication": ["in", [x.name for x in names]]},
         fields=["communication"], limit_page_length=0)} if names else set()
     result = []
@@ -185,8 +185,7 @@ def mark_seen(doctype, name, communications):
                 "scope_name": name, "user": frappe.session.user}).insert(ignore_permissions=True, ignore_if_duplicate=True)
             saved += 1
     _sync_team_read(doctype, name, set(names), read=True)
-    frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
-                            user=frappe.session.user, after_commit=True)
+    frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype}, after_commit=True)
     return {"marked": saved}
 
 
@@ -233,7 +232,7 @@ def _sync_team_read(doctype, name, communications, read):
 
 @frappe.whitelist(methods=["POST"])
 def mark_unseen(doctype, name, communication=None, communications=None):
-    """Mark one or several emails unread again for the signed-in user only."""
+    """Mark one or several emails unread again for the whole team (read state is shared)."""
     safe_scope(doctype, name)
     names = frappe.parse_json(communications) if communications else [communication]
     if not isinstance(names, list) or not 1 <= len(names) <= 100 or not all(names):
@@ -244,12 +243,12 @@ def mark_unseen(doctype, name, communication=None, communications=None):
     for item in set(names):
         if item not in allowed:
             frappe.throw("Message not linked to this document", frappe.PermissionError)
-        key = key_for(doctype, name, item, frappe.session.user)
-        if frappe.db.exists("IPSOL Email Seen", key):
+        # Read state is shared by the team: unread again for everyone.
+        for key in frappe.get_all("IPSOL Email Seen", filters={"scope_doctype": doctype,
+                "scope_name": name, "communication": item}, pluck="name", limit_page_length=0):
             frappe.delete_doc("IPSOL Email Seen", key, ignore_permissions=True)
     _sync_team_read(doctype, name, set(names), read=False)
-    frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype},
-                            user=frappe.session.user, after_commit=True)
+    frappe.publish_realtime("ipsol_comms_counter_update", {"doctype": doctype}, after_commit=True)
     return {"unread": len(set(names))}
 
 
@@ -421,7 +420,7 @@ def supplier_tiles(rfq):
         fields=["name", "sender", "sent_or_received", "communication_date", "creation", "has_attachment"],
         limit_page_length=0) if all_ids else []
     by_name = {c.name: c for c in comms}
-    seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
+    seen = {r.communication for r in frappe.get_all("IPSOL Email Seen", filters={
         "scope_doctype": "Request for Quotation", "scope_name": rfq},
         fields=["communication"], limit_page_length=0)}
     quotes = frappe.get_all("Supplier Quotation Item", filters={"request_for_quotation": rfq},
@@ -505,7 +504,7 @@ def customer_summary(opportunity):
     received = frappe.get_all("Communication", filters={"name": ["in", all_ids],
         "sent_or_received": "Received"}, fields=["name", "sender"], limit_page_length=0) if all_ids else []
     external = {x.name for x in received if not is_internal(x.sender)}
-    seen = {x.communication for x in frappe.get_all("IPSOL Email Seen", filters={"user": frappe.session.user,
+    seen = {x.communication for x in frappe.get_all("IPSOL Email Seen", filters={
         "scope_doctype": "Opportunity", "scope_name": opportunity},
         fields=["communication"], limit_page_length=0)}
     intake = _creation_email(doc)

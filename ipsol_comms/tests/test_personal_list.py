@@ -57,14 +57,15 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
     args.order_by = "`tabOpportunity`.`modified` desc, `tabOpportunity`.`name` desc"
     args.start, args.page_length = 0, 20
     assert page() == [("B", 1)]
+    # Read state is shared: 'a' opened by ahmad is read for rafia too.
     session.user = "rafia"
-    assert page() == [("A", 1), ("B", 1)]
-    assert len(db.execute(str(module.page_query(args, count_only=True))).fetchall()) == 2
+    assert page() == [("B", 1)]
+    assert len(db.execute(str(module.page_query(args, count_only=True))).fetchall()) == 1
     # The "Unread emails (N)" button: Opportunities with unread email, and unread emails.
-    assert db.execute(str(module.unread_total_query("Opportunity"))).fetchall() == [(2, 2)]
+    assert db.execute(str(module.unread_total_query("Opportunity"))).fetchall() == [(1, 1)]
     db.execute("alter table docs add column status text")
     db.execute("update docs set status=case when name='A' then 'Open' else 'Closed' end")
     args.filters = []
     args.order_by = "`tabOpportunity`.`status_field` asc, `tabOpportunity`.`name` asc"
-    assert page() == [("B", 1), ("A", 1), ("C", 0)]
+    assert page() == [("B", 1), ("A", 0), ("C", 0)]
     db.close()

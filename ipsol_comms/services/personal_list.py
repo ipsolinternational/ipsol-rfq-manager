@@ -1,4 +1,5 @@
-"""Permission-filtered Desk lists with unread state for the signed-in employee."""
+"""Permission-filtered Desk lists with unread state. Read state is shared by the team:
+an email opened by anyone is read for everyone."""
 import operator
 import re
 
@@ -22,8 +23,7 @@ def counts_query(doctype):
             .join(mail).on(mail.name == link.communication)
             .left_join(seen).on((seen.communication == link.communication)
                                 & (seen.scope_doctype == link.scope_doctype)
-                                & (seen.scope_name == link.scope_name)
-                                & (seen.user == frappe.session.user))
+                                & (seen.scope_name == link.scope_name))
             .where((link.scope_doctype == doctype) & (link.state == "Included")
                    & (link.is_internal == 0) & (mail.sent_or_received == "Received")
                    & (mail.communication_medium == "Email") & seen.name.isnull())

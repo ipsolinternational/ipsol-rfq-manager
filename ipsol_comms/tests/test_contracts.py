@@ -61,3 +61,10 @@ def test_dispatch_ui_and_strict_zero_reply_reminders():
     assert '"Error", "Rejected"' in source
     assert '"Sending status"' in frontend and "Remind all awaiting" in frontend
     assert 'sending_enabled' in source
+
+
+def test_read_state_is_shared_by_team():
+    src = (ROOT / "ipsol_comms/services/conversations.py").read_text()
+    assert 'IPSOL Email Seen", filters={"user"' not in src
+    assert "unread again for everyone" in src
+    assert "seen.user == frappe.session.user" not in (ROOT / "ipsol_comms/services/personal_list.py").read_text()
