@@ -1,0 +1,110 @@
+"""Costing Sheet arithmetic (pure Python, unit-tested).
+
+Each line: supplier price x qty, converted to the quotation currency, plus its
+share of the extra costs = landed cost; margin % on landed cost = selling price.
+Freight + documents can be charged to the customer as a separate line (CFR /
+CPT offers) instead of being spread into the item prices (FOR / EXW).
+"""
+
+MIN_MARGIN = 10.0
+MAX_MARGIN = 100.0
+ALWAYS_ALLOCATED = ("insurance_cost", "inspection_cost", "bank_charges", "other_cost")
+FREIGHT_COSTS = ("freight_cost", "documentation_cost")
+
+
+def _f(value):
+    try:
+        return float(value or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def margin_flag(margin):
+    if margin < MIN_MARGIN:
+        return f"Below {MIN_MARGIN:g}%"
+    if margin > MAX_MARGIN:
+        return f"Above {MAX_MARGIN:g}%"
+    return ""
+
+
+def compute(lines, costs, charge_freight_separately=True, default_margin=15.0, freight_charged=None):
+    """Fill the computed values of `lines` (list of dicts) and return totals.
+
+    costs: dict with freight_cost, documentation_cost, insurance_cost,
+    inspection_cost, bank_charges, other_cost in the quotation currency.
+    freight_charged: amount shown to the customer as "Freight + Docs";
+    None means "same as the freight and documentation cost".
+    """
+    keys = ALWAYS_ALLOCATED + (() if charge_freight_separately else FREIGHT_COSTS)
+    to_allocate = sum(_f(costs.get(k)) for k in keys)
+    freight_docs_cost = sum(_f(costs.get(k)) for k in FREIGHT_COSTS)
+
+    for line in lines:
+        qty = _f(line.get("qty"))
+        line["supplier_amount"] = round(_f(line.get("supplier_rate")) * qty, 2)
+        rate = _f(line.get("exchange_rate")) or 1.0
+        line["exchange_rate"] = rate
+        line["cost_amount"] = round(line["supplier_amount"] * rate, 2)
+
+    base_total = sum(l["cost_amount"] for l in lines)
+    qty_total = sum(_f(l.get("qty")) for l in lines)
+    totals = dict(supplier_cost=0.0, extra_cost=0.0, landed_cost=0.0, selling_total=0.0,
+                  flagged_lines=0)
+    remaining = round(to_allocate, 2)
+    for index, line in enumerate(lines):
+        if index == len(lines) - 1:
+            share = remaining                      # last line takes the rounding
+        elif base_total:
+            share = round(to_allocate * line["cost_amount"] / base_total, 2)
+        elif qty_total:
+            share = round(to_allocate * _f(line.get("qty")) / qty_total, 2)
+        else:
+            share = 0.0
+        remaining = round(remaining - share, 2)
+        line["extra_cost"] = share
+        line["landed_cost"] = round(line["cost_amount"] + share, 2)
+        # 0 / empty on a line = use the sheet's margin (a new line's Percent field is 0).
+        own = _f(line.get("margin_percent"))
+        margin = own if own else _f(default_margin)
+        line["applied_margin"] = margin
+        qty = _f(line.get("qty"))
+        selling = line["landed_cost"] * (1 + margin / 100.0)
+        line["selling_rate"] = round(selling / qty, 2) if qty else 0.0
+        line["selling_amount"] = round(line["selling_rate"] * qty, 2)
+        line["margin_amount"] = round(line["selling_amount"] - line["landed_cost"], 2)
+        line["margin_flag"] = margin_flag(margin)
+        totals["supplier_cost"] += line["cost_amount"]
+        totals["extra_cost"] += share
+        totals["landed_cost"] += line["landed_cost"]
+        totals["selling_total"] += line["selling_amount"]
+        totals["flagged_lines"] += 1 if line["margin_flag"] else 0
+
+    charged = 0.0
+    if charge_freight_separately:
+        charged = freight_docs_cost if freight_charged in (None, "") else _f(freight_charged)
+    total_cost = totals["landed_cost"] + (freight_docs_cost if charge_freight_separately else 0.0)
+    offer_total = totals["selling_total"] + charged
+    margin_amount = offer_total - total_cost
+    totals.update(
+        freight_charged=round(charged, 2),
+        total_cost=round(total_cost, 2),
+        offer_total=round(offer_total, 2),
+        margin_amount=round(margin_amount, 2),
+        margin_percent=round(margin_amount / total_cost * 100.0, 2) if total_cost else 0.0,
+    )
+    for key in ("supplier_cost", "extra_cost", "landed_cost", "selling_total"):
+        totals[key] = round(totals[key], 2)
+    totals["margin_flag"] = margin_flag(totals["margin_percent"]) if total_cost else ""
+    return totals
+
+
+def next_revision(existing_names, base):
+    """'QTN-2026-00120' + ['QTN-2026-00120-R00', 'QTN-2026-00120-R03'] -> 4."""
+    highest = -1
+    prefix = base + "-R"
+    for name in existing_names or []:
+        if name and name.startswith(prefix):
+            tail = name[len(prefix):].split("-")[0]
+            if tail.isdigit():
+                highest = max(highest, int(tail))
+    return highest + 1

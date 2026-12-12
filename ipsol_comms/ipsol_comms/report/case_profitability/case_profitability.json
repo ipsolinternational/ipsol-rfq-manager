@@ -1,0 +1,30 @@
+{
+ "doctype": "Report",
+ "name": "Case Profitability",
+ "report_name": "Case Profitability",
+ "ref_doctype": "GL Entry",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "module": "IPSOL Comms",
+ "disabled": 0,
+ "prepared_report": 0,
+ "add_total_row": 1,
+ "modified": "2026-12-09 00:30:00.000000",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Sales Manager"
+  },
+  {
+   "role": "Quotation Approver"
+  }
+ ]
+}

@@ -1,0 +1,94 @@
+{%- set co = frappe.get_doc("Company", doc.company) -%}
+{%- set is_ngt = co.abbr == "NGT" -%}
+{%- set brand = "#1f3a5f" -%}
+{%- set accent = "#f28c28" if is_ngt else "#1f3a5f" -%}
+{%- set own_lh = co.default_letter_head or ("NIKEON" if is_ngt else "IPSOL") -%}
+{%- set lh_name = own_lh if frappe.db.exists("Letter Head", own_lh) else doc.get("letter_head") -%}
+{%- set lh = frappe.get_doc("Letter Head", lh_name) if lh_name and frappe.db.exists("Letter Head", lh_name) else None -%}
+{%- set use_lh = lh and not (no_letterhead is defined and no_letterhead) -%}
+<style>
+  .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 9pt; color: #1d1d1f; }
+  .q table { width: 100%; border-collapse: collapse; }
+  .q .title { margin: 8px 0; padding: 6px 0; text-align: center; font-size: 15pt; font-weight: 700;
+              letter-spacing: 3px; color: #fff; background: {{ brand }}; }
+  .q .sub { text-align: center; font-weight: 700; margin: -4px 0 8px; color: {{ brand }}; }
+  .q .box td { border: 1px solid #c9ced6; padding: 5px 7px; vertical-align: top; }
+  .q .lbl { color: #5b6472; font-size: 7pt; text-transform: uppercase; letter-spacing: .4px; display: block; }
+  .q .val { font-weight: 600; }
+  .q .grid th { background: {{ brand }}; color: #fff; font-size: 7.5pt; padding: 4px 3px; border: 1px solid {{ brand }}; text-transform: uppercase; }
+  .q .grid td { border: 1px solid #c9ced6; padding: 3px 4px; vertical-align: top; }
+  .q .grid tr:nth-child(even) td { background: #f6f8fb; }
+  .q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
+  .q .tot td { border: 1px solid #c9ced6; padding: 4px 6px; font-weight: 600; }
+  .q .grand td { background: {{ brand }}; color: #fff; }
+  .q .note { margin-top: 8px; border: 1px solid #c9ced6; }
+  .q .note .th { background: {{ accent }}; color: #fff; font-weight: 700; padding: 4px 8px; }
+  .q .note td { padding: 3px 8px; font-size: 8.5pt; vertical-align: top; }
+  .q .note .tk { width: 26%; font-weight: 700; text-transform: uppercase; color: {{ brand }}; }
+  .q .pre { white-space: pre-line; }
+  .lh img { max-width: 100%; height: auto !important; }
+  .q .foot { margin-top: 10px; text-align: center; font-size: 7pt; color: #7a828e; }
+  /* the PDF lifts #footer-html into the page footer; on screen it would sit at the top */
+  #footer-html.visible-pdf { display: none !important; }
+</style>
+<div class="q">
+  {%- if use_lh %}
+  <div id="header-html" class="hidden-pdf"><div class="lh letter-head">{{ lh.content }}</div></div>
+  {%- if lh.footer %}<div id="footer-html" class="visible-pdf"><div class="lh">{{ lh.footer }}</div></div>{% endif %}
+  {%- else %}
+  <div style="font-size:14pt;font-weight:700;color:{{ brand }}">{{ co.company_name }}</div>
+  {%- endif %}
+  {%- set sf = doc -%}
+  <div class="title">PACKING LIST</div>
+  <div class="sub">{{ quotation_number(doc.pl_no or doc.name) }} &nbsp;·&nbsp; Date {{ frappe.utils.formatdate(doc.shipped_on or doc.modified, "dd/MM/yyyy") }}{% if doc.partial_shipment == "Allowed" %} &nbsp;·&nbsp; Partial shipment {{ doc.shipment_part }}{% endif %}{% if doc.dispatched_from %} &nbsp;·&nbsp; From {{ doc.dispatched_from }}{% endif %}</div>
+  <table class="box"><tr>
+    <td style="width:34%"><span class="lbl">Shipper / Exporter</span><span class="pre">{{ sf.shipper or "" }}</span></td>
+    <td style="width:33%"><span class="lbl">Consignee</span><span class="pre">{{ sf.consignee or "" }}</span></td>
+    <td><span class="lbl">Notify Party</span><span class="pre">{{ sf.notify_party or "Same as consignee" }}</span></td>
+  </tr></table>
+  <table class="box" style="margin-top:6px"><tr>
+    <td><span class="lbl">{{ "BL No." if sf.mode == "Sea" else "MAWB / HAWB No." }}</span><span class="val">{{ sf.bl_awb_no or "-" }}{% if sf.hawb_no %} / {{ sf.hawb_no }}{% endif %}</span></td>
+    <td><span class="lbl">Date of Shipment</span><span class="val">{{ frappe.utils.formatdate(sf.shipped_on or sf.etd, "dd/MM/yyyy") if (sf.shipped_on or sf.etd) else "-" }}</span></td>
+    <td><span class="lbl">Vessel / Flight</span><span class="val">{{ sf.vessel_flight or "-" }}{% if sf.voyage_no %} / {{ sf.voyage_no }}{% endif %}</span></td>
+    <td><span class="lbl">Port of Loading</span><span class="val">{{ sf.port_of_loading or "-" }}</span></td>
+    <td><span class="lbl">Port of Discharge</span><span class="val">{{ sf.port_of_discharge or "-" }}</span></td>
+  </tr><tr>
+    <td><span class="lbl">Proforma Invoice</span><span class="val">{{ quotation_number(sf.pi_no) if sf.pi_no else "-" }}</span></td>
+    <td><span class="lbl">Customer PO</span><span class="val">{{ sf.po_no or "-" }}{% if sf.po_date %} / {{ frappe.utils.formatdate(sf.po_date, "dd/MM/yyyy") }}{% endif %}</span></td>
+    <td><span class="lbl">Incoterm</span><span class="val">{{ sf.incoterm or "" }} {{ sf.named_place or "" }}</span></td>
+    <td><span class="lbl">Origin / Destination</span><span class="val">{{ sf.country_of_origin or "-" }} / {{ sf.country_of_destination or "-" }}</span></td>
+    <td><span class="lbl">{{ "LC No." if sf.letter_of_credit else "Bank Contract No." }}</span><span class="val">{{ sf.letter_of_credit or sf.bank_contract_no or "-" }}</span></td>
+  </tr></table>
+
+  <table class="grid" style="margin-top:8px">
+    <thead><tr><th>Pkg No.</th><th>Type</th><th>Dimensions (cm)</th><th>m³</th><th>Contents</th><th>Net (kg)</th><th>Gross (kg)</th></tr></thead>
+    <tbody>
+    {%- for p in doc.packages %}
+      <tr><td class="c">{{ p.package_no }}</td><td class="c">{{ p.packing_type or "" }}</td>
+        <td class="c">{{ "%g"|format(p.length_cm or 0) }} x {{ "%g"|format(p.width_cm or 0) }} x {{ "%g"|format(p.height_cm or 0) }}</td>
+        <td class="r">{{ "%.3f"|format(p.cbm or 0) }}</td><td>{{ p.contents or "" }}</td>
+        <td class="r">{{ "%.2f"|format(p.net_weight or 0) }}</td><td class="r">{{ "%.2f"|format(p.gross_weight or 0) }}</td></tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  <table class="grid" style="margin-top:8px">
+    <thead><tr><th>#</th><th>Mat. Code</th><th>Description</th><th>Heat No.</th><th>Qty</th><th>UOM</th><th>HS Code</th><th>Origin</th><th>Pkg</th><th>Net (kg)</th><th>Gross (kg)</th></tr></thead>
+    <tbody>
+    {%- for i in doc.items %}
+      <tr><td class="c">{{ i.idx }}</td><td class="c">{{ i.customer_item_code or "" }}</td><td>{{ i.description or i.item_code }}</td>
+        <td class="c">{{ i.heat_no or "" }}</td><td class="c">{{ "%g"|format(i.qty) }}</td><td class="c">{{ i.uom or "" }}</td>
+        <td class="c">{{ i.hs_code or "" }}</td><td class="c">{{ i.country_of_origin or "" }}</td><td class="c">{{ i.package_nos or "" }}</td>
+        <td class="r">{{ "%.2f"|format(i.net_weight or 0) }}</td><td class="r">{{ "%.2f"|format(i.gross_weight or 0) }}</td></tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  <table class="tot" style="margin-top:6px;width:60%;margin-left:40%">
+    <tr><td>Total Packages</td><td class="r">{{ doc.total_packages }}</td></tr>
+    <tr><td>Total Quantity</td><td class="r">{{ "%g"|format(doc.total_qty or 0) }}</td></tr>
+    <tr><td>Total Net Weight</td><td class="r">{{ "%.2f"|format(doc.total_net_weight or 0) }} kg</td></tr>
+    <tr><td>Total Gross Weight</td><td class="r">{{ "%.2f"|format(doc.total_gross_weight or 0) }} kg</td></tr>
+    <tr class="grand"><td>Total Volume</td><td class="r">{{ "%.3f"|format(doc.total_cbm or 0) }} m³</td></tr>
+  </table>
+  {%- if doc.marks %}<table class="note"><tr><td class="th" colspan="2">Shipping Marks</td></tr><tr><td class="pre" colspan="2">{{ doc.marks }}</td></tr></table>{% endif %}
+  {%- if use_lh and lh.footer %}<div class="hidden-pdf lh" style="margin-top:12px">{{ lh.footer }}</div>{% endif %}
+</div>

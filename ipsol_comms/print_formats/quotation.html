@@ -1,0 +1,177 @@
+{%- set co = frappe.get_doc("Company", doc.company) -%}
+{%- set is_pi = doc.doctype == "Sales Order" -%}
+{%- set doc_title = "PROFORMA INVOICE" if is_pi else "QUOTATION" -%}
+{%- set doc_no = quotation_number(doc.custom_pi_no or doc.name) if is_pi else quotation_number(doc.name) -%}
+{%- set doc_date = doc.transaction_date -%}
+{%- set is_ngt = co.abbr == "NGT" -%}
+{%- set brand = "#1f3a5f" -%}
+{%- set accent = "#f28c28" if is_ngt else "#1f3a5f" -%}
+{%- set addr_name = frappe.db.get_value("Dynamic Link", {"link_doctype": "Company", "link_name": doc.company, "parenttype": "Address"}, "parent") -%}
+{%- set addr = frappe.get_doc("Address", addr_name) if addr_name else None -%}
+{%- set phone = co.phone_no or ("+971 56 4988975" if is_ngt else "") -%}
+{%- set email = co.email or ("info@ngt-fzco.ae" if is_ngt else "") -%}
+{%- set web = co.website or ("www.ngt-fzco.ae" if is_ngt else "") -%}
+{%- set own_lh = co.default_letter_head or ("NIKEON" if is_ngt else "IPSOL") -%}
+{%- set lh_name = own_lh if frappe.db.exists("Letter Head", own_lh) else doc.letter_head -%}
+{%- set lh = frappe.get_doc("Letter Head", lh_name) if lh_name and frappe.db.exists("Letter Head", lh_name) else None -%}
+{%- set lh_header = (lh.content if lh else (letter_head if letter_head is defined else "")) -%}
+{%- set lh_footer = (lh.footer if lh else (footer if footer is defined else "")) -%}
+{%- set use_lh = lh_header and not (no_letterhead is defined and no_letterhead) -%}
+{%- set tagline = "Urea Grade Products - Valves - Pipes - Fittings - Insulation Materials - Chemicals - Gaskets - Fasteners - Structure Steel - Industrial Hoses - Welding Products" if is_ngt else "" -%}
+<style>
+  .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 9.5pt; color: #1d1d1f; }
+  .q table { width: 100%; border-collapse: collapse; }
+  .q .head td { vertical-align: top; }
+  .q .logo img { max-height: 70px; max-width: 260px; }
+  .q .coname { font-size: 15pt; font-weight: 700; color: {{ brand }}; }
+  .q .co { text-align: right; font-size: 8.5pt; line-height: 1.45; }
+  .q .co b { font-size: 11pt; color: {{ brand }}; }
+  .q .tag { font-weight: 600; font-size: 8pt; }
+  .q .title { margin: 10px 0 8px; padding: 6px 0; text-align: center; font-size: 16pt; font-weight: 700;
+              letter-spacing: 3px; color: #fff; background: {{ brand }}; }
+  .q .info td { border: 1px solid #c9ced6; padding: 5px 8px; vertical-align: top; }
+  .q .lbl { color: #5b6472; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .4px; display: block; }
+  .q .val { font-weight: 600; }
+  .q .intro { margin: 8px 0; }
+  .q .items th { background: {{ brand }}; color: #fff; font-size: 8pt; padding: 5px 4px; border: 1px solid {{ brand }}; text-transform: uppercase; }
+  .q .items td { border: 1px solid #c9ced6; padding: 4px; vertical-align: top; }
+  .q .items tr.alt td { background: #f6f8fb; }
+  /* a long description is split over several rows (one item) so it can run
+     from page 1 onto page 2; rows of one item look like one box */
+  .q .items tr { page-break-inside: avoid; break-inside: avoid; }
+  .q .items tr.open td { border-bottom: none; }
+  .q .items tr.cont td { border-top: none; }
+  .q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
+  .q .tot td { border: 1px solid #c9ced6; padding: 4px 6px; }
+  .q .tot .k { text-align: right; font-weight: 600; }
+  .q .tot .grand td { background: {{ brand }}; color: #fff; font-weight: 700; }
+  .q .words { font-weight: 600; padding: 6px 0; }
+  .q .terms { margin-top: 10px; border: 1px solid #c9ced6; }
+  .q .terms .th { background: {{ accent }}; color: #fff; font-weight: 700; padding: 5px 8px; }
+  .q .terms td { padding: 3px 8px; vertical-align: top; font-size: 8.5pt; border-bottom: 1px solid #eef0f3; }
+  .q .terms .tk { width: 24%; font-weight: 700; text-transform: uppercase; color: {{ brand }}; }
+  .q .lh img, .lh img { max-width: 100%; height: auto !important; }
+  .q .foot { margin-top: 12px; text-align: center; font-size: 7.5pt; color: #7a828e; }
+  /* the PDF lifts #footer-html into the page footer; on screen it would sit at the top */
+  #footer-html.visible-pdf { display: none !important; }
+</style>
+<div class="q">
+  {%- if use_lh %}
+  <div id="header-html" class="hidden-pdf"><div class="lh letter-head">{{ lh_header }}</div></div>
+  {%- if lh_footer %}<div id="footer-html" class="visible-pdf"><div class="lh">{{ lh_footer }}</div></div>{% endif %}
+  {%- else %}
+  <table class="head"><tr>
+    <td class="logo" style="width:45%">
+      {%- if co.company_logo -%}<img src="{{ co.company_logo }}">{%- else -%}<div class="coname">{{ co.company_name }}</div>{%- endif -%}
+    </td>
+    <td class="co">
+      <b>{{ co.company_name }}</b><br>
+      {%- if tagline %}<span class="tag">{{ tagline }}</span><br>{% endif -%}
+      {%- if addr %}{{ addr.address_line1 }}{% if addr.address_line2 %}, {{ addr.address_line2 }}{% endif %}, {{ addr.city }}, {{ addr.country }}<br>{% endif -%}
+      {%- if phone %}Tel: {{ phone }}{% endif %}{% if email %} &nbsp;|&nbsp; {{ email }}{% endif %}{% if web %} &nbsp;|&nbsp; {{ web }}{% endif %}
+      {%- if co.tax_id %}<br>{{ "TRN" if is_ngt else "NTN" }}: {{ co.tax_id }}{% endif %}
+    </td>
+  </tr></table>
+
+  {%- endif %}
+  <div class="title">{{ doc_title }}</div>
+
+  <table class="info"><tr>
+    <td style="width:50%">
+      <span class="lbl">{{ "Proforma Invoice No." if is_pi else "Quotation No." }}</span><span class="val">{{ doc_no }}</span>
+      <span class="lbl" style="margin-top:4px">Date</span><span class="val">{{ frappe.utils.formatdate(doc.transaction_date, "dd/MM/yyyy") }}</span>
+      {%- if doc.valid_till %}&nbsp;&nbsp;<span class="lbl" style="display:inline">Valid till</span> <span class="val">{{ frappe.utils.formatdate(doc.valid_till, "dd/MM/yyyy") }}</span>{% endif %}
+      {%- if is_pi and doc.po_no %}<span class="lbl" style="margin-top:4px">Your PO No.</span><span class="val">{{ doc.po_no }}{% if doc.po_date %} &nbsp;dated {{ frappe.utils.formatdate(doc.po_date, "dd/MM/yyyy") }}{% endif %}</span>{% endif %}
+      {%- if is_pi %}{% set qtn = doc["items"][0].prevdoc_docname if doc["items"] else None %}{% if qtn %}<span class="lbl" style="margin-top:4px">Our Quotation No.</span><span class="val">{{ quotation_number(qtn) }}</span>{% endif %}{% endif %}
+      {%- if doc.custom_customer_ref %}<span class="lbl" style="margin-top:4px">Your Ref.</span><span class="val">{{ doc.custom_customer_ref }}{% if doc.custom_customer_ref_date %} &nbsp;dated {{ frappe.utils.formatdate(doc.custom_customer_ref_date, "dd/MM/yyyy") }}{% endif %}</span>{% endif %}
+    </td>
+    <td>
+      <span class="lbl">Customer</span>
+      {%- if doc.contact_display %}<span class="val">Attn.: {{ doc.contact_display }}</span><br>{% endif %}
+      <span class="val">M/s {{ doc.customer_name }}</span><br>
+      {%- if doc.address_display %}<span style="font-size:8.5pt">{{ doc.address_display | replace("<br>", ", ") | striptags | truncate(220) }}</span>{% endif %}
+    </td>
+  </tr></table>
+
+  {%- if is_pi and (doc.custom_consignee or doc.custom_notify_party) %}
+  <table class="info" style="margin-top:6px"><tr>
+    {%- if doc.custom_consignee %}<td style="width:50%"><span class="lbl">Consignee</span>{{ doc.custom_consignee | replace("\n", "<br>") }}</td>{% endif %}
+    {%- if doc.custom_notify_party %}<td><span class="lbl">Notify Party</span>{{ doc.custom_notify_party | replace("\n", "<br>") }}</td>{% endif %}
+  </tr></table>
+  {%- endif %}
+  {%- if is_pi %}
+  <div class="intro">Dear Sir / Madam,<br>Thank you for your valued order. Please find below our proforma invoice for the following goods:</div>
+  {%- else %}
+  <div class="intro">Dear Sir / Madam,<br>We sincerely thank you for the opportunity to participate in your esteemed inquiry. With reference to the subject requirement, we are pleased to submit our most competitive offer as follows:</div>
+  {%- endif %}
+
+  <table class="items">
+    <thead><tr>
+      <th style="width:5%">Item</th><th style="width:12%">Mat. Code</th><th>Description</th>
+      <th style="width:6%">UOM</th><th style="width:6%">Qty</th><th style="width:10%">Delivery</th>
+      <th style="width:11%">Unit Price</th><th style="width:12%">Total Price</th>
+    </tr></thead>
+    <tbody>
+    {%- for row in doc.items %}
+      {%- set show_name = row.item_name and row.item_name != row.item_code %}
+      {%- set parts = description_chunks(row.description, row.item_name) %}
+      {%- set alt = "alt" if loop.index is even else "" %}
+      {%- for part in parts %}
+      {%- set cls = alt ~ (" cont" if not loop.first else "") ~ (" open" if not loop.last else "") %}
+      <tr class="{{ cls }}">
+        {%- if loop.first %}
+        <td class="c">{{ row.idx }}</td>
+        <td class="c">{{ row.customer_item_code or "" }}</td>
+        <td>{% if show_name %}<b>{{ row.item_name }}</b>{% if part %}<br>{% endif %}{% endif %}{{ part | map("e") | join("<br>") }}</td>
+        <td class="c">{{ row.uom }}</td>
+        <td class="c">{{ "%g"|format(row.qty) }}</td>
+        <td class="c"><b>{{ row.custom_delivery or "" }}</b></td>
+        <td class="r">{{ frappe.utils.fmt_money(row.rate, currency=doc.currency) }}</td>
+        <td class="r">{{ frappe.utils.fmt_money(row.amount, currency=doc.currency) }}</td>
+        {%- else %}
+        <td></td><td></td><td>{{ part | map("e") | join("<br>") }}</td><td></td><td></td><td></td><td></td><td></td>
+        {%- endif %}
+      </tr>
+      {%- endfor %}
+    {%- endfor %}
+    </tbody>
+  </table>
+
+  <table style="margin-top:0"><tr>
+    <td class="words" style="width:55%">Amount in words: {{ doc.in_words or "" }}</td>
+    <td style="width:45%">
+      <table class="tot">
+      {%- set totals = print_totals(doc) -%}
+      {%- for label, value in totals %}
+        <tr class="{{ 'grand' if loop.last else '' }}"><td class="k">{{ label | upper }}</td><td class="r">{{ frappe.utils.fmt_money(value, currency=doc.currency) }}</td></tr>
+      {%- endfor %}
+      </table>
+    </td>
+  </tr></table>
+
+  {%- if is_pi and doc.custom_our_bank_account %}
+  {%- set bank = frappe.get_doc("Bank Account", doc.custom_our_bank_account) -%}
+  <table class="terms" style="margin-top:10px">
+    <tr><td class="th" colspan="2">Bank Details for Payment</td></tr>
+    <tr><td class="tk">Beneficiary</td><td>{{ co.company_name }}</td></tr>
+    <tr><td class="tk">Bank</td><td>{{ bank.bank }}{% if bank.branch_code %}, Branch {{ bank.branch_code }}{% endif %}</td></tr>
+    {%- if bank.bank_account_no %}<tr><td class="tk">Account No.</td><td>{{ bank.bank_account_no }}</td></tr>{% endif %}
+    {%- if bank.iban %}<tr><td class="tk">IBAN</td><td>{{ bank.iban }}</td></tr>{% endif %}
+    {%- set swift = frappe.db.get_value("Bank", bank.bank, "swift_number") %}{% if swift %}<tr><td class="tk">SWIFT</td><td>{{ swift }}</td></tr>{% endif %}
+    <tr><td class="tk">Currency</td><td>{{ doc.currency }}</td></tr>
+    {%- if doc.custom_payment_method %}<tr><td class="tk">Payment</td><td>{{ doc.custom_payment_method }}{% if doc.custom_letter_of_credit %} &middot; LC No. {{ doc.custom_letter_of_credit }}{% endif %}{% if doc.custom_bank_contract_no %} &middot; Bank Contract No. {{ doc.custom_bank_contract_no }}{% endif %}</td></tr>{% endif %}
+  </table>
+  {%- endif %}
+  {%- set terms = print_terms(doc) -%}
+  {%- if terms %}
+  <table class="terms">
+    <tr><td class="th" colspan="2">Sales Terms &amp; Conditions</td></tr>
+    {%- for label, value in terms %}
+    <tr><td class="tk">{{ label }}</td><td>{{ value }}</td></tr>
+    {%- endfor %}
+  </table>
+  {%- endif %}
+
+  {%- if use_lh and lh_footer %}<div class="hidden-pdf lh" style="margin-top:14px">{{ lh_footer }}</div>{% endif %}
+  <div class="foot">This {{ "proforma invoice" if is_pi else "quotation" }} is computer generated and is valid without signature.{% if doc.get("trade_file") %} Case No. {{ doc.trade_file }}{% endif %}</div>
+</div>

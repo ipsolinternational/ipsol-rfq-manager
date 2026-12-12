@@ -1,0 +1,1 @@
+"""IPSOL Communications app DocTypes."""

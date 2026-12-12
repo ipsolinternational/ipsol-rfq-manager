@@ -1,0 +1,305 @@
+{
+ "doctype": "DocType",
+ "name": "CAD Collection",
+ "module": "IPSOL Comms",
+ "naming_rule": "By script",
+ "autoname": "",
+ "title_field": "customer",
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 23:30:00.000000",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "search_fields": "customer,sales_order,bank_contract_no",
+ "fields": [
+  {
+   "fieldname": "sales_order",
+   "label": "Sales Order",
+   "fieldtype": "Link",
+   "options": "Sales Order",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "trade_file",
+   "label": "Case No.",
+   "fieldtype": "Link",
+   "options": "Trade File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pi_no",
+   "label": "Proforma Invoice No.",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "po_no",
+   "label": "Customer PO No.",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "colx",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Awaiting Shipment\nDocuments Sent to Bank\nAccepted by Drawee\nPaid\nReturned / Unpaid\nCancelled",
+   "default": "Awaiting Shipment",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "tenor",
+   "label": "Tenor",
+   "fieldtype": "Select",
+   "options": "D/P at Sight\nD/A (Acceptance)",
+   "default": "D/P at Sight"
+  },
+  {
+   "fieldname": "da_days",
+   "label": "D/A Days",
+   "fieldtype": "Int",
+   "depends_on": "eval:doc.tenor=='D/A (Acceptance)'"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Collection Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "banks_section",
+   "label": "Banks",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "remitting_bank",
+   "label": "Our Bank (Remitting Bank)",
+   "fieldtype": "Link",
+   "options": "Bank Account",
+   "description": "e.g. Emirates NBD - USD"
+  },
+  {
+   "fieldname": "collecting_bank",
+   "label": "Customer's Bank (Collecting Bank)",
+   "fieldtype": "Small Text",
+   "description": "Name, branch, address, SWIFT"
+  },
+  {
+   "fieldname": "colb",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bank_contract_no",
+   "label": "Customer Bank Contract No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "bank_contract_date",
+   "label": "Bank Contract Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "drawee",
+   "label": "Drawee",
+   "fieldtype": "Small Text",
+   "description": "Usually the customer, as it should appear on the collection"
+  },
+  {
+   "fieldname": "parties_section",
+   "label": "Documents",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "consignee",
+   "label": "Consignee",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "colc",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "notify_party",
+   "label": "Notify Party",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "docs_section",
+   "label": "",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "documents",
+   "label": "Documents to Send",
+   "fieldtype": "Table",
+   "options": "IPSOL LC Document"
+  },
+  {
+   "fieldname": "tracking_section",
+   "label": "Tracking",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "documents_sent_on",
+   "label": "Documents Sent to Bank On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "courier_ref",
+   "label": "Courier / AWB No. of Documents",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "bank_reference",
+   "label": "Bank Reference No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "cold",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "maturity_date",
+   "label": "Maturity Date (D/A)",
+   "fieldtype": "Date",
+   "depends_on": "eval:doc.tenor=='D/A (Acceptance)'"
+  },
+  {
+   "fieldname": "paid_on",
+   "label": "Paid On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "amount_received",
+   "label": "Amount Received",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "bank_charges",
+   "label": "Bank Charges Deducted",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "reminders_sent",
+   "label": "Reminders Sent",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "custom_customer_conversation",
+   "label": "Customer Conversation",
+   "fieldtype": "Tab Break"
+  },
+  {
+   "fieldname": "custom_customer_email_threads",
+   "label": "Customer Email Threads",
+   "fieldtype": "HTML"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Quotation Approver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ]
+}

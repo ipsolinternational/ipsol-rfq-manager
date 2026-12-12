@@ -1,0 +1,533 @@
+{
+ "doctype": "DocType",
+ "name": "Shipment File",
+ "module": "IPSOL Comms",
+ "naming_rule": "By script",
+ "autoname": "",
+ "title_field": "customer",
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-09 00:00:00.000000",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "search_fields": "customer,sales_order,bl_awb_no",
+ "fields": [
+  {
+   "fieldname": "sales_order",
+   "label": "Sales Order",
+   "fieldtype": "Link",
+   "options": "Sales Order",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "trade_file",
+   "label": "Case No.",
+   "fieldtype": "Link",
+   "options": "Trade File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col1",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Planned\nReady for Shipment\nBooked\nShipped\nArrived\nDelivered\nCancelled",
+   "default": "Planned",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "mode",
+   "label": "Shipment Mode",
+   "fieldtype": "Select",
+   "options": "Sea\nAir\nRoad\nCourier",
+   "reqd": 1,
+   "default": "Sea",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "shipment_part",
+   "label": "Shipment Part",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "in_list_view": 1,
+   "description": "1, 2 or 3 when the order ships in parts"
+  },
+  {
+   "fieldname": "pl_no",
+   "label": "Packing List No.",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "sales_invoice",
+   "label": "Commercial Invoice",
+   "fieldtype": "Link",
+   "options": "Sales Invoice",
+   "read_only": 1
+  },
+  {
+   "fieldname": "col2",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "pi_no",
+   "label": "Proforma Invoice No.",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "po_no",
+   "label": "Customer PO No.",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "po_date",
+   "label": "Customer PO Date",
+   "fieldtype": "Date",
+   "read_only": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dispatch_section",
+   "label": "Dispatch",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "supplier",
+   "label": "Shipped by Supplier",
+   "fieldtype": "Link",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "dispatched_from",
+   "label": "Dispatched From (region / country)",
+   "fieldtype": "Data",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cold1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "partial_shipment",
+   "label": "Partial Shipment",
+   "fieldtype": "Select",
+   "options": "Not Allowed\nAllowed",
+   "read_only": 1
+  },
+  {
+   "fieldname": "parties_section",
+   "label": "Parties",
+   "fieldtype": "Section Break",
+   "description": "Filled from the Sales Order or, for an LC, the exact LC wording. Printed on the commercial invoice, packing list and BL/AWB."
+  },
+  {
+   "fieldname": "shipper",
+   "label": "Shipper / Exporter",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "colp",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "consignee",
+   "label": "Consignee",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "colq",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "notify_party",
+   "label": "Notify Party",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "route_section",
+   "label": "Route & Transport",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "incoterm",
+   "label": "Incoterm",
+   "fieldtype": "Link",
+   "options": "Incoterm"
+  },
+  {
+   "fieldname": "named_place",
+   "label": "Named Place",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "freight_terms",
+   "label": "Freight",
+   "fieldtype": "Select",
+   "options": "Prepaid\nCollect"
+  },
+  {
+   "fieldname": "country_of_origin",
+   "label": "Country of Origin",
+   "fieldtype": "Link",
+   "options": "Country"
+  },
+  {
+   "fieldname": "country_of_destination",
+   "label": "Country of Destination",
+   "fieldtype": "Link",
+   "options": "Country"
+  },
+  {
+   "fieldname": "colr",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "port_of_loading",
+   "label": "Port / Airport of Loading",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "port_of_discharge",
+   "label": "Port / Airport of Discharge",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "place_of_delivery",
+   "label": "Place of Delivery",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "movement",
+   "label": "Movement",
+   "fieldtype": "Select",
+   "options": "\nLCL\nFCL",
+   "depends_on": "eval:doc.mode=='Sea'"
+  },
+  {
+   "fieldname": "containers",
+   "label": "Containers",
+   "fieldtype": "Data",
+   "depends_on": "eval:doc.mode=='Sea'",
+   "description": "e.g. 1 x 20' GP"
+  },
+  {
+   "fieldname": "cols",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "forwarder",
+   "label": "Forwarder / Carrier",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "vessel_flight",
+   "label": "Vessel / Flight",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "voyage_no",
+   "label": "Voyage / Flight No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "booking_no",
+   "label": "Booking No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "etd",
+   "label": "ETD",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "eta",
+   "label": "ETA",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "docs_section",
+   "label": "Transport Document",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "bl_awb_no",
+   "label": "BL / MAWB No.",
+   "fieldtype": "Data",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "hawb_no",
+   "label": "HAWB No.",
+   "fieldtype": "Data",
+   "depends_on": "eval:doc.mode=='Air'"
+  },
+  {
+   "fieldname": "bl_awb_date",
+   "label": "BL / AWB Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "colt",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "shipped_on",
+   "label": "Shipped On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "letter_of_credit",
+   "label": "Letter of Credit",
+   "fieldtype": "Link",
+   "options": "Letter of Credit",
+   "read_only": 1
+  },
+  {
+   "fieldname": "bank_contract_no",
+   "label": "Bank Contract No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "bank_contract_date",
+   "label": "Bank Contract Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "goods_section",
+   "label": "Goods",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "goods_description",
+   "label": "Description of Goods (for BL / AWB)",
+   "fieldtype": "Small Text",
+   "description": "For an LC, use the LC's exact wording."
+  },
+  {
+   "fieldname": "marks",
+   "label": "Shipping Marks",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "items",
+   "label": "Items",
+   "fieldtype": "Table",
+   "options": "IPSOL Shipment Item"
+  },
+  {
+   "fieldname": "packages_section",
+   "label": "Packages",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "packages",
+   "label": "Packages",
+   "fieldtype": "Table",
+   "options": "IPSOL Shipment Package"
+  },
+  {
+   "fieldname": "totals_section",
+   "label": "Totals",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "total_packages",
+   "label": "Packages",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "total_qty",
+   "label": "Total Qty",
+   "fieldtype": "Float",
+   "read_only": 1
+  },
+  {
+   "fieldname": "colu",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_net_weight",
+   "label": "Net Weight (kg)",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "total_gross_weight",
+   "label": "Gross Weight (kg)",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "colv",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "total_cbm",
+   "label": "Volume (m\u00b3)",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "3"
+  },
+  {
+   "fieldname": "chargeable_weight",
+   "label": "Chargeable Weight (kg, air)",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "special_section",
+   "label": "Special Instructions",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "special_clauses",
+   "label": "Special Clauses for BL / AWB",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "custom_customer_conversation",
+   "label": "Customer Conversation",
+   "fieldtype": "Tab Break"
+  },
+  {
+   "fieldname": "custom_customer_email_threads",
+   "label": "Customer Email Threads",
+   "fieldtype": "HTML"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Quotation Approver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  }
+ ]
+}

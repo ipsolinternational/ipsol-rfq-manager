@@ -1,0 +1,86 @@
+{%- set co = frappe.get_doc("Company", doc.company) -%}
+{%- set is_ngt = co.abbr == "NGT" -%}
+{%- set brand = "#1f3a5f" -%}
+{%- set accent = "#f28c28" if is_ngt else "#1f3a5f" -%}
+{%- set own_lh = co.default_letter_head or ("NIKEON" if is_ngt else "IPSOL") -%}
+{%- set lh_name = own_lh if frappe.db.exists("Letter Head", own_lh) else doc.get("letter_head") -%}
+{%- set lh = frappe.get_doc("Letter Head", lh_name) if lh_name and frappe.db.exists("Letter Head", lh_name) else None -%}
+{%- set use_lh = lh and not (no_letterhead is defined and no_letterhead) -%}
+<style>
+  .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 9pt; color: #1d1d1f; }
+  .q table { width: 100%; border-collapse: collapse; }
+  .q .title { margin: 8px 0; padding: 6px 0; text-align: center; font-size: 15pt; font-weight: 700;
+              letter-spacing: 3px; color: #fff; background: {{ brand }}; }
+  .q .sub { text-align: center; font-weight: 700; margin: -4px 0 8px; color: {{ brand }}; }
+  .q .box td { border: 1px solid #c9ced6; padding: 5px 7px; vertical-align: top; }
+  .q .lbl { color: #5b6472; font-size: 7pt; text-transform: uppercase; letter-spacing: .4px; display: block; }
+  .q .val { font-weight: 600; }
+  .q .grid th { background: {{ brand }}; color: #fff; font-size: 7.5pt; padding: 4px 3px; border: 1px solid {{ brand }}; text-transform: uppercase; }
+  .q .grid td { border: 1px solid #c9ced6; padding: 3px 4px; vertical-align: top; }
+  .q .grid tr:nth-child(even) td { background: #f6f8fb; }
+  .q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
+  .q .tot td { border: 1px solid #c9ced6; padding: 4px 6px; font-weight: 600; }
+  .q .grand td { background: {{ brand }}; color: #fff; }
+  .q .note { margin-top: 8px; border: 1px solid #c9ced6; }
+  .q .note .th { background: {{ accent }}; color: #fff; font-weight: 700; padding: 4px 8px; }
+  .q .note td { padding: 3px 8px; font-size: 8.5pt; vertical-align: top; }
+  .q .note .tk { width: 26%; font-weight: 700; text-transform: uppercase; color: {{ brand }}; }
+  .q .pre { white-space: pre-line; }
+  .lh img { max-width: 100%; height: auto !important; }
+  .q .foot { margin-top: 10px; text-align: center; font-size: 7pt; color: #7a828e; }
+  /* the PDF lifts #footer-html into the page footer; on screen it would sit at the top */
+  #footer-html.visible-pdf { display: none !important; }
+</style>
+<div class="q">
+  {%- if use_lh %}
+  <div id="header-html" class="hidden-pdf"><div class="lh letter-head">{{ lh.content }}</div></div>
+  {%- if lh.footer %}<div id="footer-html" class="visible-pdf"><div class="lh">{{ lh.footer }}</div></div>{% endif %}
+  {%- else %}
+  <div style="font-size:14pt;font-weight:700;color:{{ brand }}">{{ co.company_name }}</div>
+  {%- endif %}
+{%- set SHIPMENT = frappe.get_doc("Shipment File", frappe.db.get_value("Shipment File", {"sales_order": doc.sales_order, "status": ["!=", "Cancelled"]}, "name")) if doc.sales_order and frappe.db.get_value("Shipment File", {"sales_order": doc.sales_order, "status": ["!=", "Cancelled"]}, "name") else None -%}
+  <div class="title">EXPORT DOCUMENTARY COLLECTION</div>
+  <div class="sub">Request to send documents for collection &nbsp;·&nbsp; {{ doc.name }}</div>
+  {%- set so = frappe.get_doc("Sales Order", doc.sales_order) if doc.sales_order else None -%}
+  {%- set si_name = frappe.db.get_value("Sales Invoice Item", {"sales_order": doc.sales_order, "docstatus": 1}, "parent") if doc.sales_order else None -%}
+  {%- set si = frappe.get_doc("Sales Invoice", si_name) if si_name else None -%}
+  {%- set bank = frappe.get_doc("Bank Account", doc.remitting_bank) if doc.remitting_bank else None -%}
+  <table class="box"><tr>
+    <td style="width:50%"><span class="lbl">To</span><span class="val">{{ bank.bank if bank else "Emirates NBD" }}</span><br>Trade Finance / Export Department</td>
+    <td><span class="lbl">Date</span><span class="val">{{ frappe.utils.formatdate(frappe.utils.nowdate(), "dd/MM/yyyy") }}</span></td>
+  </tr><tr>
+    <td><span class="lbl">Exporter (our name)</span><span class="val">{{ co.company_name }}</span></td>
+    <td><span class="lbl">Our Account No. / IBAN</span><span class="val">{{ bank.bank_account_no if bank else "" }}{% if bank and bank.iban %} / {{ bank.iban }}{% endif %}</span></td>
+  </tr></table>
+
+  <table class="box" style="margin-top:6px"><tr>
+    <td style="width:50%"><span class="lbl">Drawee</span><span class="pre">{{ doc.drawee or doc.customer }}</span></td>
+    <td><span class="lbl">Collecting Bank (Drawee's bank, with SWIFT)</span><span class="pre">{{ doc.collecting_bank or "" }}</span></td>
+  </tr><tr>
+    <td><span class="lbl">Bill Reference (Commercial Invoice)</span><span class="val">{{ quotation_number(si.custom_ci_no or si.name) if si else "-" }}</span></td>
+    <td><span class="lbl">Amount</span><span class="val">{{ frappe.utils.fmt_money(doc.amount, currency=doc.currency) }}</span> &nbsp; ({{ frappe.utils.money_in_words(doc.amount, doc.currency) }})</td>
+  </tr><tr>
+    <td><span class="lbl">Tenor</span><span class="val">{{ doc.tenor }}{% if doc.tenor != "D/P at Sight" %} &middot; {{ doc.da_days }} days{% endif %}</span></td>
+    <td><span class="lbl">Bank Contract No. / Date</span><span class="val">{{ doc.bank_contract_no or "-" }}{% if doc.bank_contract_date %} / {{ frappe.utils.formatdate(doc.bank_contract_date, "dd/MM/yyyy") }}{% endif %}</span></td>
+  </tr></table>
+  <table class="grid" style="margin-top:8px">
+    <thead><tr><th style="width:5%">#</th><th>Document</th><th style="width:12%">Originals</th><th style="width:12%">Copies</th><th style="width:30%">Reference</th></tr></thead>
+    <tbody>
+    {%- for d in doc.documents %}
+      <tr><td class="c">{{ d.idx }}</td><td>{{ d.document }}</td><td class="c">{{ d.originals or 0 }}</td><td class="c">{{ d.copies or 0 }}</td>
+      <td>{% if "Invoice" in d.document and si %}{{ quotation_number(si.custom_ci_no or si.name) }}{% elif "Packing" in d.document and SHIPMENT %}{{ quotation_number(SHIPMENT.pl_no) }}{% elif ("Lading" in d.document or "Airway" in d.document) and SHIPMENT %}{{ SHIPMENT.bl_awb_no or "" }}{% else %}{{ d.notes or "" }}{% endif %}</td></tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+
+  <table class="note">
+    <tr><td class="th" colspan="2">Instructions</td></tr>
+    <tr><td class="tk">Release documents</td><td>Against {{ "payment" if doc.tenor == "D/P at Sight" else "acceptance" }} (D/{{ "P" if doc.tenor == "D/P at Sight" else "A" }})</td></tr>
+    <tr><td class="tk">Charges</td><td>Your charges for our account; collecting bank's charges for the drawee's account</td></tr>
+    <tr><td class="tk">Proceeds</td><td>Credit to our account {{ bank.bank_account_no if bank else "" }}{% if bank and bank.iban %} (IBAN {{ bank.iban }}){% endif %}</td></tr>
+    <tr><td class="tk">Protest</td><td>Do not protest</td></tr>
+    {%- if doc.remarks %}<tr><td class="tk">Special instructions</td><td class="pre">{{ doc.remarks }}</td></tr>{% endif %}
+  </table>
+  <table class="box" style="margin-top:22px"><tr><td style="height:60px"><span class="lbl">Authorised signatory &amp; company stamp</span></td></tr></table>
+  {%- if use_lh and lh.footer %}<div class="hidden-pdf lh" style="margin-top:12px">{{ lh.footer }}</div>{% endif %}
+</div>
