@@ -227,6 +227,7 @@ def after_migrate():
     ensure_phase4()
     ensure_phase5()
     ensure_outreach()
+    ensure_marketing()
 
 
 # Accounts the blueprint needs that the existing charts do not have.
@@ -1023,3 +1024,166 @@ def ensure_landed_cost():
             step()
         except Exception:
             frappe.log_error(title=f"IPSOL Comms landed cost setup step {step.__name__} failed")
+
+
+# ---------------------------------------------------------------- Marketing
+_MKT_CLOSE = "<p>Best regards,</p>"
+_MKT_RFQ = ('<p>Please send your requirements to <a href="mailto:{{ rfq_email }}">{{ rfq_email }}</a> or simply '
+            'reply to this email. We respond with a complete techno-commercial offer within <b>48 hours</b>.</p>')
+_MKT_PROJECTS = ('{% if projects %}<table style="border-collapse:collapse;font-size:13px;margin:6px 0">'
+                 '<tr style="background:#f2f4f8"><th style="border:1px solid #ccd;padding:4px 8px">Project</th>'
+                 '<th style="border:1px solid #ccd;padding:4px 8px">End Client</th>'
+                 '<th style="border:1px solid #ccd;padding:4px 8px">Stage</th>'
+                 '<th style="border:1px solid #ccd;padding:4px 8px">Expected RFQ</th>'
+                 '<th style="border:1px solid #ccd;padding:4px 8px">Items we can supply</th></tr>'
+                 '{% for p in projects %}<tr><td style="border:1px solid #ccd;padding:4px 8px">{{ p.project_name }}</td>'
+                 '<td style="border:1px solid #ccd;padding:4px 8px">{{ p.end_client or "" }}</td>'
+                 '<td style="border:1px solid #ccd;padding:4px 8px">{{ p.stage or "" }}</td>'
+                 '<td style="border:1px solid #ccd;padding:4px 8px">{{ p.expected_rfq or "" }}</td>'
+                 '<td style="border:1px solid #ccd;padding:4px 8px">{{ p.scope or "" }}</td></tr>{% endfor %}'
+                 '</table>{% endif %}')
+_MKT_FIRST_PROJECT = "{% if projects %}{{ projects[0].project_name }}{% else %}your current projects{% endif %}"
+
+MARKETING_TEMPLATES = {
+    "IPSOL Visit - Thank You - End User": (
+        "Thank you for meeting us today - {{ brand }} | {{ organization }}",
+        "<p>{{ greeting }},</p>"
+        "<p>Thank you for taking the time to meet us today at {{ organization }}. It was a pleasure to learn about "
+        "your plant operations and maintenance priorities{% if profile_given %}, and we hope you will find our "
+        "company profile useful{% endif %}.</p>"
+        "{% if discussion %}<p><b>Summary of our discussion:</b></p>{{ discussion }}{% endif %}"
+        "{% if interests %}<p><b>Products of interest:</b> {{ interests }}</p>{% endif %}"
+        "{% if requirements %}<p><b>Requirements to quote:</b> {{ requirements }}</p>{% endif %}"
+        "<p>To support your daily operations and inventory, we would be glad to receive:</p><ul>"
+        "<li>your <b>spares and consumables list</b> or annual requirement for valves, gaskets, piping, fittings, "
+        "plates and instruments</li>"
+        "<li>any <b>critical or minimum-stock items</b> you would like us to keep ready for you</li>"
+        "<li>requirements for your {% if next_shutdown %}shutdown on <b>{{ next_shutdown }}</b>"
+        "{% else %}next shutdown / turnaround{% endif %}</li></ul>"
+        + _MKT_RFQ +
+        "<p>For breakdowns we support urgent deliveries from ready stock. As partners of {{ principals }}, we supply "
+        "genuine products with full traceability (EN 10204 3.1 certificates). Our e-profile and line card are "
+        "attached for your team.</p>"
+        "<p>Thank you once again for your time. We look forward to supporting {{ organization }}.</p>" + _MKT_CLOSE),
+    "IPSOL Visit - Thank You - EPC": (
+        "Thank you for meeting us today - {{ brand }} | {{ organization }}",
+        "<p>{{ greeting }},</p>"
+        "<p>Thank you for taking the time to meet us today at {{ organization }}. It was a pleasure to learn about "
+        "your current and upcoming projects{% if profile_given %}, and we hope you will find our company profile "
+        "useful{% endif %}.</p>"
+        "{% if discussion %}<p><b>Summary of our discussion:</b></p>{{ discussion }}{% endif %}"
+        "{% if projects %}<p><b>Projects discussed:</b></p>{% endif %}" + _MKT_PROJECTS +
+        "{% if interests %}<p><b>Products of interest:</b> {{ interests }}</p>{% endif %}"
+        "<p>We would be pleased to support your bids and project execution. Kindly share:</p><ul>"
+        "<li><b>material requisitions / bid packages</b> (datasheets, MTOs) for valves, piping, fittings, flanges, "
+        "gaskets, plates and instruments</li>"
+        "<li>your <b>vendor enlistment</b> requirements, so we are registered for your upcoming projects</li>"
+        "<li>end-client <b>approved vendor lists</b> where our principals' approval is needed</li></ul>"
+        "<p>At bid stage we provide budgetary offers, technical clarifications and deviation lists within "
+        "<b>48 hours</b>; at execution stage firm offers with complete documentation. Please send packages to "
+        '<a href="mailto:{{ rfq_email }}">{{ rfq_email }}</a> or reply to this email.</p>'
+        "<p>As partners of {{ principals }}, we supply genuine products with full traceability. Our e-profile and "
+        "line card are attached.</p>"
+        "<p>Thank you once again for your time. We look forward to working with {{ organization }}.</p>"
+        + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 1 - End User": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>Further to our meeting on {{ visit_date }}, I wanted to check whether there are "
+        "any current requirements we can quote for {{ organization }}. Even a short list of spares or consumables "
+        "is enough for us to start.</p>" + _MKT_RFQ + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 2 - End User": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>We keep ready stock of commonly used items such as gate, globe and check valves, "
+        "spiral wound and ring joint gaskets, flanges, fittings and steel plates, which helps a lot during "
+        "breakdowns.</p><p>If you share your fast-moving or critical spares list, we can propose a stock "
+        "arrangement or a rate contract for your plant, so your team gets material without waiting for long "
+        "procurement cycles.</p>" + _MKT_RFQ + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 3 - End User": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>As partners of {{ principals }}, we can offer direct-from-manufacturer pricing "
+        "with complete certification.</p><p>If we are not yet registered in your vendor list, please let me know "
+        "the registration process or forms and we will submit our documents right away. And if any purchase "
+        "requisition is open on your side, we would be glad to quote it.</p>" + _MKT_RFQ + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 4 - End User": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>As you plan {% if next_shutdown %}your shutdown on {{ next_shutdown }}"
+        "{% else %}your next shutdown or turnaround{% endif %}, now is a good time to finalise long-lead items "
+        "such as valves, gaskets and piping spares.</p><p>I will give you a call in the coming days to understand "
+        "your requirements. In the meantime, you can send any list to "
+        '<a href="mailto:{{ rfq_email }}">{{ rfq_email }}</a>.</p>' + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 1 - EPC": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>Further to our meeting on {{ visit_date }}, could you please share the material "
+        "requisitions or bid packages for " + _MKT_FIRST_PROJECT + "?</p>" + _MKT_PROJECTS + _MKT_RFQ + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 2 - EPC": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>I wanted to check whether the bid package for " + _MKT_FIRST_PROJECT + " has been "
+        "released. At bid stage we can support you with budgetary prices, technical clarifications and deviation "
+        "lists, so your proposal is complete and competitive.</p>" + _MKT_RFQ + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 3 - EPC": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>Our principals {{ principals }} are approved with many end clients. If your end "
+        "client requires approved-vendor-list documents or reference lists for your projects, we can provide them "
+        "promptly.</p><p>Please also let me know your vendor enlistment process, so we are registered before your "
+        "next tenders.</p>" + _MKT_RFQ + _MKT_CLOSE),
+    "IPSOL Visit - Follow-up 4 - EPC": (
+        "Re: Thank you for meeting us today",
+        "<p>{{ greeting }},</p><p>Checking in on your project pipeline: are there new projects at FEED or bidding "
+        "stage where we can support with valves, piping, gaskets, plates or instruments?</p><p>I will give you a "
+        "call in the coming days. Packages can be sent any time to "
+        '<a href="mailto:{{ rfq_email }}">{{ rfq_email }}</a>.</p>' + _MKT_CLOSE),
+}
+
+MARKETING_DEFAULTS = {"email_account": "Ahmad Ali Khan", "company": "IPSOL INTERNATIONAL (PRIVATE) LIMITED",
+                      "rfq_email": "sales@ipsol-intl.com", "follow_up_days": "3, 7, 14, 30", "send_hour": 10,
+                      "bulletin_hourly_limit": 40, "thank_you_end_user": "IPSOL Visit - Thank You - End User",
+                      "thank_you_epc": "IPSOL Visit - Thank You - EPC",
+                      "follow_up_prefix": "IPSOL Visit - Follow-up"}
+
+MARKETING_SHORTCUTS = [("Customer Visit", "New Visit Report", "New"), ("Customer Visit", "Customer Visits", "List"),
+                       ("Marketing Campaign", "Campaigns", "List"), ("Marketing Bulletin", "Bulletins", "List"),
+                       ("Outreach Account", "Outreach (new companies)", "List"),
+                       ("Marketing Settings", "Marketing Settings", "")]
+
+
+def ensure_marketing():
+    """Email templates, settings defaults (once) and the Marketing workspace."""
+    try:
+        for name, (subject, html) in MARKETING_TEMPLATES.items():
+            if not frappe.db.exists("Email Template", name):
+                frappe.get_doc({"doctype": "Email Template", "name": name, "subject": subject, "use_html": 1,
+                                "response_html": html}).insert(ignore_permissions=True)
+        if frappe.db.exists("DocType", "Marketing Settings") and not frappe.db.get_default("ipsol_marketing_defaults"):
+            for field, value in MARKETING_DEFAULTS.items():
+                if field == "email_account" and not frappe.db.exists("Email Account", value):
+                    continue
+                if field == "company" and not frappe.db.exists("Company", value):
+                    continue
+                if frappe.db.get_single_value("Marketing Settings", field) in (None, "", 0):
+                    frappe.db.set_single_value("Marketing Settings", field, value)
+            frappe.db.set_default("ipsol_marketing_defaults", "1")
+    except Exception:
+        frappe.log_error(title="IPSOL Comms setup step ensure_marketing failed")
+    try:
+        ensure_marketing_workspace()
+    except Exception:
+        frappe.log_error(title="IPSOL Comms setup step ensure_marketing_workspace failed")
+
+
+def ensure_marketing_workspace():
+    import json
+
+    if frappe.db.exists("Workspace", "Marketing"):
+        return
+    blocks = [{"id": "mkt-h", "type": "header",
+               "data": {"text": '<span class="h4"><b>Marketing Campaign</b></span>', "col": 12}}]
+    shortcuts = []
+    for i, (doctype, label, view) in enumerate(MARKETING_SHORTCUTS):
+        blocks.append({"id": f"mkt-s{i}", "type": "shortcut", "data": {"shortcut_name": label, "col": 3}})
+        row = {"type": "DocType", "link_to": doctype, "label": label}
+        if view:
+            row["doc_view"] = view
+        shortcuts.append(row)
+    frappe.get_doc({"doctype": "Workspace", "name": "Marketing", "label": "Marketing", "title": "Marketing",
+                    "module": "IPSOL Comms", "public": 1, "icon": "share", "content": json.dumps(blocks),
+                    "shortcuts": shortcuts}).insert(ignore_permissions=True)

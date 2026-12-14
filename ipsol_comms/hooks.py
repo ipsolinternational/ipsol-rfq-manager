@@ -23,14 +23,17 @@ _PARTY_ACC = "ipsol_comms.services.accounting.set_party_account"
 doc_events = {
     "Communication": {
         "after_insert": ["ipsol_comms.services.matching.capture_creation_email",
-                         "ipsol_comms.services.outreach.on_communication"],
+                         "ipsol_comms.services.outreach.on_communication",
+                         "ipsol_comms.services.marketing.on_communication"],
         "on_update": "ipsol_comms.services.matching.on_communication_change"
     },
     "Opportunity": {
         "before_insert": "ipsol_comms.services.intake.set_company_from_mailbox",
         "before_validate": f"{_CASE}.protect_case_fields",
         "after_insert": ["ipsol_comms.services.matching.remember_new_opportunity",
-                         f"{_CASE}.on_opportunity_insert"],
+                         f"{_CASE}.on_opportunity_insert",
+                         "ipsol_comms.services.marketing.on_opportunity_insert"],
+        "on_trash": "ipsol_comms.services.opportunity_cleanup.on_trash",
         "on_update": ["ipsol_comms.services.matching.on_opportunity_change",
                       f"{_CASE}.on_opportunity_update"],
     },
@@ -114,6 +117,10 @@ doctype_js = {
     "Outreach Settings": "public/js/outreach_settings.js",
     "IPSOL Accounting Import": "public/js/accounting_import.js",
     "IPSOL Supplier Import": "public/js/supplier_import.js",
+    "Marketing Campaign": "public/js/marketing_campaign.js",
+    "Customer Visit": "public/js/customer_visit.js",
+    "Marketing Bulletin": "public/js/marketing_bulletin.js",
+    "Marketing Settings": "public/js/marketing_settings.js",
 }
 doctype_list_js = {
     "Opportunity": "public/js/opportunity_list.js",
@@ -139,6 +146,7 @@ scheduler_events = {
         "0 18 * * 1-6": ["ipsol_comms.services.outreach.daily_summary"],
         "*/5 * * * *": [
             "ipsol_comms.services.outreach.send_due",
+            "ipsol_comms.services.marketing.send_bulletins",
             "ipsol_comms.services.dispatch.process_queue",
             "ipsol_comms.services.dispatch.reconcile_email_queue",
             "ipsol_comms.services.matching.backfill_recent",
@@ -146,6 +154,7 @@ scheduler_events = {
         ],
         "0 * * * *": [
             "ipsol_comms.services.dispatch.schedule_reminders",
+            "ipsol_comms.services.marketing.send_follow_ups",
         ],
     }
 }

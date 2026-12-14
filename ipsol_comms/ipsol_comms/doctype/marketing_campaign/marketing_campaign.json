@@ -1,0 +1,213 @@
+{
+ "name": "Marketing Campaign",
+ "autoname": "field:campaign_name",
+ "naming_rule": "By fieldname",
+ "title_field": "campaign_name",
+ "track_changes": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "search_fields": "status,start_date",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  }
+ ],
+ "fields": [
+  {
+   "fieldname": "campaign_name",
+   "label": "Campaign Name",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "unique": 1,
+   "description": "e.g. Dec-2026 Customer Visit Week"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Planned\nActive\nCompleted",
+   "default": "Active",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "start_date",
+   "label": "Start Date",
+   "fieldtype": "Date",
+   "default": "Today",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "end_date",
+   "label": "End Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "target_visits",
+   "label": "Target Visits",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "target_inquiries",
+   "label": "Target Inquiries",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "dashboard_section",
+   "label": "Dashboard",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "dashboard_html",
+   "label": "Dashboard",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "stats_section",
+   "label": "Totals (updated automatically)",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "total_visits",
+   "label": "Visits",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "end_user_visits",
+   "label": "End User Visits",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "epc_visits",
+   "label": "EPC Visits",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "persons_met",
+   "label": "Key Persons Met",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "emails_sent",
+   "label": "Thank-you Emails Sent",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "follow_ups_sent",
+   "label": "Follow-ups Sent",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "replies",
+   "label": "Replies",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "inquiries",
+   "label": "Inquiries Received",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "projects_found",
+   "label": "EPC Projects Found",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes_section",
+   "label": "Plan / Notes",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "objective",
+   "label": "Objective & Key Messages",
+   "fieldtype": "Text Editor"
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "engine": "InnoDB",
+ "modified": "2026-12-15 00:30:00.000000",
+ "field_order": [
+  "campaign_name",
+  "status",
+  "company",
+  "cb1",
+  "start_date",
+  "end_date",
+  "target_visits",
+  "target_inquiries",
+  "dashboard_section",
+  "dashboard_html",
+  "stats_section",
+  "total_visits",
+  "end_user_visits",
+  "epc_visits",
+  "persons_met",
+  "cb2",
+  "emails_sent",
+  "follow_ups_sent",
+  "replies",
+  "inquiries",
+  "projects_found",
+  "notes_section",
+  "objective"
+ ]
+}

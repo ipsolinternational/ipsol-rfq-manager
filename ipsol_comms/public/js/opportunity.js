@@ -42,6 +42,9 @@ function ipsolCaseExit(frm, status) {
 frappe.ui.form.on("Opportunity", {
     refresh(frm) {
         ipsolCaseProgress(frm);
+        if (!frm.is_new() && frappe.model.can_delete("Opportunity")) {
+            frm.add_custom_button(__("Delete Inquiry (duplicate)"), () => ipsolDeleteInquiry(frm), __("Case"));
+        }
         if (!frm.is_new()) {
             const status = frm.doc.custom_case_status;
             IPSOL_CASE_EXITS.forEach(s => {
@@ -102,3 +105,28 @@ frappe.realtime.on("ipsol_case_status", data => {
     if (frm && frm.doctype === "Opportunity" && frm.doc.name === data.opportunity && !frm.is_dirty())
         frm.reload_doc();
 });
+
+
+function ipsolDeleteInquiry(frm) {
+    frappe.call({method: "ipsol_comms.services.opportunity_cleanup.deletion_preview",
+        args: {opportunity: frm.doc.name}, freeze: true}).then(r => {
+        const p = r.message || {};
+        if ((p.blockers || []).length) {
+            frappe.msgprint({title: __("Cancel these first"), indicator: "red",
+                message: __("This inquiry has submitted orders / accounting documents:") + "<br>" + p.blockers.join("<br>")});
+            return;
+        }
+        const docs = Object.entries(p.documents || {}).map(([dt, names]) => `${dt}: ${names.join(", ")}`);
+        const lines = [
+            __("Case number: {0}", [p.case_no || "-"]),
+            __("Emails deleted: {0}", [p.emails || 0]) + (p.emails_kept ? " " + __("({0} kept: they also belong to another inquiry / RFQ)", [p.emails_kept]) : ""),
+        ].concat(docs.length ? [__("Also deleted (submitted ones are cancelled first):")].concat(docs) : []);
+        frappe.confirm(__("Permanently delete {0} and everything below? This cannot be undone.", [frm.doc.name])
+            + "<br><br>" + lines.join("<br>"), () =>
+            frappe.call({method: "frappe.client.delete", args: {doctype: "Opportunity", name: frm.doc.name},
+                freeze: true, freeze_message: __("Deleting...")}).then(() => {
+                frappe.show_alert({message: __("{0} deleted", [frm.doc.name]), indicator: "green"});
+                frappe.set_route("List", "Opportunity");
+            }));
+    });
+}

@@ -1,0 +1,145 @@
+{
+ "name": "Marketing Settings",
+ "issingle": 1,
+ "track_changes": 1,
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1
+  }
+ ],
+ "fields": [
+  {
+   "fieldname": "email_account",
+   "label": "Send From (Email Account)",
+   "fieldtype": "Link",
+   "options": "Email Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Default Company",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "cc_email",
+   "label": "CC on Thank-you Emails",
+   "fieldtype": "Data",
+   "options": "Email",
+   "description": "e.g. sales@ipsol-intl.com so the team sees every visit email"
+  },
+  {
+   "fieldname": "rfq_email",
+   "label": "RFQ Mailbox shown to customers",
+   "fieldtype": "Data",
+   "options": "Email",
+   "default": "sales@ipsol-intl.com"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "follow_up_days",
+   "label": "Follow-up Days after Thank-you",
+   "fieldtype": "Data",
+   "default": "3, 7, 14, 30"
+  },
+  {
+   "fieldname": "send_hour",
+   "label": "Send Follow-ups at (hour)",
+   "fieldtype": "Int",
+   "default": "10"
+  },
+  {
+   "fieldname": "bulletin_hourly_limit",
+   "label": "Bulletin Emails per Hour",
+   "fieldtype": "Int",
+   "default": "40"
+  },
+  {
+   "fieldname": "company_address",
+   "label": "Address in Bulletin Footer",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "files_section",
+   "label": "Attachments",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "profile_file",
+   "label": "Company Profile (PDF)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "line_card_file",
+   "label": "Line Card (PDF)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "templates_section",
+   "label": "Email Templates (Jinja, edit freely)",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "thank_you_end_user",
+   "label": "Thank-you: End User",
+   "fieldtype": "Link",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "thank_you_epc",
+   "label": "Thank-you: EPC",
+   "fieldtype": "Link",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "follow_up_prefix",
+   "label": "Follow-up Template Prefix",
+   "fieldtype": "Data",
+   "default": "IPSOL Visit - Follow-up",
+   "description": "Templates '<prefix> 1 - End User' ... '<prefix> 4 - EPC' are used"
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "engine": "InnoDB",
+ "modified": "2026-12-15 00:30:00.000000",
+ "field_order": [
+  "email_account",
+  "company",
+  "cc_email",
+  "rfq_email",
+  "cb1",
+  "follow_up_days",
+  "send_hour",
+  "bulletin_hourly_limit",
+  "company_address",
+  "files_section",
+  "profile_file",
+  "line_card_file",
+  "templates_section",
+  "thank_you_end_user",
+  "thank_you_epc",
+  "cb2",
+  "follow_up_prefix"
+ ]
+}
