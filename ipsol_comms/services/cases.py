@@ -338,6 +338,36 @@ def reopen_case(opportunity, reason=None):
 
 
 @frappe.whitelist()
+def link_quotation(opportunity, quotation):
+    """An offer already sent without its inquiry: attach the submitted Quotation to the
+    Opportunity (same customer and company), carry the case number, set the inquiry to
+    Quotation and recompute the case status."""
+    opp = _writable(opportunity)
+    qtn = frappe.get_doc("Quotation", quotation)
+    if not frappe.has_permission("Quotation", "write", doc=qtn):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    if qtn.docstatus == 2:
+        frappe.throw(f"{qtn.name} is cancelled.")
+    if qtn.get("opportunity") and qtn.opportunity != opp.name:
+        frappe.throw(f"{qtn.name} already belongs to {qtn.opportunity}.")
+    if qtn.party_name != opp.party_name or qtn.company != opp.company:
+        frappe.throw(f"{qtn.name} is for {qtn.party_name} ({qtn.company}), "
+                     f"the inquiry for {opp.party_name} ({opp.company}).")
+    case_no = opp.get("custom_case_no") or ensure_trade_file(opp)
+    qtn.db_set("opportunity", opp.name, update_modified=False)
+    meta = frappe.get_meta("Quotation")
+    if meta.has_field(DIM_FIELD) and not qtn.get(DIM_FIELD):
+        qtn.db_set(DIM_FIELD, case_no, update_modified=False)
+    if frappe.get_meta("Quotation Item").has_field(DIM_FIELD):
+        frappe.db.sql(f"update `tabQuotation Item` set `{DIM_FIELD}`=%s where parent=%s "
+                      f"and ifnull(`{DIM_FIELD}`, '')=''", (case_no, qtn.name))
+    if qtn.docstatus == 1 and opp.status not in ("Converted", "Closed", "Lost"):
+        opp.db_set("status", "Quotation", update_modified=True)
+    opp.add_comment("Comment", f"Quotation {qtn.name} linked to this inquiry.")
+    return recompute(opp.name, source=("Quotation", qtn.name), note=f"Linked {qtn.name}")
+
+
+@frappe.whitelist()
 def create_case_number(opportunity):
     return ensure_trade_file(_writable(opportunity))
 

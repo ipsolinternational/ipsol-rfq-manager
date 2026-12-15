@@ -46,6 +46,16 @@ frappe.ui.form.on("Opportunity", {
             frm.add_custom_button(__("Delete Inquiry (duplicate)"), () => ipsolDeleteInquiry(frm), __("Case"));
         }
         if (!frm.is_new()) {
+            frm.add_custom_button(__("Link Existing Quotation"), () => frappe.prompt(
+                {fieldname: "quotation", fieldtype: "Link", options: "Quotation", label: __("Quotation"), reqd: 1,
+                    get_query: () => ({filters: {party_name: frm.doc.party_name, company: frm.doc.company,
+                        docstatus: ["<", 2]}})},
+                v => frappe.call({method: "ipsol_comms.services.cases.link_quotation",
+                    args: {opportunity: frm.doc.name, quotation: v.quotation}, freeze: true})
+                    .then(() => frm.reload_doc()),
+                __("Link a quotation already sent"), __("Link")), __("Case"));
+        }
+        if (!frm.is_new()) {
             const status = frm.doc.custom_case_status;
             IPSOL_CASE_EXITS.forEach(s => {
                 if (status !== s) frm.add_custom_button(__(s === "On Hold" ? "Put On Hold" : "Mark " + s),

@@ -34,3 +34,11 @@ def test_hook_and_button_registered():
     assert '"on_trash": "ipsol_comms.services.opportunity_cleanup.on_trash"' in hooks
     js = (ROOT / "public" / "js" / "opportunity.js").read_text()
     assert "opportunity_cleanup.deletion_preview" in js and "frappe.client.delete" in js
+
+
+def test_link_existing_quotation_tool():
+    cases = (ROOT / "services" / "cases.py").read_text()
+    assert "def link_quotation(opportunity, quotation)" in cases
+    assert 'db_set("status", "Quotation"' in cases
+    js = (ROOT / "public" / "js" / "opportunity.js").read_text()
+    assert "cases.link_quotation" in js
