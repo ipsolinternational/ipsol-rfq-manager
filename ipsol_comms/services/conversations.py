@@ -165,6 +165,23 @@ def message(doctype, name, communication, supplier=None, section=None):
             "recipients": comm.recipients, "cc": comm.cc, "communication_date": comm.communication_date}
 
 
+def _with_copies(doctype, name, communications):
+    """Add the other stored copies of the same emails (same Message-ID) that are
+    linked to this document, so read / unread applies to the email, not to one
+    mailbox's copy of it."""
+    names = set(communications)
+    ids = {str(m or "").strip() for m in frappe.get_all("Communication",
+           filters={"name": ["in", list(names)]}, pluck="message_id", limit_page_length=0)} - {""}
+    if not ids:
+        return names
+    copies = frappe.get_all("Communication", filters={"message_id": ["in", list(ids)]},
+                            pluck="name", limit_page_length=0)
+    linked = frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": doctype,
+        "scope_name": name, "state": "Included", "communication": ["in", copies]},
+        pluck="communication", limit_page_length=0) if copies else []
+    return names | set(linked)
+
+
 @frappe.whitelist(methods=["POST"])
 def mark_seen(doctype, name, communications):
     safe_scope(doctype, name)
@@ -174,10 +191,12 @@ def mark_seen(doctype, name, communications):
     allowed = set(frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": doctype,
         "scope_name": name, "state": "Included", "communication": ["in", names]},
         pluck="communication", limit_page_length=0))
-    saved = 0
     for communication in set(names):
         if communication not in allowed:
             frappe.throw("Message not linked to this document", frappe.PermissionError)
+    names = _with_copies(doctype, name, names)
+    saved = 0
+    for communication in names:
         key = key_for(doctype, name, communication, frappe.session.user)
         if not frappe.db.exists("IPSOL Email Seen", key):
             frappe.get_doc({"doctype": "IPSOL Email Seen", "unique_key": key,
@@ -243,6 +262,8 @@ def mark_unseen(doctype, name, communication=None, communications=None):
     for item in set(names):
         if item not in allowed:
             frappe.throw("Message not linked to this document", frappe.PermissionError)
+    names = _with_copies(doctype, name, names)
+    for item in names:
         # Read state is shared by the team: unread again for everyone.
         for key in frappe.get_all("IPSOL Email Seen", filters={"scope_doctype": doctype,
                 "scope_name": name, "communication": item}, pluck="name", limit_page_length=0):

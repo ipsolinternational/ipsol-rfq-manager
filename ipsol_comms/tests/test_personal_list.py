@@ -14,10 +14,13 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
         create table docs(name text, modified int, visible int);
         insert into docs values ('A',2,1), ('B',1,1), ('C',3,1), ('private',4,0);
         create table Communication(name text, sent_or_received text, communication_medium text,
-            message_id text);
-        insert into Communication values ('a','Received','Email','mid-a'), ('b','Received','Email','mid-b'),
-            ('internal','Received','Email',null), ('sent','Sent','Email',null),
-            ('b-copy','Received','Email','mid-b');
+            message_id text, sender text);
+        insert into Communication values ('a','Received','Email','mid-a','buyer@client.com'),
+            ('b','Received','Email','mid-b','buyer@client.com'),
+            ('internal','Received','Email',null,'buyer@client.com'), ('sent','Sent','Email',null,'sales@ipsol-intl.com'),
+            ('b-copy','Received','Email','mid-b','Buyer <buyer@client.com>'),
+            ('our-forward','Received','Email','mid-f','Sales <sales@ipsol-intl.com>'),
+            ('a-copy','Received','Email','mid-a','buyer@client.com');
         create table "IPSOL Conversation Link"(scope_name text, scope_doctype text,
             communication text, state text, is_internal int);
         insert into "IPSOL Conversation Link" values
@@ -25,7 +28,8 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
             ('B','Opportunity','b','Included',0), ('B','Opportunity','b-copy','Included',0),
             ('C','Opportunity','internal','Included',1),
             ('C','Opportunity','sent','Included',0), ('C','Opportunity','a','Excluded',0),
-            ('private','Opportunity','a','Included',0);
+            ('private','Opportunity','a','Included',0),
+            ('A','Opportunity','our-forward','Included',0), ('A','Opportunity','a-copy','Included',0);
         create table "IPSOL Email Seen"(name text, user text, scope_name text,
             scope_doctype text, communication text);
         insert into "IPSOL Email Seen" values ('read-a','ahmad','A','Opportunity','a'),
@@ -49,10 +53,17 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
                            start=0, page_length=1, limit=0)
     def page():
         return db.execute(str(module.page_query(args))).fetchall()
+    def counts():
+        return dict(db.execute(str(module.counts_query("Opportunity"))).fetchall())
     # 'b' and 'b-copy' are one email stored by two mailboxes: counted once.
-    assert page() == [("B", 1)]
-    args.start = 1
-    assert page() == [("C", 0)]
+    # On A: 'a' was opened, so its unopened copy 'a-copy' (same Message-ID) is
+    # read too, and our own forward from sales@ is never unread.
+    assert counts() == {"B": 1, "private": 1}  # private: hidden by permissions in the list
+    # The list follows the chosen sort (modified desc): C, A, B.
+    args.page_length = 3
+    assert page() == [("C", 0), ("A", 0), ("B", 1)]
+    args.start, args.page_length = 1, 1
+    assert page() == [("A", 0)]
     args.filters = [["Opportunity", "custom_unread_emails", ">", 0]]
     args.order_by = "`tabOpportunity`.`modified` desc, `tabOpportunity`.`name` desc"
     args.start, args.page_length = 0, 20
@@ -63,9 +74,11 @@ def test_personal_counts_filter_sort_and_paging(monkeypatch):
     assert len(db.execute(str(module.page_query(args, count_only=True))).fetchall()) == 1
     # The "Unread emails (N)" button: Opportunities with unread email, and unread emails.
     assert db.execute(str(module.unread_total_query("Opportunity"))).fetchall() == [(1, 1)]
-    db.execute("alter table docs add column status text")
-    db.execute("update docs set status=case when name='A' then 'Open' else 'Closed' end")
-    args.filters = []
-    args.order_by = "`tabOpportunity`.`status_field` asc, `tabOpportunity`.`name` asc"
-    assert page() == [("B", 1), ("A", 0), ("C", 0)]
+    # Opening the other copy of B's email clears it as well.
+    db.execute("insert into \"IPSOL Email Seen\" values ('read-b','rafia','B','Opportunity','b-copy')")
+    assert counts() == {"private": 1}
+    # A new email from the customer raises the count again.
+    db.execute("insert into Communication values ('c-new','Received','Email','mid-new','buyer@client.com')")
+    db.execute("insert into \"IPSOL Conversation Link\" values ('C','Opportunity','c-new','Included',0)")
+    assert counts() == {"C": 1, "private": 1}
     db.close()

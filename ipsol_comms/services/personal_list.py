@@ -13,24 +13,54 @@ COMPARISONS = {"=": operator.eq, "!=": operator.ne, ">": operator.gt,
                ">=": operator.ge, "<": operator.lt, "<=": operator.le}
 
 
+def internal_sender_patterns():
+    """LIKE patterns for senders that are our own team (company domains, extra
+    configured domains/addresses and staff logins). Their emails are never
+    unread: the conversation shows them as "from us" and never marks them."""
+    try:
+        from ipsol_comms.services.common import INTERNAL_DOMAINS, _configured_internal
+        domains, addresses = _configured_internal()
+    except Exception:
+        INTERNAL_DOMAINS, domains, addresses = ("ipsol-intl.com", "ngt-fzco.ae"), (), ()
+    patterns = ["%@" + d + "%" for d in sorted(set(INTERNAL_DOMAINS) | set(domains))]
+    patterns += ["%" + a + "%" for a in sorted(addresses)]
+    return patterns
+
+
+def message_key(mail):
+    """One key per real email: the Message-ID, else the Communication name."""
+    from frappe.query_builder.functions import Coalesce, NullIf
+    return Coalesce(NullIf(mail.message_id, ""), mail.name)
+
+
 def counts_query(doctype):
-    from frappe.query_builder.functions import Coalesce, Count
+    from frappe.query_builder.functions import Count
 
     link = frappe.qb.DocType("IPSOL Conversation Link")
     mail = frappe.qb.DocType("Communication")
     seen = frappe.qb.DocType("IPSOL Email Seen")
-    return (frappe.qb.from_(link)
+    seen_mail = frappe.qb.DocType("Communication").as_("seen_mail")
+    # An email is read when ANY stored copy of it was opened. One email that
+    # reached two company mailboxes is stored twice; the conversation shows
+    # one copy, so opening it must clear both (matched by Message-ID).
+    read = (frappe.qb.from_(seen).join(seen_mail).on(seen_mail.name == seen.communication)
+            .where(seen.scope_doctype == doctype)
+            .select(seen.scope_name, message_key(seen_mail).as_("mkey")).distinct()).as_("read_keys")
+    key = message_key(mail)
+    query = (frappe.qb.from_(link)
             .join(mail).on(mail.name == link.communication)
-            .left_join(seen).on((seen.communication == link.communication)
-                                & (seen.scope_doctype == link.scope_doctype)
-                                & (seen.scope_name == link.scope_name))
+            .left_join(read).on((read.scope_name == link.scope_name) & (read.mkey == key))
             .where((link.scope_doctype == doctype) & (link.state == "Included")
                    & (link.is_internal == 0) & (mail.sent_or_received == "Received")
-                   & (mail.communication_medium == "Email") & seen.name.isnull())
-            .groupby(link.scope_name)
-            # One email received by two company mailboxes is stored twice;
-            # count it once by Message-ID.
-            .select(link.scope_name, Count(Coalesce(mail.message_id, mail.name)).distinct().as_("unread")))
+                   & (mail.communication_medium == "Email") & read.mkey.isnull()))
+    # Emails from our own team (forwards, copies to a company mailbox) are
+    # never shown as unread in the conversation, so never count them here.
+    from frappe.query_builder.functions import Coalesce
+    sender = Coalesce(mail.sender, "")
+    for pattern in internal_sender_patterns():
+        query = query.where(sender.not_like(pattern))
+    return (query.groupby(link.scope_name)
+            .select(link.scope_name, Count(key).distinct().as_("unread")))
 
 
 def apply_counts(doctype, rows):
