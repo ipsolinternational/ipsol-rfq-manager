@@ -141,7 +141,7 @@ scheduler_events = {
               "ipsol_comms.services.accounting.daily_indent_refresh",
               "ipsol_comms.services.actions.close_paid_cases",
               "ipsol_comms.services.landed_cost.daily_actuals",
-              "ipsol_comms.services.maintenance.prune"],
+              "ipsol_comms.services.maintenance.daily"],
     "cron": {
         "0 8 * * *": ["ipsol_comms.services.actions.daily_digest"],
         "0 18 * * 1-6": ["ipsol_comms.services.outreach.daily_summary"],

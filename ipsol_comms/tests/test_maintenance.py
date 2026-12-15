@@ -28,4 +28,11 @@ def test_prune_keeps_audit_and_unimported_mail():
         assert kept not in SRC.split("KEEP_DAYS =")[1].split("\n")[0]
     assert 'frappe.only_for("System Manager")' in SRC
     hooks = (ROOT / "hooks.py").read_text()
-    assert "ipsol_comms.services.maintenance.prune" in hooks
+    assert "ipsol_comms.services.maintenance.daily" in hooks
+
+
+def test_size_guard_and_recycle_bin():
+    assert 'frappe.db.delete("Deleted Document", {"deleted_doctype": ["in", list(LOG_DOCTYPES)]})' in SRC
+    assert "LIMIT_MB = 700" in SRC and "OPTIMIZE TABLE" in SRC
+    # Logs are removed with frappe.db.delete, which skips the recycle bin.
+    assert "delete_doc(" not in SRC
