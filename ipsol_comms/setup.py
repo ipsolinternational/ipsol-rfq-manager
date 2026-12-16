@@ -1046,9 +1046,9 @@ _MKT_FIRST_PROJECT = "{% if projects %}{{ projects[0].project_name }}{% else %}y
 
 MARKETING_TEMPLATES = {
     "IPSOL Visit - Thank You - End User": (
-        "Thank you for meeting us today - {{ brand }} | {{ organization }}",
+        "Thank you for meeting us - {{ brand }} | {{ organization }}",
         "<p>{{ greeting }},</p>"
-        "<p>Thank you for taking the time to meet us today at {{ organization }}. It was a pleasure to learn about "
+        "<p>Thank you for taking the time to meet with us at {{ organization }}. It was a pleasure to learn about "
         "your plant operations and maintenance priorities{% if profile_given %}, and we hope you will find our "
         "company profile useful{% endif %}.</p>"
         "{% if discussion %}<p><b>Summary of our discussion:</b></p>{{ discussion }}{% endif %}"
@@ -1061,14 +1061,14 @@ MARKETING_TEMPLATES = {
         "<li>requirements for your {% if next_shutdown %}shutdown on <b>{{ next_shutdown }}</b>"
         "{% else %}next shutdown / turnaround{% endif %}</li></ul>"
         + _MKT_RFQ +
-        "<p>For breakdowns we support urgent deliveries from ready stock. As partners of {{ principals }}, we supply "
+        "<p>For breakdowns we support urgent deliveries from ready stock. As authorised partners of leading EU and US manufacturers, we supply "
         "genuine products with full traceability (EN 10204 3.1 certificates). Our e-profile and line card are "
         "attached for your team.</p>"
         "<p>Thank you once again for your time. We look forward to supporting {{ organization }}.</p>" + _MKT_CLOSE),
     "IPSOL Visit - Thank You - EPC": (
-        "Thank you for meeting us today - {{ brand }} | {{ organization }}",
+        "Thank you for meeting us - {{ brand }} | {{ organization }}",
         "<p>{{ greeting }},</p>"
-        "<p>Thank you for taking the time to meet us today at {{ organization }}. It was a pleasure to learn about "
+        "<p>Thank you for taking the time to meet with us at {{ organization }}. It was a pleasure to learn about "
         "your current and upcoming projects{% if profile_given %}, and we hope you will find our company profile "
         "useful{% endif %}.</p>"
         "{% if discussion %}<p><b>Summary of our discussion:</b></p>{{ discussion }}{% endif %}"
@@ -1078,56 +1078,56 @@ MARKETING_TEMPLATES = {
         "<li><b>material requisitions / bid packages</b> (datasheets, MTOs) for valves, piping, fittings, flanges, "
         "gaskets, plates and instruments</li>"
         "<li>your <b>vendor enlistment</b> requirements, so we are registered for your upcoming projects</li>"
-        "<li>end-client <b>approved vendor lists</b> where our principals' approval is needed</li></ul>"
+        "<li>end-client <b>approved vendor lists</b> where manufacturer approval is needed</li></ul>"
         "<p>At bid stage we provide budgetary offers, technical clarifications and deviation lists within "
         "<b>48 hours</b>; at execution stage firm offers with complete documentation. Please send packages to "
         '<a href="mailto:{{ rfq_email }}">{{ rfq_email }}</a> or reply to this email.</p>'
-        "<p>As partners of {{ principals }}, we supply genuine products with full traceability. Our e-profile and "
+        "<p>As authorised partners of leading EU and US manufacturers, we supply genuine products with full traceability. Our e-profile and "
         "line card are attached.</p>"
         "<p>Thank you once again for your time. We look forward to working with {{ organization }}.</p>"
         + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 1 - End User": (
-        "Re: Thank you for meeting us today",
-        "<p>{{ greeting }},</p><p>Further to our meeting on {{ visit_date }}, I wanted to check whether there are "
+        "Re: Thank you for meeting us",
+        "<p>{{ greeting }},</p><p>Further to our meeting, I wanted to check whether there are "
         "any current requirements we can quote for {{ organization }}. Even a short list of spares or consumables "
         "is enough for us to start.</p>" + _MKT_RFQ + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 2 - End User": (
-        "Re: Thank you for meeting us today",
+        "Re: Thank you for meeting us",
         "<p>{{ greeting }},</p><p>We keep ready stock of commonly used items such as gate, globe and check valves, "
         "spiral wound and ring joint gaskets, flanges, fittings and steel plates, which helps a lot during "
         "breakdowns.</p><p>If you share your fast-moving or critical spares list, we can propose a stock "
         "arrangement or a rate contract for your plant, so your team gets material without waiting for long "
         "procurement cycles.</p>" + _MKT_RFQ + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 3 - End User": (
-        "Re: Thank you for meeting us today",
-        "<p>{{ greeting }},</p><p>As partners of {{ principals }}, we can offer direct-from-manufacturer pricing "
+        "Re: Thank you for meeting us",
+        "<p>{{ greeting }},</p><p>As authorised partners of leading EU and US manufacturers, we can offer direct-from-manufacturer pricing "
         "with complete certification.</p><p>If we are not yet registered in your vendor list, please let me know "
         "the registration process or forms and we will submit our documents right away. And if any purchase "
         "requisition is open on your side, we would be glad to quote it.</p>" + _MKT_RFQ + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 4 - End User": (
-        "Re: Thank you for meeting us today",
+        "Re: Thank you for meeting us",
         "<p>{{ greeting }},</p><p>As you plan {% if next_shutdown %}your shutdown on {{ next_shutdown }}"
         "{% else %}your next shutdown or turnaround{% endif %}, now is a good time to finalise long-lead items "
         "such as valves, gaskets and piping spares.</p><p>I will give you a call in the coming days to understand "
         "your requirements. In the meantime, you can send any list to "
         '<a href="mailto:{{ rfq_email }}">{{ rfq_email }}</a>.</p>' + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 1 - EPC": (
-        "Re: Thank you for meeting us today",
-        "<p>{{ greeting }},</p><p>Further to our meeting on {{ visit_date }}, could you please share the material "
+        "Re: Thank you for meeting us",
+        "<p>{{ greeting }},</p><p>Further to our meeting, could you please share the material "
         "requisitions or bid packages for " + _MKT_FIRST_PROJECT + "?</p>" + _MKT_PROJECTS + _MKT_RFQ + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 2 - EPC": (
-        "Re: Thank you for meeting us today",
+        "Re: Thank you for meeting us",
         "<p>{{ greeting }},</p><p>I wanted to check whether the bid package for " + _MKT_FIRST_PROJECT + " has been "
         "released. At bid stage we can support you with budgetary prices, technical clarifications and deviation "
         "lists, so your proposal is complete and competitive.</p>" + _MKT_RFQ + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 3 - EPC": (
-        "Re: Thank you for meeting us today",
-        "<p>{{ greeting }},</p><p>Our principals {{ principals }} are approved with many end clients. If your end "
+        "Re: Thank you for meeting us",
+        "<p>{{ greeting }},</p><p>Our principal manufacturers are approved with many end clients. If your end "
         "client requires approved-vendor-list documents or reference lists for your projects, we can provide them "
         "promptly.</p><p>Please also let me know your vendor enlistment process, so we are registered before your "
         "next tenders.</p>" + _MKT_RFQ + _MKT_CLOSE),
     "IPSOL Visit - Follow-up 4 - EPC": (
-        "Re: Thank you for meeting us today",
+        "Re: Thank you for meeting us",
         "<p>{{ greeting }},</p><p>Checking in on your project pipeline: are there new projects at FEED or bidding "
         "stage where we can support with valves, piping, gaskets, plates or instruments?</p><p>I will give you a "
         "call in the coming days. Packages can be sent any time to "
