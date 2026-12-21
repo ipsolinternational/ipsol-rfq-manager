@@ -568,6 +568,8 @@ def send_conversation(doctype, name, sender, to, subject, body_html,
     for email in tos + ccs:
         validate_email_address(email, throw=True)
     if doctype == "Request for Quotation":
+        from ipsol_comms.services.confidentiality import check_supplier_email
+        check_supplier_email(doc, subject, body_html)
         if supplier not in [x.supplier for x in doc.suppliers]:
             frappe.throw("Choose a supplier belonging to this RFQ.")
         # A supplier tile must never silently reply to other RFQ recipients.

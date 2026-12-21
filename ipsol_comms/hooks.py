@@ -44,6 +44,7 @@ doc_events = {
         "on_update": "ipsol_comms.services.matching.on_rfq_change",
         "on_update_after_submit": ["ipsol_comms.services.matching.on_rfq_change",
                                    f"{_CASE}.on_document_event"],
+        "before_submit": "ipsol_comms.services.confidentiality.check_rfq",
         "on_submit": f"{_CASE}.on_document_event",
         "on_cancel": f"{_CASE}.on_document_event",
     },
