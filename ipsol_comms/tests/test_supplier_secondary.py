@@ -60,3 +60,10 @@ def test_apollo_candidates_round_trip():
     assert lines == ["Acme Co | acme.cn | China | Pipes Suppliers; Flanges Suppliers"]
     r = m.parse_candidates("\n".join(lines))[0]
     assert r["primary_group"] == "Pipes Suppliers" and r["secondary_groups"] == ["Flanges Suppliers"]
+
+
+def test_regions_expand_and_dedupe():
+    m = _load("sup_r", "services/suppliers.py")
+    c = m.region_countries(["China", "Far East"], ["Pakistan", "China"])
+    assert c[0] == "China" and c.count("China") == 1 and "Japan" in c and c[-1] == "Pakistan"
+    assert "United States" in m.region_countries(["USA & Canada"])
