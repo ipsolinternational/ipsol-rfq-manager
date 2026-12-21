@@ -74,16 +74,18 @@ frappe.ui.form.on("Request for Quotation", {
     }
 });
 
-function ipsolFetchSuppliers(frm) {
+async function ipsolFetchSuppliers(frm) {
     if (frm.is_new()) { frappe.msgprint(__("Save the RFQ draft before selecting suppliers.")); return; }
     if (frm.doc.docstatus !== 0) { frappe.msgprint(__("Supplier selection is available on draft RFQs.")); return; }
+    const regionPicks = await window.ipsolComms.call("suppliers.regions", {});
     const dlg = new frappe.ui.Dialog({title:__("Find Suppliers by Multiple Product Groups"),size:"large",
         fields:[
             {fieldtype:"HTML",fieldname:"scope_hint",options:"<p class='text-muted'>Select product groups, then regions and/or single countries (e.g. Europe + China + USA & Canada). Suppliers whose primary or secondary group matches and who are in any chosen region/country are added, without duplicates. Leave regions and countries empty for all countries.</p>"},
             {fieldtype:"MultiSelectList",fieldname:"groups",label:__("Supplier Groups — max 11"),reqd:1,
                 get_data:q=>frappe.db.get_link_options("Supplier Group",q)},
-            {fieldtype:"MultiSelectList",fieldname:"regions",label:__("Pick Regions — max 3 (e.g. Europe + China + USA & Canada)"),
-                get_data:()=>["Europe","USA & Canada","China","Far East","GCC / Middle East","Turkey","South Asia"].map(r=>({value:r,description:""}))},
+            {fieldtype:"MultiSelectList",fieldname:"regions",label:__("Pick Regions — max 3 (continent, sub-region, China only, GCC only, or Whole World)"),
+                get_data:q=>(regionPicks||[]).filter(r=>!q||r.toLowerCase().includes(String(q).toLowerCase())).map(r=>({value:r,description:""}))},
+            {fieldtype:"Check",fieldname:"include_unknown_country",label:__("Also include suppliers with no country recorded"),default:1},
             {fieldtype:"MultiSelectList",fieldname:"countries",label:__("Single countries (optional, added to regions)"),
                 get_data:q=>frappe.db.get_link_options("Country",q)},
             {fieldtype:"Select",fieldname:"business_type",label:__("Business Classification"),
@@ -104,7 +106,8 @@ function ipsolFetchSuppliers(frm) {
             const made=[];
             for(const g of groups){
                 made.push(await window.ipsolComms.call("suppliers.request_lookup",{rfq:frm.doc.name,group:g,
-                    countries:JSON.stringify(countries),regions:JSON.stringify(regions),wanted:v.wanted||30}));
+                    countries:JSON.stringify(countries),regions:JSON.stringify(regions),wanted:v.wanted||30,
+                    include_unknown_country:v.include_unknown_country?1:0}));
             }
             dlg.hide();
             frappe.msgprint(__("Request sent to the office PC ({0}). New suppliers with emails will appear in ERPNext; then use Find Suppliers again.",[made.join(", ")]));
@@ -123,7 +126,7 @@ function ipsolFetchSuppliers(frm) {
                 const data=await window.ipsolComms.call("suppliers.fetch_suppliers",{rfq:frm.doc.name,
                     groups:JSON.stringify(groups),countries:JSON.stringify(countries),
                     business_type:v.business_type,verification:v.verification,with_email_only:v.with_email_only?1:0,
-                    regions:JSON.stringify(regions)});
+                    regions:JSON.stringify(regions),include_unknown_country:v.include_unknown_country?1:0});
                 const known=new Set((frm.doc.suppliers||[]).map(x=>x.supplier));
                 let added=0;
                 for(const s of data){

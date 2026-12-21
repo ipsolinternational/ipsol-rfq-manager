@@ -6,19 +6,7 @@ from frappe.utils import cint, validate_email_address
 from ipsol_comms.services.common import safe_scope
 
 
-REGIONS = {
-    "Europe": ["Germany", "Italy", "France", "Spain", "United Kingdom", "Netherlands", "Belgium", "Austria",
-               "Switzerland", "Sweden", "Norway", "Denmark", "Finland", "Poland", "Czech Republic", "Slovakia",
-               "Hungary", "Romania", "Portugal", "Ireland", "Greece", "Slovenia", "Croatia", "Bulgaria",
-               "Luxembourg", "Estonia", "Latvia", "Lithuania"],
-    "USA & Canada": ["United States", "Canada"],
-    "China": ["China", "Hong Kong"],
-    "Far East": ["China", "Hong Kong", "Taiwan", "Japan", "Korea, Republic of", "Singapore", "Malaysia",
-                 "Thailand", "Vietnam", "Indonesia"],
-    "GCC / Middle East": ["United Arab Emirates", "Saudi Arabia", "Qatar", "Kuwait", "Oman", "Bahrain"],
-    "Turkey": ["Turkey"],
-    "South Asia": ["India", "Pakistan", "Sri Lanka", "Bangladesh"],
-}
+from ipsol_comms.services.regions import all_picks, countries_of
 
 
 MAX_REGIONS = 3
@@ -30,14 +18,14 @@ def region_countries(regions, countries=None):
         frappe.throw(f"Pick a maximum of {MAX_REGIONS} regions for one RFQ.")
     out = []
     for r in regions or []:
-        out += REGIONS.get(r, [])
+        out += countries_of(r)
     out += [c for c in countries or [] if c]
     return list(dict.fromkeys(out))
 
 
 @frappe.whitelist()
 def regions():
-    return REGIONS
+    return all_picks()
 
 
 RESPONSE_STATUSES = (
@@ -117,7 +105,7 @@ def validate_supplier(doc, method=None):
 
 @frappe.whitelist()
 def fetch_suppliers(rfq, groups, countries=None, business_type=None, verification=None, with_email_only=1,
-                    regions=None):
+                    regions=None, include_unknown_country=1):
     doc = safe_scope("Request for Quotation", rfq, "write")
     groups = frappe.parse_json(groups)
     countries = region_countries(frappe.parse_json(regions or "[]"), frappe.parse_json(countries or "[]"))
@@ -125,10 +113,10 @@ def fetch_suppliers(rfq, groups, countries=None, business_type=None, verificatio
             any(not isinstance(g, str) or not g.strip() for g in groups) or
             len(groups) != len(set(groups))):
         frappe.throw("Select up to 11 unique Supplier Groups (primary plus 10 additional).")
-    if (not isinstance(countries, list) or len(countries) > 80 or
+    if (not isinstance(countries, list) or len(countries) > 260 or
             any(not isinstance(c, str) or not c.strip() for c in countries) or
             len(countries) != len(set(countries))):
-        frappe.throw("Choose up to 80 unique countries.")
+        frappe.throw("Choose up to 260 unique countries.")
     for group in groups:
         if not frappe.db.exists("Supplier Group", group):
             frappe.throw("Invalid Supplier Group: " + group)
@@ -137,7 +125,8 @@ def fetch_suppliers(rfq, groups, countries=None, business_type=None, verificatio
             frappe.throw("Invalid Country: " + country)
     filters = {"disabled": 0, "prevent_rfqs": 0}
     if countries:
-        filters["country"] = ["in", countries]
+        # suppliers with no country recorded can be anywhere: include them unless switched off
+        filters["country"] = ["in", countries + ([""] if cint(include_unknown_country) else [])]
     if business_type:
         filters["custom_ipsol_business_classification"] = business_type
     if verification:
@@ -336,14 +325,14 @@ def supplier_classification(rfq, supplier):
 
 
 @frappe.whitelist(methods=["POST"])
-def request_lookup(rfq, group, countries=None, wanted=30, regions=None):
+def request_lookup(rfq, group, countries=None, wanted=30, regions=None, include_unknown_country=1):
     """Ask the IPSOL Email Finder on the office PC to find more suppliers with emails.
     Each chosen region gets its own request (its own quota), e.g. 30 Europe + 30 China + 30 USA."""
     doc = safe_scope("Request for Quotation", rfq, "write")
     if not frappe.db.exists("Supplier Group", group):
         frappe.throw("Invalid Supplier Group: " + group)
     singles = [c for c in (frappe.parse_json(countries or "[]") or []) if frappe.db.exists("Country", c)]
-    chosen = [r for r in frappe.parse_json(regions or "[]") or [] if r in REGIONS]
+    chosen = [r for r in frappe.parse_json(regions or "[]") or [] if countries_of(r)]
     region_countries(chosen)                       # enforces the 3-region limit
     scopes = [region_countries([r]) for r in chosen]
     if singles or not scopes:
@@ -352,6 +341,7 @@ def request_lookup(rfq, group, countries=None, wanted=30, regions=None):
     for scope in scopes:
         lookup = frappe.get_doc({"doctype": "IPSOL Supplier Lookup", "supplier_group": group,
                                  "countries": ", ".join(scope), "wanted": max(1, min(cint(wanted) or 30, 200)),
+                                 "include_unknown_country": cint(include_unknown_country),
                                  "request_for_quotation": doc.name, "opportunity": doc.get("opportunity")})
         lookup.insert(ignore_permissions=True)
         names.append(lookup.name)

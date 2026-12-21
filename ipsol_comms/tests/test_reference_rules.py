@@ -63,7 +63,7 @@ def test_existing_reference_fields_and_rfq_background_hooks_present():
 def test_multigroup_and_countries_limits():
     source = (ROOT / "ipsol_comms" / "services" / "suppliers.py").read_text()
     assert "len(groups) > 11" in source
-    assert "len(countries) > 80" in source
+    assert "len(countries) > 260" in source
     assert "len(groups) != len(set(groups))" in source
 
 

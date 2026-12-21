@@ -58,7 +58,7 @@ def next_request(worker=None):
     doc.db_set({"status": "Running", "worker": (worker or "")[:140], "message": f"Started {now()}"}, commit=True)
     return {"name": doc.name, "supplier_group": doc.supplier_group, "wanted": doc.wanted or 30,
             "countries": [c.strip() for c in (doc.countries or "").split(",") if c.strip()],
-            "keywords": doc.keywords or ""}
+            "keywords": doc.keywords or "", "include_unknown_country": doc.get("include_unknown_country") or 0}
 
 
 @frappe.whitelist()
