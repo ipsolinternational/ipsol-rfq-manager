@@ -12,7 +12,7 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "title_field": "supplier_group",
- "modified": "2026-12-21 22:00:00.000000",
+ "modified": "2026-12-21 22:10:00.000000",
  "field_order": [
   "supplier_group",
   "countries",
@@ -27,7 +27,12 @@
   "sites_checked",
   "worker",
   "result_suppliers",
-  "message"
+  "message",
+  "sb_apollo",
+  "apollo_status",
+  "apollo_count",
+  "apollo_found",
+  "apollo_candidates"
  ],
  "fields": [
   {
@@ -113,6 +118,37 @@
    "fieldname": "message",
    "fieldtype": "Small Text",
    "label": "Message",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sb_apollo",
+   "fieldtype": "Section Break",
+   "label": "Apollo (websites with no email)"
+  },
+  {
+   "fieldname": "apollo_status",
+   "fieldtype": "Select",
+   "label": "Apollo Lookup",
+   "options": "\nAwaiting Approval\nApproved\nRunning\nDone",
+   "in_list_view": 1,
+   "description": "Set to Approved to let the office PC look these companies up in Apollo (about 1 Apollo credit per email found)."
+  },
+  {
+   "fieldname": "apollo_count",
+   "fieldtype": "Int",
+   "label": "Companies without email on website",
+   "read_only": 1
+  },
+  {
+   "fieldname": "apollo_found",
+   "fieldtype": "Int",
+   "label": "Emails found in Apollo",
+   "read_only": 1
+  },
+  {
+   "fieldname": "apollo_candidates",
+   "fieldtype": "Long Text",
+   "label": "Companies (name | website | country)",
    "read_only": 1
   }
  ],

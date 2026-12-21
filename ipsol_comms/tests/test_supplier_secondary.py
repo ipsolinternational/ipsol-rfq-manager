@@ -50,3 +50,13 @@ def test_import_reads_secondary_columns_and_email():
     r = m.parse_rows(csv.encode())[0]
     assert r["supplier_group"] == "Flanges Suppliers" and r["additional_groups"] == ["Pipes Suppliers"]
     assert r["email"] == "sales@acme.com"
+
+
+def test_apollo_candidates_round_trip():
+    m = _load("look_t2", "services/supplier_lookup.py")
+    lines = m.candidate_lines([{"supplier_name": "Acme  Co", "website": "acme.cn", "country": "China",
+                                "primary_group": "Pipes Suppliers", "secondary_groups": ["Flanges Suppliers"]},
+                               {"supplier_name": "No site", "website": ""}])
+    assert lines == ["Acme Co | acme.cn | China | Pipes Suppliers; Flanges Suppliers"]
+    r = m.parse_candidates("\n".join(lines))[0]
+    assert r["primary_group"] == "Pipes Suppliers" and r["secondary_groups"] == ["Flanges Suppliers"]

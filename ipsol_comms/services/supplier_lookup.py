@@ -123,12 +123,66 @@ def upload(suppliers, lookup=None):
     return {"suppliers": out, "problems": problems[:50]}
 
 
+def candidate_lines(rows):
+    """Pure: companies without a website email -> 'name | website | country | groups' lines."""
+    out = []
+    for r in rows or []:
+        name = " ".join((r.get("supplier_name") or "").split())
+        if name and r.get("website"):
+            groups = [r.get("primary_group") or ""] + list(r.get("secondary_groups") or [])
+            out.append(" | ".join([name, r["website"].strip(), (r.get("country") or "").strip(),
+                                   "; ".join(g for g in groups if g)]))
+    return out[:500]
+
+
+def parse_candidates(text):
+    """Pure: inverse of candidate_lines."""
+    rows = []
+    for line in (text or "").splitlines():
+        parts = [p.strip() for p in line.split(" | ")]
+        if len(parts) >= 2 and parts[0] and parts[1]:
+            groups = [g for g in (parts[3] if len(parts) > 3 else "").split("; ") if g]
+            rows.append({"supplier_name": parts[0], "website": parts[1],
+                         "country": parts[2] if len(parts) > 2 else "",
+                         "primary_group": groups[0] if groups else "", "secondary_groups": groups[1:]})
+    return rows
+
+
 @frappe.whitelist()
-def finish(lookup, suppliers=None, sites_checked=0, message=None, failed=0):
+def finish(lookup, suppliers=None, sites_checked=0, message=None, failed=0, no_email=None):
+    _allowed()
+    names = [s for s in (frappe.parse_json(suppliers) or []) if s]
+    lines = candidate_lines(frappe.parse_json(no_email) or [])
+    doc = frappe.get_doc("IPSOL Supplier Lookup", lookup)
+    values = {"status": "Failed" if int(failed or 0) and not lines else "Done", "suppliers_added": len(names),
+              "sites_checked": int(sites_checked or 0), "result_suppliers": "\n".join(names),
+              "message": (message or f"Finished {now()}")[:500]}
+    if lines:
+        values.update(apollo_status="Awaiting Approval", apollo_count=len(lines), apollo_candidates="\n".join(lines))
+    doc.db_set(values, commit=True)
+    return doc.name
+
+
+@frappe.whitelist()
+def next_apollo(worker=None):
+    """The oldest lookup whose Apollo search the user approved, marked Running."""
+    _allowed()
+    name = frappe.db.get_value("IPSOL Supplier Lookup", {"apollo_status": "Approved"}, "name", order_by="modified asc")
+    if not name:
+        return None
+    doc = frappe.get_doc("IPSOL Supplier Lookup", name)
+    doc.db_set({"apollo_status": "Running", "worker": (worker or "")[:140]}, commit=True)
+    return {"name": doc.name, "supplier_group": doc.supplier_group, "companies": parse_candidates(doc.apollo_candidates)}
+
+
+@frappe.whitelist()
+def finish_apollo(lookup, suppliers=None, message=None):
     _allowed()
     names = [s for s in (frappe.parse_json(suppliers) or []) if s]
     doc = frappe.get_doc("IPSOL Supplier Lookup", lookup)
-    doc.db_set({"status": "Failed" if int(failed or 0) else "Done", "suppliers_added": len(names),
-                "sites_checked": int(sites_checked or 0), "result_suppliers": "\n".join(names),
-                "message": (message or f"Finished {now()}")[:500]}, commit=True)
+    old = [n for n in (doc.result_suppliers or "").splitlines() if n]
+    doc.db_set({"apollo_status": "Done", "apollo_found": len(names),
+                "suppliers_added": len(set(old) | set(names)),
+                "result_suppliers": "\n".join(dict.fromkeys(old + names)),
+                "message": ((doc.message or "") + f"\nApollo: {message or len(names)}")[:500]}, commit=True)
     return doc.name
