@@ -82,7 +82,7 @@ function ipsolFetchSuppliers(frm) {
             {fieldtype:"HTML",fieldname:"scope_hint",options:"<p class='text-muted'>Select product groups, then regions and/or single countries (e.g. Europe + China + USA & Canada). Suppliers whose primary or secondary group matches and who are in any chosen region/country are added, without duplicates. Leave regions and countries empty for all countries.</p>"},
             {fieldtype:"MultiSelectList",fieldname:"groups",label:__("Supplier Groups — max 11"),reqd:1,
                 get_data:q=>frappe.db.get_link_options("Supplier Group",q)},
-            {fieldtype:"MultiSelectList",fieldname:"regions",label:__("Regions (e.g. Europe + China + USA & Canada)"),
+            {fieldtype:"MultiSelectList",fieldname:"regions",label:__("Pick Regions — max 3 (e.g. Europe + China + USA & Canada)"),
                 get_data:()=>["Europe","USA & Canada","China","Far East","GCC / Middle East","Turkey","South Asia"].map(r=>({value:r,description:""}))},
             {fieldtype:"MultiSelectList",fieldname:"countries",label:__("Single countries (optional, added to regions)"),
                 get_data:q=>frappe.db.get_link_options("Country",q)},
@@ -100,6 +100,7 @@ function ipsolFetchSuppliers(frm) {
             const countries=(v.countries||[]).map(x=>typeof x==="object"?x.value:x);
             const regions=(v.regions||[]).map(x=>typeof x==="object"?x.value:x);
             if(!groups.length){frappe.msgprint(__("Select the product group first."));return;}
+            if(regions.length>3){frappe.msgprint(__("Pick a maximum of 3 regions for one RFQ."));return;}
             const made=[];
             for(const g of groups){
                 made.push(await window.ipsolComms.call("suppliers.request_lookup",{rfq:frm.doc.name,group:g,
@@ -114,6 +115,10 @@ function ipsolFetchSuppliers(frm) {
                 frappe.msgprint(__("Select between 1 and 11 unique supplier groups."));return;
             }
             const regions=(v.regions||[]).map(x=>typeof x==="object"?x.value:x);
+            if(regions.length>3){frappe.msgprint(__("Pick a maximum of 3 regions for one RFQ."));return;}
+            if(countries.length>10 || new Set(countries).size!==countries.length){
+                frappe.msgprint(__("Select no more than 10 unique single countries."));return;
+            }
             try{
                 const data=await window.ipsolComms.call("suppliers.fetch_suppliers",{rfq:frm.doc.name,
                     groups:JSON.stringify(groups),countries:JSON.stringify(countries),

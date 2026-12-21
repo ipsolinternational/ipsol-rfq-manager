@@ -21,8 +21,13 @@ REGIONS = {
 }
 
 
+MAX_REGIONS = 3
+
+
 def region_countries(regions, countries=None):
-    """Pure: chosen regions + single countries -> one de-duplicated country list."""
+    """Pure: chosen regions (max 3 per RFQ) + single countries -> one de-duplicated country list."""
+    if len(regions or []) > MAX_REGIONS:
+        frappe.throw(f"Pick a maximum of {MAX_REGIONS} regions for one RFQ.")
     out = []
     for r in regions or []:
         out += REGIONS.get(r, [])
@@ -338,7 +343,9 @@ def request_lookup(rfq, group, countries=None, wanted=30, regions=None):
     if not frappe.db.exists("Supplier Group", group):
         frappe.throw("Invalid Supplier Group: " + group)
     singles = [c for c in (frappe.parse_json(countries or "[]") or []) if frappe.db.exists("Country", c)]
-    scopes = [region_countries([r]) for r in frappe.parse_json(regions or "[]") or [] if r in REGIONS]
+    chosen = [r for r in frappe.parse_json(regions or "[]") or [] if r in REGIONS]
+    region_countries(chosen)                       # enforces the 3-region limit
+    scopes = [region_countries([r]) for r in chosen]
     if singles or not scopes:
         scopes.append(singles)
     names = []

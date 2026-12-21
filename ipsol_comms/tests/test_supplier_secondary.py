@@ -67,3 +67,12 @@ def test_regions_expand_and_dedupe():
     c = m.region_countries(["China", "Far East"], ["Pakistan", "China"])
     assert c[0] == "China" and c.count("China") == 1 and "Japan" in c and c[-1] == "Pakistan"
     assert "United States" in m.region_countries(["USA & Canada"])
+
+
+def test_max_three_regions():
+    import pytest
+    m = _load("sup_r3", "services/suppliers.py")
+    m.frappe.throw = lambda msg, *a: (_ for _ in ()).throw(ValueError(msg))
+    with pytest.raises(ValueError):
+        m.region_countries(["Europe", "China", "USA & Canada", "Turkey"])
+    assert len(m.region_countries(["Europe", "China", "USA & Canada"])) == 32
