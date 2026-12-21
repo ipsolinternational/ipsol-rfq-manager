@@ -209,6 +209,21 @@ def _trade_file(opp, case_no):
         _delete("Trade File", case_no)
 
 
+CASE_LOG = "IPSOL Case Status Log"
+
+
+def _case_history(opp, scopes):
+    """The case history rows point (Dynamic Link) at the inquiry itself and its RFQs, so Frappe's
+    link check would refuse every delete. Drop the inquiry's own rows, and clear the source of rows
+    elsewhere that point at a document being deleted."""
+    if not _exists(CASE_LOG):
+        return
+    frappe.db.delete(CASE_LOG, {"parent": opp, "parenttype": OPP})
+    for dt, name in scopes:
+        frappe.db.sql(f"update `tab{CASE_LOG}` set source_doctype=NULL, source_name=NULL "
+                      "where source_doctype=%s and source_name=%s", (dt, name))
+
+
 def on_trash(doc, method=None):
     """Opportunity on_trash: remove everything that belongs to the inquiry."""
     case_no = doc.get("custom_case_no")
@@ -218,8 +233,11 @@ def on_trash(doc, method=None):
                      + "<br>".join(f"{dt} {name}" for dt, name in found), title="Cancel these first")
     owned = owned_documents(doc.name, case_no)
     delete, keep = _emails(doc.name, owned)
-    _remove_owned(owned)
     scopes = _scopes(owned, doc.name)
+    _case_history(doc.name, scopes)
+    if doc.meta.has_field("custom_case_history"):
+        doc.set("custom_case_history", [])
+    _remove_owned(owned)
     for name, (dt, docname) in keep.items():
         comm = frappe.db.get_value("Communication", name, ["reference_doctype", "reference_name"], as_dict=True)
         if comm and (comm.reference_doctype, comm.reference_name) in scopes:
