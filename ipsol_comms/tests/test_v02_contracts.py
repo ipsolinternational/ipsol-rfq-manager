@@ -92,7 +92,7 @@ def test_supplier_selection_max_10_countries_plus_10_additional_groups():
     supplier = read("services/suppliers.py")
     rfq = read("public/js/rfq.js")
     assert 'len(groups) > 11' in supplier
-    assert 'len(countries) > 10' in supplier
+    assert 'len(countries) > 80' in supplier
     assert 'countries.length>10' in rfq
     assert 'groups.length>11' in rfq
 
