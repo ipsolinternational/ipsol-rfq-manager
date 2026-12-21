@@ -80,7 +80,8 @@ def ensure_rfq_contact(doc, method=None):
                                                      "parenttype": "Contact"}, pluck="parent")
     if linked and frappe.db.exists("Contact Email", {"parent": ["in", linked], "email_id": email}):
         return
-    contact = frappe.get_doc({"doctype": "Contact", "first_name": (doc.supplier_name or doc.name)[:100],
+    # Contact names are "<first name>-<supplier>" (max 140): keep the first name short
+    contact = frappe.get_doc({"doctype": "Contact", "first_name": "Sales",
                               "is_primary_contact": 0 if linked else 1,
                               "email_ids": [{"email_id": email, "is_primary": 1}],
                               "links": [{"link_doctype": "Supplier", "link_name": doc.name}]})

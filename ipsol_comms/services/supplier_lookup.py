@@ -29,7 +29,7 @@ def domain_of(url):
 
 def clean_row(r, groups, countries):
     """Pure: validates one uploaded supplier dict; returns (row, problem)."""
-    name = " ".join((r.get("supplier_name") or "").split())[:140]
+    name = " ".join((r.get("supplier_name") or "").split())[:120].strip()
     email = (r.get("email") or "").strip().lower()
     primary = (r.get("primary_group") or "").strip()
     if not name or not email or "@" not in email:
@@ -85,42 +85,54 @@ def upload(suppliers, lookup=None):
     countries = set(frappe.get_all("Country", pluck="name"))
     out, problems = [], []
     for raw in rows[:500]:
-        r, problem = clean_row(raw, groups, countries)
-        if problem:
-            problems.append(f"{raw.get('supplier_name')}: {problem}")
-            continue
+        frappe.db.savepoint("ipsol_upload_row")
         try:
-            validate_email_address(r["email"], throw=True)
-        except Exception:
-            problems.append(f"{r['supplier_name']}: bad email")
+            item = _upload_one(raw, groups, countries, problems)
+        except Exception as exc:                     # one bad row never stops the batch
+            frappe.db.rollback(save_point="ipsol_upload_row")
+            problems.append(f"{raw.get('supplier_name')}: {str(exc)[:120]}")
             continue
-        dom = domain_of(r["website"])
-        name = frappe.db.get_value("Supplier", {"supplier_name": r["supplier_name"]}, "name")
-        if not name and dom:
-            name = frappe.db.get_value("Supplier", {"website": ["like", f"%{dom}%"]}, "name")
-        if name:
-            doc = frappe.get_doc("Supplier", name)
-            if not doc.get("custom_ipsol_rfq_email"):
-                doc.custom_ipsol_rfq_email = r["email"]
-            have = {doc.supplier_group} | {doc.get(f) for f in SECONDARY_FIELDS}
-            free = [f for f in SECONDARY_FIELDS if not doc.get(f)]
-            for g in [r["primary"]] + r["secondary"]:
-                if g not in have and free:
-                    doc.set(free.pop(0), g)
-                    have.add(g)
-            doc.save(ignore_permissions=True)
-            out.append({"supplier": doc.name, "email": doc.custom_ipsol_rfq_email, "new": 0})
-            continue
-        doc = frappe.new_doc("Supplier")
-        doc.update({"supplier_name": r["supplier_name"], "supplier_group": r["primary"], "supplier_type": "Company",
-                    "country": r["country"], "website": r["website"] or None, "custom_ipsol_rfq_email": r["email"],
-                    "custom_ipsol_verification": "Unverified", "custom_ipsol_email_health": "Unknown"})
-        for f, g in zip(SECONDARY_FIELDS, r["secondary"]):
-            doc.set(f, g)
-        doc.insert(ignore_permissions=True)
-        out.append({"supplier": doc.name, "email": r["email"], "new": 1})
+        if item:
+            out.append(item)
     frappe.db.commit()
     return {"suppliers": out, "problems": problems[:50]}
+
+
+def _upload_one(raw, groups, countries, problems):
+    r, problem = clean_row(raw, groups, countries)
+    if problem:
+        problems.append(f"{raw.get('supplier_name')}: {problem}")
+        return None
+    try:
+        validate_email_address(r["email"], throw=True)
+    except Exception:
+        problems.append(f"{r['supplier_name']}: bad email")
+        return None
+    dom = domain_of(r["website"])
+    name = frappe.db.get_value("Supplier", {"supplier_name": r["supplier_name"]}, "name")
+    if not name and dom:
+        name = frappe.db.get_value("Supplier", {"website": ["like", f"%{dom}%"]}, "name")
+    if name:
+        doc = frappe.get_doc("Supplier", name)
+        if not doc.get("custom_ipsol_rfq_email"):
+            doc.custom_ipsol_rfq_email = r["email"]
+        have = {doc.supplier_group} | {doc.get(f) for f in SECONDARY_FIELDS}
+        free = [f for f in SECONDARY_FIELDS if not doc.get(f)]
+        for g in [r["primary"]] + r["secondary"]:
+            if g not in have and free:
+                doc.set(free.pop(0), g)
+                have.add(g)
+        doc.save(ignore_permissions=True)
+        return {"supplier": doc.name, "email": doc.custom_ipsol_rfq_email, "new": 0}
+    doc = frappe.new_doc("Supplier")
+    doc.update({"supplier_name": r["supplier_name"], "supplier_group": r["primary"], "supplier_type": "Company",
+                "country": r["country"], "website": r["website"] or None, "custom_ipsol_rfq_email": r["email"],
+                "custom_ipsol_verification": "Unverified", "custom_ipsol_email_health": "Unknown"})
+    for f, g in zip(SECONDARY_FIELDS, r["secondary"]):
+        doc.set(f, g)
+    doc.insert(ignore_permissions=True)
+    return {"supplier": doc.name, "email": r["email"], "new": 1}
+
 
 
 def candidate_lines(rows):
