@@ -326,7 +326,7 @@ def supplier_classification(rfq, supplier):
 
 
 @frappe.whitelist(methods=["POST"])
-def request_lookup(rfq, group, countries=None, wanted=30, regions=None, include_unknown_country=1):
+def request_lookup(rfq, group, countries=None, wanted=100, regions=None, include_unknown_country=1):
     """Ask the IPSOL Email Finder on the office PC to find more suppliers with emails.
     Each chosen region gets its own request (its own quota), e.g. 30 Europe + 30 China + 30 USA."""
     doc = safe_scope("Request for Quotation", rfq, "write")
@@ -341,7 +341,7 @@ def request_lookup(rfq, group, countries=None, wanted=30, regions=None, include_
     names = []
     for scope in scopes:
         lookup = frappe.get_doc({"doctype": "IPSOL Supplier Lookup", "supplier_group": group,
-                                 "countries": ", ".join(scope), "wanted": max(1, min(cint(wanted) or 30, 200)),
+                                 "countries": ", ".join(scope), "wanted": max(1, min(cint(wanted) or 100, 200)),
                                  "include_unknown_country": cint(include_unknown_country),
                                  "request_for_quotation": doc.name, "opportunity": doc.get("opportunity")})
         lookup.insert(ignore_permissions=True)

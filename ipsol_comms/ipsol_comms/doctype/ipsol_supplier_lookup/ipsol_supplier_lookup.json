@@ -12,7 +12,7 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "title_field": "supplier_group",
- "modified": "2026-12-21 22:20:00.000000",
+ "modified": "2026-12-21 23:20:00.000000",
  "field_order": [
   "supplier_group",
   "countries",
@@ -63,8 +63,8 @@
   {
    "fieldname": "wanted",
    "fieldtype": "Int",
-   "label": "Suppliers wanted (with email)",
-   "default": "30"
+   "label": "Suppliers wanted (with email, max 200)",
+   "default": "100"
   },
   {
    "fieldname": "cb1",

@@ -93,7 +93,7 @@ async function ipsolFetchSuppliers(frm) {
             {fieldtype:"Select",fieldname:"verification",label:__("Verification"),
                 options:"\nVerified\nPreferred\nUnverified"},
             {fieldtype:"Check",fieldname:"with_email_only",label:__("Only suppliers with an email"),default:1},
-            {fieldtype:"Int",fieldname:"wanted",label:__("If too few: how many more per region to find on the office PC"),default:30},
+            {fieldtype:"Int",fieldname:"wanted",label:__("How many more suppliers per region to find on the office PC (max 200)"),default:100},
         ],
         secondary_action_label:__("Ask office PC to find more"),
         secondary_action:async()=>{
@@ -106,7 +106,7 @@ async function ipsolFetchSuppliers(frm) {
             const made=[];
             for(const g of groups){
                 made.push(await window.ipsolComms.call("suppliers.request_lookup",{rfq:frm.doc.name,group:g,
-                    countries:JSON.stringify(countries),regions:JSON.stringify(regions),wanted:v.wanted||30,
+                    countries:JSON.stringify(countries),regions:JSON.stringify(regions),wanted:v.wanted||100,
                     include_unknown_country:v.include_unknown_country?1:0}));
             }
             dlg.hide();
