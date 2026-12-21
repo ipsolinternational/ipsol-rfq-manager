@@ -1,0 +1,52 @@
+import importlib.util
+import sys
+import types
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load(mod, rel):
+    fake = types.ModuleType("frappe")
+    fake.whitelist = lambda *a, **k: (lambda f: f)
+    fake.utils = types.SimpleNamespace(validate_email_address=lambda *a, **k: True, now=lambda: "now", cint=int)
+    sys.modules["frappe"] = fake
+    sys.modules["frappe.utils"] = fake.utils
+    common = types.ModuleType("ipsol_comms.services.common")
+    common.safe_scope = lambda *a, **k: None
+    sys.modules.setdefault("ipsol_comms", types.ModuleType("ipsol_comms"))
+    sys.modules.setdefault("ipsol_comms.services", types.ModuleType("ipsol_comms.services"))
+    sys.modules["ipsol_comms.services.common"] = common
+    spec = importlib.util.spec_from_file_location(mod, ROOT / rel)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def test_fields_lead_and_fill_from_table():
+    m = _load("sup_t", "services/suppliers.py")
+    f, t = m.merge_secondary("Flanges", ["Pipes", "", "Flanges", "Pipes", None], [], [])
+    assert f == ["Pipes", "", "", "", ""] and t == ["Pipes"]
+    f, t = m.merge_secondary("Flanges", [None] * 5, [], ["A", "B", "C", "D", "E", "F"])
+    assert f == ["A", "B", "C", "D", "E"] and t == ["A", "B", "C", "D", "E", "F"]
+    f, t = m.merge_secondary("P", ["A", "", "", "", ""], ["A", "B", "", "", ""], ["A", "B", "Z"])
+    assert t == ["A", "Z"] and f[:2] == ["A", "Z"]
+
+
+def test_lookup_clean_row_and_domain():
+    m = _load("look_t", "services/supplier_lookup.py")
+    assert m.domain_of("https://www.Acme.com/contact") == "acme.com"
+    row, p = m.clean_row({"supplier_name": " Acme  Co ", "email": "Sales@Acme.com", "primary_group": "G1",
+                          "secondary_groups": ["G1", "G2", "X", "G2"], "country": "China", "website": "acme.com"},
+                         {"G1", "G2"}, {"China"})
+    assert p is None and row["secondary"] == ["G2"] and row["email"] == "sales@acme.com"
+    assert m.clean_row({"supplier_name": "A", "email": "", "primary_group": "G1"}, {"G1"}, set())[1]
+
+
+def test_import_reads_secondary_columns_and_email():
+    m = _load("imp_t", "services/supplier_import.py")
+    csv = ("supplier_name,website,country,primary_group,secondary_group_1,secondary_group_2,email\n"
+           "Acme,acme.com,China,Flanges Suppliers,Pipes Suppliers,,Sales@acme.com\n")
+    r = m.parse_rows(csv.encode())[0]
+    assert r["supplier_group"] == "Flanges Suppliers" and r["additional_groups"] == ["Pipes Suppliers"]
+    assert r["email"] == "sales@acme.com"

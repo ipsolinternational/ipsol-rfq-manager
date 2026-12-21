@@ -1,6 +1,7 @@
 """Bulk supplier import (hundreds of thousands of rows) for IPSOL Supplier Import.
 
-File columns: supplier_name, website, country, supplier_group, additional_groups ("a; b; c").
+File columns: supplier_name, website, country, supplier_group (or primary_group),
+secondary_group_1 .. secondary_group_5 and/or additional_groups ("a; b; c"), optional email.
 Each supplier is named by its supplier name (Buying Settings), gets the primary group, up to 10
 additional groups, country, website and verification "Unverified". Rows whose supplier already
 exists are skipped, so an interrupted import is finished by simply running it again.
@@ -27,11 +28,14 @@ def parse_rows(content):
         name = " ".join((r.get("supplier_name") or "").split())[:140]
         if not name:
             continue
-        extra = [g.strip() for g in (r.get("additional_groups") or "").split(";") if g.strip()]
+        extra = [(r.get(f"secondary_group_{i}") or "").strip() for i in range(1, 6)]
+        extra += [g.strip() for g in (r.get("additional_groups") or "").split(";")]
+        email = (r.get("email") or r.get("best_email") or r.get("rfq_email") or "").strip().lower()
         rows.append({"supplier_name": name, "website": (r.get("website") or "").strip()[:140],
                      "country": (r.get("country") or "").strip(),
-                     "supplier_group": (r.get("supplier_group") or "").strip(),
-                     "additional_groups": list(dict.fromkeys(extra))[:10]})
+                     "supplier_group": (r.get("supplier_group") or r.get("primary_group") or "").strip(),
+                     "additional_groups": [g for g in dict.fromkeys(extra) if g][:10],
+                     "email": email if "@" in email else ""})
     return rows
 
 
@@ -114,9 +118,14 @@ def run():
                         "supplier_type": "Company", "country": r["country"] if r["country"] in countries else None,
                         "website": r["website"] or None, "custom_ipsol_verification": "Unverified",
                         "custom_ipsol_email_health": "Unknown"})
-            for g in r["additional_groups"]:
-                if g in groups and g != r["supplier_group"]:
-                    sup.append("custom_ipsol_additional_groups", {"supplier_group": g})
+            extra = [g for g in r["additional_groups"] if g in groups and g != r["supplier_group"]]
+            for g in extra:
+                sup.append("custom_ipsol_additional_groups", {"supplier_group": g})
+            for i, g in enumerate(extra[:5], start=1):
+                if sup.meta.get_field(f"custom_ipsol_secondary_group_{i}"):
+                    sup.set(f"custom_ipsol_secondary_group_{i}", g)
+            if r.get("email") and sup.meta.get_field("custom_ipsol_rfq_email"):
+                sup.custom_ipsol_rfq_email = r["email"]
             sup.name = r["supplier_name"]
             sup.owner = sup.modified_by = "Administrator"
             sup.creation = sup.modified = stamp
@@ -124,6 +133,9 @@ def run():
             sup.db_insert()
             for child in sup.get("custom_ipsol_additional_groups"):
                 child.db_insert()
+            if r.get("email"):
+                from ipsol_comms.services.suppliers import ensure_rfq_contact
+                ensure_rfq_contact(sup)
             existing.add(r["supplier_name"].lower())
             made += 1
         frappe.db.commit()

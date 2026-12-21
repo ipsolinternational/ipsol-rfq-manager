@@ -65,7 +65,13 @@ FIELD_SPECS = {
         ("custom_rfq_read", "RFQ Read (Legacy Team Flag)", "Check", "", "custom_customer_read"),
     ],
     "Supplier": [
-        ("custom_ipsol_additional_groups", "Additional Supplier Groups", "Table", "IPSOL Supplier Group Row", "supplier_group"),
+        ("custom_ipsol_secondary_group_1", "Secondary Supplier Group 1", "Link", "Supplier Group", "supplier_group"),
+        ("custom_ipsol_secondary_group_2", "Secondary Supplier Group 2", "Link", "Supplier Group", "custom_ipsol_secondary_group_1"),
+        ("custom_ipsol_secondary_group_3", "Secondary Supplier Group 3", "Link", "Supplier Group", "custom_ipsol_secondary_group_2"),
+        ("custom_ipsol_secondary_group_4", "Secondary Supplier Group 4", "Link", "Supplier Group", "custom_ipsol_secondary_group_3"),
+        ("custom_ipsol_secondary_group_5", "Secondary Supplier Group 5", "Link", "Supplier Group", "custom_ipsol_secondary_group_4"),
+        ("custom_ipsol_rfq_email", "RFQ Email", "Data", "Email", "custom_ipsol_secondary_group_5"),
+        ("custom_ipsol_additional_groups", "Additional Supplier Groups", "Table", "IPSOL Supplier Group Row", "custom_ipsol_rfq_email"),
         ("custom_ipsol_business_classification", "Industrial Business Classification", "Select", "\nManufacturer\nTrader\nStockist\nManufacturer & Trader", "custom_ipsol_additional_groups"),
         ("custom_ipsol_verification", "Supplier Verification", "Select", "Unverified\nVerified\nPreferred\nBlocked", "custom_ipsol_business_classification"),
         ("custom_ipsol_capability_notes", "Product Capability Notes", "Small Text", "", "custom_ipsol_verification"),
@@ -214,8 +220,16 @@ def after_install():
     ensure_landed_cost()
 
 
+def ensure_supplier_group_labels():
+    """The standard Supplier Group field is the primary product range."""
+    from frappe.custom.doctype.property_setter.property_setter import make_property_setter
+    if frappe.get_meta("Supplier").get_field("supplier_group").label != "Primary Supplier Group":
+        make_property_setter("Supplier", "supplier_group", "label", "Primary Supplier Group", "Data")
+
+
 def after_migrate():
     ensure_fields()
+    ensure_supplier_group_labels()
     enable_company_sharing_once()
     ensure_opportunity_mailbox_field()
     ensure_unread_filters()

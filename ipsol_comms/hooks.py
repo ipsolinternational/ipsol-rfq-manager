@@ -76,7 +76,8 @@ doc_events = {
     "ToDo": {"after_insert": f"{_CASE}.on_todo_insert"},
     "IPSOL Conversation Link": {"after_insert": f"{_CASE}.on_conversation_link"},
     "Supplier": {
-        "validate": "ipsol_comms.services.suppliers.validate_supplier"
+        "validate": "ipsol_comms.services.suppliers.validate_supplier",
+        "on_update": "ipsol_comms.services.suppliers.ensure_rfq_contact",
     },
     "PCT Code": {"before_save": "ipsol_comms.services.landed_cost.pct_before_save"},
 }

@@ -1,0 +1,154 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Supplier Lookup",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "istable": 0,
+ "issingle": 0,
+ "engine": "InnoDB",
+ "autoname": "SLR-.#####",
+ "naming_rule": "Expression (old style)",
+ "track_changes": 1,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "title_field": "supplier_group",
+ "modified": "2026-12-21 22:00:00.000000",
+ "field_order": [
+  "supplier_group",
+  "countries",
+  "keywords",
+  "wanted",
+  "cb1",
+  "status",
+  "opportunity",
+  "request_for_quotation",
+  "sb1",
+  "suppliers_added",
+  "sites_checked",
+  "worker",
+  "result_suppliers",
+  "message"
+ ],
+ "fields": [
+  {
+   "fieldname": "supplier_group",
+   "fieldtype": "Link",
+   "label": "Supplier Group (product range)",
+   "options": "Supplier Group",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "countries",
+   "fieldtype": "Small Text",
+   "label": "Countries (comma separated, blank = any)"
+  },
+  {
+   "fieldname": "keywords",
+   "fieldtype": "Data",
+   "label": "Extra keywords (optional)"
+  },
+  {
+   "fieldname": "wanted",
+   "fieldtype": "Int",
+   "label": "Suppliers wanted (with email)",
+   "default": "30"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Requested\nRunning\nDone\nFailed",
+   "default": "Requested",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "opportunity",
+   "fieldtype": "Link",
+   "label": "Opportunity",
+   "options": "Opportunity"
+  },
+  {
+   "fieldname": "request_for_quotation",
+   "fieldtype": "Link",
+   "label": "Request for Quotation",
+   "options": "Request for Quotation"
+  },
+  {
+   "fieldname": "sb1",
+   "fieldtype": "Section Break",
+   "label": "Result"
+  },
+  {
+   "fieldname": "suppliers_added",
+   "fieldtype": "Int",
+   "label": "Suppliers with email",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sites_checked",
+   "fieldtype": "Int",
+   "label": "Websites checked",
+   "read_only": 1
+  },
+  {
+   "fieldname": "worker",
+   "fieldtype": "Data",
+   "label": "Done by (computer)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "result_suppliers",
+   "fieldtype": "Long Text",
+   "label": "Suppliers (one per line)",
+   "read_only": 1
+  },
+  {
+   "fieldname": "message",
+   "fieldtype": "Small Text",
+   "label": "Message",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1,
+   "delete": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1
+  }
+ ]
+}

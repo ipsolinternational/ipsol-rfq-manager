@@ -19,7 +19,7 @@ def test_required_doctypes_and_field_mappings():
                      "Landed Cost Template", "Landed Cost Charge", "Landed Cost Sheet", "Landed Cost Line",
                      "Marketing Settings", "Marketing Campaign", "Customer Visit", "Customer Visit Person",
                      "Customer Visit Project", "Marketing Bulletin", "Marketing Bulletin Item",
-                     "Marketing Bulletin Customer", "Marketing Bulletin Recipient"}
+                     "Marketing Bulletin Customer", "Marketing Bulletin Recipient", "IPSOL Supplier Lookup"}
     setup = ast.parse((ROOT / "ipsol_comms" / "setup.py").read_text())
     text = (ROOT / "ipsol_comms" / "setup.py").read_text()
     for legacy in ("custom_customer_rfq_number", "custom_customer_email_threads",

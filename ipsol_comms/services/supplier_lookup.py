@@ -1,0 +1,134 @@
+"""Supplier lookups done by the user's own computer (IPSOL Email Finder app).
+
+Flow: an "IPSOL Supplier Lookup" (group, countries, how many) is created in ERPNext
+(by a user or by Claude). The desktop app polls `next_request`, searches its local
+master list, visits the websites, and sends back only suppliers that have an email
+through `upload`. Then `finish` stores the result. The full supplier list never has
+to live in ERPNext, which keeps the database small.
+"""
+
+import re
+
+import frappe
+from frappe.utils import now, validate_email_address
+
+ROLES = ("System Manager", "Purchase Manager", "Purchase User", "Sales Manager")
+SECONDARY_FIELDS = tuple(f"custom_ipsol_secondary_group_{i}" for i in range(1, 6))
+
+
+def _allowed():
+    if not set(ROLES) & set(frappe.get_roles()):
+        frappe.throw("Not permitted", frappe.PermissionError)
+
+
+def domain_of(url):
+    """Pure: 'https://www.Acme.com/x' -> 'acme.com'."""
+    d = re.sub(r"^https?://", "", (url or "").strip().lower()).split("/")[0].split(":")[0]
+    return d[4:] if d.startswith("www.") else d
+
+
+def clean_row(r, groups, countries):
+    """Pure: validates one uploaded supplier dict; returns (row, problem)."""
+    name = " ".join((r.get("supplier_name") or "").split())[:140]
+    email = (r.get("email") or "").strip().lower()
+    primary = (r.get("primary_group") or "").strip()
+    if not name or not email or "@" not in email:
+        return None, "missing name or email"
+    if primary not in groups:
+        return None, f"unknown group {primary!r}"
+    seconds = []
+    for g in r.get("secondary_groups") or []:
+        g = (g or "").strip()
+        if g in groups and g != primary and g not in seconds:
+            seconds.append(g)
+    country = (r.get("country") or "").strip()
+    return {"supplier_name": name, "email": email, "primary": primary, "secondary": seconds[:5],
+            "country": country if country in countries else None,
+            "website": (r.get("website") or "").strip()[:140]}, None
+
+
+@frappe.whitelist()
+def next_request(worker=None):
+    """The oldest waiting lookup, marked Running for this computer (or None)."""
+    _allowed()
+    name = frappe.db.get_value("IPSOL Supplier Lookup", {"status": "Requested"}, "name", order_by="creation asc")
+    if not name:
+        return None
+    doc = frappe.get_doc("IPSOL Supplier Lookup", name)
+    doc.db_set({"status": "Running", "worker": (worker or "")[:140], "message": f"Started {now()}"}, commit=True)
+    return {"name": doc.name, "supplier_group": doc.supplier_group, "wanted": doc.wanted or 30,
+            "countries": [c.strip() for c in (doc.countries or "").split(",") if c.strip()],
+            "keywords": doc.keywords or ""}
+
+
+@frappe.whitelist()
+def known_domains(domains):
+    """Which of these website domains already belong to a supplier with an RFQ email."""
+    _allowed()
+    wanted = {domain_of(d) for d in frappe.parse_json(domains) or [] if d}
+    if not wanted:
+        return []
+    found = set()
+    for d in wanted:
+        if frappe.db.sql("""select 1 from `tabSupplier` where website like %s
+                            and ifnull(custom_ipsol_rfq_email,'')!='' limit 1""", (f"%{d}%",)):
+            found.add(d)
+    return sorted(found)
+
+
+@frappe.whitelist()
+def upload(suppliers, lookup=None):
+    """Create (or complete) suppliers found by the desktop app. Returns names used."""
+    _allowed()
+    rows = frappe.parse_json(suppliers) or []
+    groups = set(frappe.get_all("Supplier Group", pluck="name"))
+    countries = set(frappe.get_all("Country", pluck="name"))
+    out, problems = [], []
+    for raw in rows[:500]:
+        r, problem = clean_row(raw, groups, countries)
+        if problem:
+            problems.append(f"{raw.get('supplier_name')}: {problem}")
+            continue
+        try:
+            validate_email_address(r["email"], throw=True)
+        except Exception:
+            problems.append(f"{r['supplier_name']}: bad email")
+            continue
+        dom = domain_of(r["website"])
+        name = frappe.db.get_value("Supplier", {"supplier_name": r["supplier_name"]}, "name")
+        if not name and dom:
+            name = frappe.db.get_value("Supplier", {"website": ["like", f"%{dom}%"]}, "name")
+        if name:
+            doc = frappe.get_doc("Supplier", name)
+            if not doc.get("custom_ipsol_rfq_email"):
+                doc.custom_ipsol_rfq_email = r["email"]
+            have = {doc.supplier_group} | {doc.get(f) for f in SECONDARY_FIELDS}
+            free = [f for f in SECONDARY_FIELDS if not doc.get(f)]
+            for g in [r["primary"]] + r["secondary"]:
+                if g not in have and free:
+                    doc.set(free.pop(0), g)
+                    have.add(g)
+            doc.save(ignore_permissions=True)
+            out.append({"supplier": doc.name, "email": doc.custom_ipsol_rfq_email, "new": 0})
+            continue
+        doc = frappe.new_doc("Supplier")
+        doc.update({"supplier_name": r["supplier_name"], "supplier_group": r["primary"], "supplier_type": "Company",
+                    "country": r["country"], "website": r["website"] or None, "custom_ipsol_rfq_email": r["email"],
+                    "custom_ipsol_verification": "Unverified", "custom_ipsol_email_health": "Unknown"})
+        for f, g in zip(SECONDARY_FIELDS, r["secondary"]):
+            doc.set(f, g)
+        doc.insert(ignore_permissions=True)
+        out.append({"supplier": doc.name, "email": r["email"], "new": 1})
+    frappe.db.commit()
+    return {"suppliers": out, "problems": problems[:50]}
+
+
+@frappe.whitelist()
+def finish(lookup, suppliers=None, sites_checked=0, message=None, failed=0):
+    _allowed()
+    names = [s for s in (frappe.parse_json(suppliers) or []) if s]
+    doc = frappe.get_doc("IPSOL Supplier Lookup", lookup)
+    doc.db_set({"status": "Failed" if int(failed or 0) else "Done", "suppliers_added": len(names),
+                "sites_checked": int(sites_checked or 0), "result_suppliers": "\n".join(names),
+                "message": (message or f"Finished {now()}")[:500]}, commit=True)
+    return doc.name

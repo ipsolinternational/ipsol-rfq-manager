@@ -88,7 +88,23 @@ function ipsolFetchSuppliers(frm) {
                 options:"\nManufacturer\nTrader\nStockist\nManufacturer & Trader"},
             {fieldtype:"Select",fieldname:"verification",label:__("Verification"),
                 options:"\nVerified\nPreferred\nUnverified"},
-        ],primary_action_label:__("Fetch and Add Suppliers"),primary_action:async(v)=>{
+            {fieldtype:"Check",fieldname:"with_email_only",label:__("Only suppliers with an email"),default:1},
+            {fieldtype:"Int",fieldname:"wanted",label:__("If too few: how many more to find on the office PC"),default:30},
+        ],
+        secondary_action_label:__("Ask office PC to find more"),
+        secondary_action:async()=>{
+            const v=dlg.get_values(true)||{};
+            const groups=(v.groups||[]).map(x=>typeof x==="object"?x.value:x);
+            const countries=(v.countries||[]).map(x=>typeof x==="object"?x.value:x);
+            if(!groups.length){frappe.msgprint(__("Select the product group first."));return;}
+            const made=[];
+            for(const g of groups){
+                made.push(await window.ipsolComms.call("suppliers.request_lookup",{rfq:frm.doc.name,group:g,
+                    countries:JSON.stringify(countries),wanted:v.wanted||30}));
+            }
+            dlg.hide();
+            frappe.msgprint(__("Request sent to the office PC ({0}). New suppliers with emails will appear in ERPNext; then use Find Suppliers again.",[made.join(", ")]));
+        },primary_action_label:__("Fetch and Add Suppliers"),primary_action:async(v)=>{
             const groups=(v.groups||[]).map(x=>typeof x==="object"?x.value:x);
             const countries=(v.countries||[]).map(x=>typeof x==="object"?x.value:x);
             if(!groups.length || groups.length>11 || new Set(groups).size!==groups.length){
@@ -100,7 +116,7 @@ function ipsolFetchSuppliers(frm) {
             try{
                 const data=await window.ipsolComms.call("suppliers.fetch_suppliers",{rfq:frm.doc.name,
                     groups:JSON.stringify(groups),countries:JSON.stringify(countries),
-                    business_type:v.business_type,verification:v.verification});
+                    business_type:v.business_type,verification:v.verification,with_email_only:v.with_email_only?1:0});
                 const known=new Set((frm.doc.suppliers||[]).map(x=>x.supplier));
                 let added=0;
                 for(const s of data){

@@ -1,7 +1,7 @@
 """Supplier product-group classification and high-volume lookup."""
 
 import frappe
-from frappe.utils import validate_email_address
+from frappe.utils import cint, validate_email_address
 
 from ipsol_comms.services.common import safe_scope
 
@@ -13,7 +13,63 @@ RESPONSE_STATUSES = (
 )
 
 
+SECONDARY_FIELDS = tuple(f"custom_ipsol_secondary_group_{i}" for i in range(1, 6))
+
+
+def merge_secondary(primary, fields, previous_fields, table):
+    """Pure: the five Secondary fields lead; the table keeps any further groups.
+
+    fields: current Secondary 1-5 values; previous_fields: their values before this save
+    (a group removed from a field is removed from the table too); table: current table groups.
+    Returns (fields, table) with no blanks, no duplicates and never the primary group."""
+    fields = [g for g in fields if g]
+    if not fields and table:
+        fields = list(table[:5])                     # older records: fill the fields from the table
+    dropped = {g for g in previous_fields if g} - set(fields)
+    out = []
+    for g in fields + [g for g in table if g not in dropped]:
+        if g and g != primary and g not in out:
+            out.append(g)
+    out = out[:10]
+    return out[:5] + [""] * (5 - len(out[:5])), out
+
+
+def sync_secondary_groups(doc):
+    if not doc.meta.get_field(SECONDARY_FIELDS[0]):
+        return
+    before = doc.get_doc_before_save() if not doc.is_new() else None
+    previous = [before.get(f) for f in SECONDARY_FIELDS] if before else []
+    table = [r.supplier_group for r in doc.get("custom_ipsol_additional_groups") or []]
+    fields, groups = merge_secondary(doc.get("supplier_group"), [doc.get(f) for f in SECONDARY_FIELDS],
+                                     previous, table)
+    for f, v in zip(SECONDARY_FIELDS, fields):
+        doc.set(f, v or None)
+    if groups != table:
+        doc.set("custom_ipsol_additional_groups", [{"supplier_group": g} for g in groups])
+
+
+def ensure_rfq_contact(doc, method=None):
+    """A supplier saved with an RFQ Email gets a Contact with that email (RFQs read
+    supplier emails from Contacts). Nothing is created when one already exists."""
+    email = (doc.get("custom_ipsol_rfq_email") or "").strip().lower()
+    if not email:
+        return
+    linked = frappe.get_all("Dynamic Link", filters={"link_doctype": "Supplier", "link_name": doc.name,
+                                                     "parenttype": "Contact"}, pluck="parent")
+    if linked and frappe.db.exists("Contact Email", {"parent": ["in", linked], "email_id": email}):
+        return
+    contact = frappe.get_doc({"doctype": "Contact", "first_name": (doc.supplier_name or doc.name)[:100],
+                              "is_primary_contact": 0 if linked else 1,
+                              "email_ids": [{"email_id": email, "is_primary": 1}],
+                              "links": [{"link_doctype": "Supplier", "link_name": doc.name}]})
+    contact.insert(ignore_permissions=True)
+
+
 def validate_supplier(doc, method=None):
+    sync_secondary_groups(doc)
+    if doc.get("custom_ipsol_rfq_email"):
+        doc.custom_ipsol_rfq_email = doc.custom_ipsol_rfq_email.strip().lower()
+        validate_email_address(doc.custom_ipsol_rfq_email, throw=True)
     groups = [doc.get("supplier_group")] + [r.supplier_group for r in doc.get("custom_ipsol_additional_groups") or []]
     groups = [v for v in groups if v]
     if len(groups) > 11:
@@ -26,7 +82,7 @@ def validate_supplier(doc, method=None):
 
 
 @frappe.whitelist()
-def fetch_suppliers(rfq, groups, countries=None, business_type=None, verification=None):
+def fetch_suppliers(rfq, groups, countries=None, business_type=None, verification=None, with_email_only=1):
     doc = safe_scope("Request for Quotation", rfq, "write")
     groups = frappe.parse_json(groups)
     countries = frappe.parse_json(countries or "[]")
@@ -62,6 +118,7 @@ def fetch_suppliers(rfq, groups, countries=None, business_type=None, verificatio
         return []
     suppliers = frappe.get_list("Supplier", filters={**filters, "name": ["in", names]},
                                 fields=["name", "supplier_name", "country", "supplier_group", "email_id",
+                                        "custom_ipsol_rfq_email",
                                         "supplier_primary_contact", "custom_ipsol_verification",
                                         "custom_ipsol_email_health", "custom_ipsol_do_not_contact"],
                                 order_by="name asc", limit_page_length=0)
@@ -69,8 +126,10 @@ def fetch_suppliers(rfq, groups, countries=None, business_type=None, verificatio
     for supplier in suppliers:
         if supplier.get("custom_ipsol_do_not_contact") or supplier.get("custom_ipsol_verification") == "Blocked" or supplier.get("custom_ipsol_email_health") == "Permanent Reject":
             continue
-        email = (supplier.email_id or "").strip().lower()
+        email = (supplier.email_id or supplier.get("custom_ipsol_rfq_email") or "").strip().lower()
         valid = bool(email and validate_email_address(email, throw=False))
+        if cint(with_email_only) and not valid:
+            continue
         result.append({
             "supplier": supplier.name, "supplier_name": supplier.supplier_name,
             "email_id": email, "country": supplier.country, "supplier_group": supplier.supplier_group,
@@ -95,6 +154,9 @@ def set_classification(rfq, supplier, groups, verification=None, business_type=N
     before = [doc.supplier_group] + [r.supplier_group for r in doc.get("custom_ipsol_additional_groups") or []]
     doc.supplier_group = values[0]
     doc.set("custom_ipsol_additional_groups", [{"supplier_group": group} for group in values[1:]])
+    for i, field in enumerate(SECONDARY_FIELDS):
+        if doc.meta.get_field(field):
+            doc.set(field, values[i + 1] if i + 1 < len(values) else None)
     if verification is not None:
         doc.custom_ipsol_verification = verification
     if business_type is not None:
@@ -236,3 +298,17 @@ def supplier_classification(rfq, supplier):
         "business_type": doc.get("custom_ipsol_business_classification"),
         "notes": doc.get("custom_ipsol_capability_notes"),
     }
+
+
+@frappe.whitelist(methods=["POST"])
+def request_lookup(rfq, group, countries=None, wanted=30):
+    """Ask the IPSOL Email Finder on the office PC to find more suppliers with emails."""
+    doc = safe_scope("Request for Quotation", rfq, "write")
+    if not frappe.db.exists("Supplier Group", group):
+        frappe.throw("Invalid Supplier Group: " + group)
+    countries = [c for c in (frappe.parse_json(countries or "[]") or []) if frappe.db.exists("Country", c)]
+    lookup = frappe.get_doc({"doctype": "IPSOL Supplier Lookup", "supplier_group": group,
+                             "countries": ", ".join(countries), "wanted": max(1, min(cint(wanted) or 30, 200)),
+                             "request_for_quotation": doc.name, "opportunity": doc.get("opportunity")})
+    lookup.insert(ignore_permissions=True)
+    return lookup.name
