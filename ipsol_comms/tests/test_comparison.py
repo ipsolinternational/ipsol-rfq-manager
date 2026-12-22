@@ -22,3 +22,15 @@ def test_payment_due_state():
     assert due_state("2027-02-01", 100, today) == "upcoming"
     assert due_state("2026-12-01", 0, today) == "paid"
     assert due_state(None, 50, today) == "no_date"
+
+
+def test_commission_tax_rules_and_net():
+    from ipsol_comms.services.costing_calc import commission_net, commission_tax_rule
+    assert commission_tax_rule("NGT", "China")["template"] == "UAE VAT Zero - NGT"
+    assert commission_tax_rule("NGT", "United Arab Emirates")["sales_tax_rate"] == 5.0
+    assert commission_tax_rule("IPSOL", "Germany")["income_tax_rate"] == 1.0
+    assert commission_tax_rule("IPSOL", "Pakistan")["income_tax_rate"] == 12.0
+    on_top = commission_net(1000, 16, False, 1)          # tax charged on top
+    assert on_top["invoice_total"] == 1160 and on_top["sales_tax"] == 160 and on_top["net_commission"] == 988.4
+    inside = commission_net(1160, 16, True, 1)           # agreed amount already includes the tax
+    assert inside["sales_tax"] == 160 and inside["net_commission"] == 988.4

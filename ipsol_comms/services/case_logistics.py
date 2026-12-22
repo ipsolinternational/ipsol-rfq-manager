@@ -13,8 +13,11 @@ DEFAULT_DOCUMENTS = ("Commercial Invoice", "Packing List", "Bill of Lading / AWB
                      "Mill Test Certificates", "Insurance Certificate", "Original Documents Courier")
 
 
-def _shipments(cases, sales_orders):
+def _shipments(cases, sales_orders, indents=None):
     names = set()
+    if indents:
+        names |= set(frappe.get_all("Shipment File", filters={"indent_order": ["in", indents], "docstatus": ["<", 2]},
+                                    pluck="name"))
     if cases:
         names |= set(frappe.get_all("Shipment File", filters={"trade_file": ["in", cases], "docstatus": ["<", 2]},
                                     pluck="name"))
@@ -32,7 +35,7 @@ def case_logistics(opportunity):
     cases = orders["cases"]
     so_rows = [s for s in orders["sales_orders"] if s.docstatus == 1]
     out = []
-    for name in _shipments(cases, [s.name for s in so_rows]):
+    for name in _shipments(cases, [s.name for s in so_rows], [i.name for i in orders.get("indent_orders") or []]):
         sf = frappe.get_doc("Shipment File", name)
         if not frappe.has_permission("Shipment File", "read", doc=sf):
             continue

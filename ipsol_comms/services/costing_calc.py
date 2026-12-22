@@ -144,3 +144,40 @@ def due_state(due_date, outstanding, today, soon_days=7):
     if days < 0:
         return "overdue"
     return "due_soon" if days <= soon_days else "upcoming"
+
+
+# ------------------------------------------------------------ commission taxes (indent business)
+# Defaults only - every Indent Order shows them and the accountant can change them per order.
+#   IPSOL (Pakistan): Punjab sales tax on services, standard 16% (PSTS Act 2012, indenting /
+#     commission agents); income tax withheld on receipt: s.154A export of services 1% when the
+#     commission comes from abroad, s.233 brokerage & commission 12% (ATL) from a Pakistani payer.
+#   NIKEON (UAE): VAT 0% (export of services, Art. 31 Executive Regulations) for principals with no
+#     place of residence in the UAE; 5% when the principal is resident in the UAE.
+def commission_tax_rule(abbr, principal_country):
+    foreign = principal_country not in ("Pakistan",)
+    if abbr == "NGT":
+        uae = principal_country == "United Arab Emirates"
+        return {"template": f"UAE VAT {'5%' if uae else 'Zero'} - NGT", "sales_tax_rate": 5.0 if uae else 0.0,
+                "income_tax_rate": 0.0,
+                "income_tax_basis": "UAE: no withholding tax on commission"}
+    if principal_country == "Pakistan":
+        return {"template": f"Punjab Sales Tax 2026 - {abbr}", "sales_tax_rate": 16.0, "income_tax_rate": 12.0,
+                "income_tax_basis": "s.233 brokerage & commission - 12% (ATL), deducted by the payer"}
+    return {"template": f"Punjab Sales Tax 2026 - {abbr}", "sales_tax_rate": 16.0, "income_tax_rate": 1.0,
+            "income_tax_basis": "s.154A export of services - 1%, collected by the bank on the foreign remittance"
+            if foreign else "check with the accountant"}
+
+
+def commission_net(commission, sales_tax_rate, inclusive, income_tax_rate):
+    """Commission after taxes. inclusive = the agreed commission already contains the sales tax
+    (principal pays no tax on top); otherwise the tax is invoiced on top and passed to the authority."""
+    commission, st, it = float(commission or 0), float(sales_tax_rate or 0), float(income_tax_rate or 0)
+    if inclusive:
+        base = commission / (1 + st / 100) if st else commission
+        sales_tax, received = commission - base, commission
+    else:
+        base, sales_tax = commission, commission * st / 100
+        received = commission + sales_tax
+    income_tax = received * it / 100
+    return {"invoice_total": round(received, 2), "sales_tax": round(sales_tax, 2), "income_tax": round(income_tax, 2),
+            "net_commission": round(base - income_tax, 2)}

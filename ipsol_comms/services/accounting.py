@@ -306,14 +306,49 @@ def indent_validate(doc):
     if doc.opportunity:
         doc.trade_file = frappe.db.get_value("Opportunity", doc.opportunity, "custom_case_no")
         doc.company = doc.company or frappe.db.get_value("Opportunity", doc.opportunity, "company")
+    if doc.principal and not flt(doc.commission_percent) and doc.commission_basis != "Fixed Amount":
+        doc.commission_percent = flt(frappe.db.get_value("Supplier", doc.principal, "custom_default_commission_percent"))
     if doc.commission_basis == "Percentage":
         doc.commission_amount = flt(flt(doc.order_value) * flt(doc.commission_percent) / 100, 2)
+    apply_commission_taxes(doc)
     if doc.sales_invoice and doc.status not in ("Commission Received", "Cancelled"):
         outstanding = frappe.db.get_value("Sales Invoice", doc.sales_invoice, ["docstatus", "outstanding_amount"],
                                           as_dict=True) or {}
         if outstanding.get("docstatus") == 1:
             doc.status = "Commission Received" if flt(outstanding.get("outstanding_amount")) <= 0 \
                 else "Commission Invoiced"
+
+
+def apply_commission_taxes(doc):
+    """Default tax template / rates from company + principal country (only where still empty),
+    then the estimated taxes and the net commission."""
+    from ipsol_comms.services.costing_calc import commission_net, commission_tax_rule
+    if doc.company and doc.principal and not doc.get("tax_template"):
+        abbr = frappe.get_cached_value("Company", doc.company, "abbr")
+        rule = commission_tax_rule(abbr, frappe.db.get_value("Supplier", doc.principal, "country"))
+        if frappe.db.exists("Sales Taxes and Charges Template", rule["template"]):
+            doc.tax_template = rule["template"]
+        doc.sales_tax_rate = rule["sales_tax_rate"]
+        doc.income_tax_rate = rule["income_tax_rate"]
+        doc.income_tax_basis = rule["income_tax_basis"]
+    if doc.get("tax_template") and doc.get("sales_tax_rate") in (None, ""):
+        doc.sales_tax_rate = sum(flt(t.rate) for t in _template_rows(doc.tax_template))
+    net = commission_net(doc.commission_amount, doc.get("sales_tax_rate"), doc.get("tax_inclusive"),
+                         doc.get("income_tax_rate"))
+    doc.invoice_total, doc.est_sales_tax = net["invoice_total"], net["sales_tax"]
+    doc.est_income_tax, doc.net_commission = net["income_tax"], net["net_commission"]
+
+
+def _template_rows(template):
+    """Tax rows of a template, each account once (a template saved with a doubled row must not tax twice)."""
+    rows, seen = [], set()
+    for t in frappe.get_doc("Sales Taxes and Charges Template", template).taxes:
+        key = (t.account_head, flt(t.rate), t.charge_type)
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append(t)
+    return rows
 
 
 def indent_update(doc):
@@ -373,9 +408,66 @@ def make_commission_invoice(indent_order):
     })
     if si.meta.has_field("trade_file") and ind.trade_file:
         si.trade_file = ind.trade_file
+    if ind.get("tax_template"):
+        si.taxes_and_charges = ind.tax_template
+        for t in _template_rows(ind.tax_template):
+            si.append("taxes", {"charge_type": t.charge_type, "account_head": t.account_head, "rate": t.rate,
+                                "description": t.description, "cost_center": _cost_center(ind.company, "indent"),
+                                "included_in_print_rate": 1 if ind.get("tax_inclusive") else 0})
     si.insert()
     ind.db_set({"sales_invoice": si.name})
     return si.name
+
+
+@frappe.whitelist()
+def record_commission_receipt(indent_order):
+    """Draft Payment Entry for the commission received, with the income tax withheld booked as
+    'Withholding Tax Recoverable' (it reduces the company's income tax later). Left as a draft so
+    the amounts actually received from the bank can be checked before submitting."""
+    ind = frappe.get_doc("Indent Order", indent_order)
+    if not ind.sales_invoice or frappe.db.get_value("Sales Invoice", ind.sales_invoice, "docstatus") != 1:
+        frappe.throw("Submit the commission invoice first.")
+    if ind.get("payment_entry") and frappe.db.exists("Payment Entry", {"name": ind.payment_entry, "docstatus": ["<", 2]}):
+        return ind.payment_entry
+    if not frappe.has_permission("Payment Entry", "create"):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    from erpnext.accounts.doctype.payment_entry.payment_entry import get_payment_entry
+    pe = get_payment_entry("Sales Invoice", ind.sales_invoice)
+    rate = flt(ind.get("income_tax_rate"))
+    if rate:
+        abbr = frappe.get_cached_value("Company", ind.company, "abbr")
+        account = frappe.db.get_value("Account", {"account_name": "Withholding Tax Recoverable", "company": ind.company},
+                                      "name") or f"Withholding Tax Recoverable - {abbr}"
+        if frappe.db.exists("Account", account):
+            wht = flt(flt(pe.base_paid_amount or pe.paid_amount) * rate / 100, 2)
+            pe.append("deductions", {"account": account, "cost_center": _cost_center(ind.company, "indent"),
+                                     "amount": wht, "description": ind.get("income_tax_basis") or "Income tax withheld"})
+            if flt(pe.source_exchange_rate or 1) == 1 and flt(pe.target_exchange_rate or 1) == 1:
+                pe.received_amount = flt(pe.paid_amount) - wht
+                pe.base_received_amount = pe.received_amount
+    if pe.meta.has_field("trade_file") and ind.trade_file:
+        pe.trade_file = ind.trade_file
+    pe.remarks = f"Commission received on indent {ind.name}" + (f"; income tax withheld {rate:g}%" if rate else "")
+    pe.insert()
+    ind.db_set("payment_entry", pe.name)
+    return pe.name
+
+
+def commission_followups():
+    """Daily: an indent shipped by the principal whose expected payment date has passed gets one ToDo
+    for its owner - ask the principal to confirm the customer's payment so the commission can be billed."""
+    today = nowdate()
+    for ind in frappe.get_all("Indent Order", filters={"status": "Shipped by Principal",
+                              "expected_payment_date": ["<", today]},
+                              fields=["name", "owner", "principal", "customer_name", "expected_payment_date"]):
+        if frappe.db.exists("ToDo", {"reference_type": "Indent Order", "reference_name": ind.name, "status": "Open"}):
+            continue
+        frappe.get_doc({"doctype": "ToDo", "allocated_to": ind.owner, "reference_type": "Indent Order",
+                        "reference_name": ind.name, "date": today, "priority": "High",
+                        "description": f"Commission follow-up: ask {ind.principal} to confirm payment by "
+                                       f"{ind.customer_name} (expected {ind.expected_payment_date}), then make "
+                                       f"the commission invoice."}).insert(ignore_permissions=True)
+    frappe.db.commit()
 
 
 def commission_invoice_submitted(doc, method=None):
@@ -385,6 +477,11 @@ def commission_invoice_submitted(doc, method=None):
 
 
 def daily_indent_refresh():
+    try:
+        commission_followups()
+        agency_expiry_reminders()
+    except Exception:
+        frappe.log_error(title="IPSOL commission follow-ups failed")
     for name in frappe.get_all("Indent Order", filters={"status": "Commission Invoiced"}, pluck="name"):
         try:
             doc = frappe.get_doc("Indent Order", name)
@@ -489,3 +586,69 @@ def set_party_account(doc, method=None):
     current = doc.get(field)
     if not current or frappe.get_cached_value("Account", current, "account_currency") != doc.currency:
         doc.set(field, account)
+
+
+@frappe.whitelist()
+def new_indent_order(opportunity):
+    """Draft Indent Order for an Indent-type inquiry, filled from the opportunity (and its submitted
+    quotation value, if any). Returns the name to open."""
+    from ipsol_comms.services.common import safe_scope
+    opp = safe_scope("Opportunity", opportunity)
+    if not frappe.has_permission("Indent Order", "create"):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    existing = frappe.db.get_value("Indent Order", {"opportunity": opp.name, "docstatus": ["<", 2]}, "name")
+    if existing:
+        return existing
+    customer = opp.party_name if opp.opportunity_from == "Customer" else None
+    q = frappe.get_all("Quotation", filters={"opportunity": opp.name, "docstatus": 1},
+                       fields=["grand_total", "currency"], order_by="creation desc", limit=1)
+    doc = frappe.get_doc({"doctype": "Indent Order", "opportunity": opp.name, "company": opp.company,
+                          "customer": customer, "currency": (q[0].currency if q else opp.currency),
+                          "order_value": (q[0].grand_total if q else 0), "commission_basis": "Percentage"})
+    doc.insert()
+    return doc.name
+
+
+@frappe.whitelist()
+def commission_statement(principal, from_date=None, to_date=None):
+    """All indents of one principal: order value, commission due, invoiced, received, outstanding -
+    the statement to send the principal when chasing commission."""
+    if not frappe.has_permission("Indent Order", "read"):
+        frappe.throw("Not permitted", frappe.PermissionError)
+    filters = {"principal": principal, "docstatus": ["<", 2]}
+    if from_date and to_date:
+        filters["creation"] = ["between", [from_date, to_date]]
+    rows = frappe.get_all("Indent Order", filters=filters, order_by="creation",
+                          fields=["name", "opportunity", "customer_name", "customer_po_no", "status", "currency",
+                                  "order_value", "commission_amount", "invoice_total", "sales_invoice",
+                                  "shipped_on", "customer_paid_on"])
+    totals = {}
+    for r in rows:
+        r["outstanding"] = flt(frappe.db.get_value("Sales Invoice", r.sales_invoice, "outstanding_amount")) \
+            if r.sales_invoice else flt(r.invoice_total or r.commission_amount)
+        r["received"] = flt(r.invoice_total or r.commission_amount) - r["outstanding"] if r.sales_invoice else 0
+        t = totals.setdefault(r.currency, {"order_value": 0, "commission": 0, "received": 0, "outstanding": 0})
+        t["order_value"] += flt(r.order_value)
+        t["commission"] += flt(r.invoice_total or r.commission_amount)
+        t["received"] += r["received"]
+        t["outstanding"] += r["outstanding"]
+    agreement = frappe.db.get_value("Supplier", principal, ["custom_default_commission_percent", "custom_agency_territory",
+                                    "custom_agency_exclusive", "custom_agency_valid_till"], as_dict=True) or {}
+    return {"principal": principal, "agreement": agreement, "rows": rows,
+            "totals": {c: {k: round(v, 2) for k, v in t.items()} for c, t in totals.items()}}
+
+
+def agency_expiry_reminders():
+    """Daily: one ToDo 30 days before a principal agreement expires."""
+    from frappe.utils import add_days
+    soon = add_days(nowdate(), 30)
+    if not frappe.get_meta("Supplier").has_field("custom_agency_valid_till"):
+        return
+    for s in frappe.get_all("Supplier", filters={"custom_is_principal": 1, "custom_agency_valid_till": ["between", [nowdate(), soon]]},
+                            fields=["name", "custom_agency_valid_till", "owner"]):
+        if frappe.db.exists("ToDo", {"reference_type": "Supplier", "reference_name": s.name, "status": "Open",
+                                     "description": ["like", "Agency agreement%"]}):
+            continue
+        frappe.get_doc({"doctype": "ToDo", "allocated_to": s.owner, "reference_type": "Supplier", "reference_name": s.name,
+                        "date": nowdate(), "description": f"Agency agreement with {s.name} expires on "
+                        f"{s.custom_agency_valid_till} - renew it."}).insert(ignore_permissions=True)

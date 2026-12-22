@@ -8,13 +8,14 @@ frappe.ui.form.on("Shipment File", {
             () => print(frm.doc.mode === "Air" ? "IPSOL Draft AWB Instruction" : "IPSOL Draft BL Instruction"), __("Print"));
         if (frm.doc.sales_invoice) {
             frm.add_custom_button(__("Open Commercial Invoice"), () => frappe.set_route("Form", "Sales Invoice", frm.doc.sales_invoice));
-        } else {
+        } else if (frm.doc.sales_order) {
             frm.add_custom_button(__("Create Commercial Invoice"), () =>
                 frappe.call({method: "ipsol_comms.services.shipping.make_commercial_invoice",
                              args: {shipment_file: frm.doc.name}, freeze: true})
                     .then(r => r.message && frappe.set_route("Form", "Sales Invoice", r.message))).addClass("btn-primary");
         }
-        frm.add_custom_button(__("Open Sales Order"), () => frappe.set_route("Form", "Sales Order", frm.doc.sales_order));
+        if (frm.doc.sales_order) frm.add_custom_button(__("Open Sales Order"), () => frappe.set_route("Form", "Sales Order", frm.doc.sales_order));
+        if (frm.doc.indent_order) frm.add_custom_button(__("Open Indent Order"), () => frappe.set_route("Form", "Indent Order", frm.doc.indent_order));
         const t = frm.doc;
         frm.dashboard.set_headline(__("{0} packages · net {1} kg · gross {2} kg · {3} m³{4}", [t.total_packages || 0,
             flt(t.total_net_weight, 2), flt(t.total_gross_weight, 2), flt(t.total_cbm, 3),

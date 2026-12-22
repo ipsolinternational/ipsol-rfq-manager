@@ -77,6 +77,44 @@
         const overdue = d.schedule.filter(r => r.state === "overdue").length;
         if (overdue) kpi(overdue, "Overdue payments").find("strong").css("color", "#a12a2a");
 
+        // ---------------- indent business (principal ships & invoices the customer; we earn commission)
+        if (d.case_type === "Indent" || (d.indent_orders || []).length) {
+            const ind = $("<div class='side'>").appendTo(root);
+            $("<h4>").text(__("Indent orders — commission")).appendTo(ind);
+            const bar = $("<div>").appendTo(ind);
+            btn("New indent order", () => frappe.call({method: "ipsol_comms.services.accounting.new_indent_order", args: {opportunity: opp}, freeze: true})
+                .then(r => r.message && frappe.set_route("Form", "Indent Order", r.message)), "btn-primary btn-xs").appendTo(bar);
+            if (!d.indent_orders.length) $("<div class='empty'>").text(__("No indent order yet. Make one when the customer's PO is placed with the principal.")).appendTo(ind);
+            else {
+                const t = table(ind, ["Indent", "Principal", "Customer PO", "Order value", "Commission", "Tax", "Income tax", "Net", "Status", ""]);
+                for (const r of d.indent_orders) {
+                    const tr = $("<tr>").appendTo(t);
+                    $("<td>").html(link("Indent Order", r.name)).appendTo(tr);
+                    $("<td>").html(link("Supplier", r.principal)).appendTo(tr);
+                    $("<td>").text(r.customer_po_no || "—").appendTo(tr);
+                    $("<td class='num'>").text(fmt(r.order_value, r.currency)).appendTo(tr);
+                    $("<td class='num'>").text(`${fmt(r.commission_amount, r.currency)}${r.commission_percent ? ` (${r.commission_percent}%)` : ""}`).appendTo(tr);
+                    $("<td class='num'>").attr("title", r.tax_template || "").text(fmt(r.est_sales_tax, r.currency)).appendTo(tr);
+                    $("<td class='num'>").attr("title", r.income_tax_basis || "").text(fmt(r.est_income_tax, r.currency)).appendTo(tr);
+                    $("<td class='num'>").text(fmt(r.net_commission, r.currency)).appendTo(tr);
+                    const due = r.status === "Shipped by Principal" && r.expected_payment_date && r.expected_payment_date < frappe.datetime.get_today();
+                    $("<td>").html(`${esc(__(r.status || ""))}${due ? ` <span class="st bad">${__("follow up")}</span>` : ""}`).appendTo(tr);
+                    const a = $("<td>").appendTo(tr);
+                    if (!r.sales_invoice) btn("Commission invoice", () => frappe.call({method: "ipsol_comms.services.accounting.make_commission_invoice", args: {indent_order: r.name}, freeze: true})
+                        .then(x => x.message && frappe.set_route("Form", "Sales Invoice", x.message)), "btn-primary btn-xs").appendTo(a);
+                    else {
+                        $("<div class='sub'>").html(`${link("Sales Invoice", r.sales_invoice)} · ${__("outstanding")} ${fmt(r.invoice_outstanding, r.currency)}`).appendTo(a);
+                        if (!r.payment_entry && r.invoice_outstanding > 0) btn("Commission received", () => frappe.call({method: "ipsol_comms.services.accounting.record_commission_receipt", args: {indent_order: r.name}, freeze: true})
+                            .then(x => x.message && frappe.set_route("Form", "Payment Entry", x.message))).appendTo(a);
+                        if (r.payment_entry) $("<div class='sub'>").html(link("Payment Entry", r.payment_entry)).appendTo(a);
+                    }
+                    btn("Ship from indent", () => frappe.new_doc("Shipment File", {indent_order: r.name, opportunity: opp})).appendTo(a);
+                    btn("Statement", () => statement(r.principal)).appendTo(a);
+                }
+            }
+            if (d.case_type === "Indent") $("<div class='ipsol-muted'>").text(__("Indent case: the principal quotes and invoices the customer. Customer/supplier sections below stay empty unless you also trade on this inquiry.")).appendTo(ind);
+        }
+
         // ---------------- customer side
         const cust = $("<div class='side'>").appendTo(root);
         $("<h4>").text(__("Customer side")).appendTo(cust);
@@ -198,6 +236,16 @@
                 $("<td>").html(`<span class="st ${cls}">${esc(__(label))}</span>`).appendTo(tr);
             }
         }
+    }
+
+    async function statement(principal) {
+        const d = (await frappe.call({method: "ipsol_comms.services.accounting.commission_statement", args: {principal}})).message;
+        const a = d.agreement || {};
+        let h = `<p class="ipsol-muted">${__("Agreement")}: ${a.custom_default_commission_percent || "—"}% · ${esc(a.custom_agency_territory || "—")}${a.custom_agency_exclusive ? " · " + __("exclusive") : ""} · ${__("valid till")} ${date(a.custom_agency_valid_till)}</p>`;
+        h += `<table class="table table-bordered"><tr><th>${__("Indent")}</th><th>${__("Customer")}</th><th>${__("PO")}</th><th>${__("Status")}</th><th>${__("Order value")}</th><th>${__("Commission")}</th><th>${__("Received")}</th><th>${__("Outstanding")}</th></tr>`;
+        for (const r of d.rows) h += `<tr><td>${link("Indent Order", r.name)}</td><td>${esc(r.customer_name || "")}</td><td>${esc(r.customer_po_no || "")}</td><td>${esc(r.status || "")}</td><td class="num">${fmt(r.order_value, r.currency)}</td><td class="num">${fmt(r.invoice_total || r.commission_amount, r.currency)}</td><td class="num">${fmt(r.received, r.currency)}</td><td class="num">${fmt(r.outstanding, r.currency)}</td></tr>`;
+        for (const [c, t] of Object.entries(d.totals)) h += `<tr><th colspan="4">${__("Total")} ${c}</th><th class="num">${fmt(t.order_value, c)}</th><th class="num">${fmt(t.commission, c)}</th><th class="num">${fmt(t.received, c)}</th><th class="num">${fmt(t.outstanding, c)}</th></tr>`;
+        frappe.msgprint({title: __("Commission statement — {0}", [principal]), message: h + "</table>", wide: true});
     }
 
     function invoices(holder, rows, dt, partyField) {

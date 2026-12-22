@@ -49,3 +49,19 @@ def test_phase5_wiring():
     assert "ensure_phase5()" in setup and "IPSOL Export Collection (Bank)" in setup
     rep = json.loads((ROOT / "ipsol_comms/report/case_profitability/case_profitability.json").read_text())
     assert rep["report_type"] == "Script Report"
+
+
+def test_indent_mode_tax_and_shipping_contract():
+    spec = json.loads((ROOT / "ipsol_comms/doctype/indent_order/indent_order.json").read_text())
+    names = {f["fieldname"] for f in spec["fields"]}
+    assert {"tax_template", "sales_tax_rate", "tax_inclusive", "income_tax_rate", "net_commission",
+            "payment_entry"} <= names
+    sf = json.loads((ROOT / "ipsol_comms/doctype/shipment_file/shipment_file.json").read_text())
+    so = [f for f in sf["fields"] if f["fieldname"] == "sales_order"][0]
+    assert not so.get("reqd") and any(f["fieldname"] == "indent_order" for f in sf["fields"])
+    acc = (ROOT / "services/accounting.py").read_text()
+    for fn in ("def record_commission_receipt", "def commission_followups", "def commission_statement",
+               "def new_indent_order", "def agency_expiry_reminders", "_template_rows(ind.tax_template)"):
+        assert fn in acc
+    setup = (ROOT / "setup.py").read_text()
+    assert "custom_case_type" in setup and "custom_default_commission_percent" in setup

@@ -145,7 +145,16 @@ def build(doc):
             out[r["currency"]] = out.get(r["currency"], 0) + flt(r[field])
         return {k: round(v, 2) for k, v in out.items()}
 
-    return {"opportunities": opps, "cases": cases, "quotations": quotations, "sales_orders": sales_orders,
+    indents = _list("Indent Order", {"opportunity": ["in", opps], "docstatus": ["<", 2]},
+        ["name", "company", "principal", "customer_name", "status", "currency", "order_value", "commission_percent",
+         "commission_amount", "invoice_total", "est_sales_tax", "est_income_tax", "net_commission", "tax_template",
+         "income_tax_basis", "sales_invoice", "payment_entry", "shipped_on", "expected_payment_date",
+         "customer_paid_on", "customer_po_no"]) if frappe.db.exists("DocType", "Indent Order") else []
+    for ind in indents:
+        if ind.get("sales_invoice"):
+            ind["invoice_outstanding"] = flt(frappe.db.get_value("Sales Invoice", ind.sales_invoice, "outstanding_amount"))
+    return {"opportunities": opps, "cases": cases, "case_type": doc.get("custom_case_type") or "Trading",
+            "indent_orders": indents, "quotations": quotations, "sales_orders": sales_orders,
             "purchase_orders": purchase_orders, "sales_invoices": sales_invoices,
             "purchase_invoices": purchase_invoices, "payment_docs": pay_docs, "schedule": schedule,
             "totals": {"receivable": total(schedule, "outstanding", "customer"),

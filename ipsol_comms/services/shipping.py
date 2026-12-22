@@ -50,9 +50,13 @@ def check_shipment_limit(so, exclude=None):
 
 def name_shipment(doc):
     """SHP-<case>-01 (02, 03 for partial shipments); its packing list is PL-<case>-01-R00."""
-    so = frappe.get_doc("Sales Order", doc.sales_order)
-    existing = check_shipment_limit(so)
-    opp = _opportunity(so)
+    if doc.sales_order:
+        so = frappe.get_doc("Sales Order", doc.sales_order)
+        existing = check_shipment_limit(so)
+        opp = _opportunity(so)
+    else:   # indent shipment: the principal ships against the customer's PO
+        existing = []
+        opp = frappe.db.get_value("Indent Order", doc.get("indent_order"), "opportunity") if doc.get("indent_order") else None
     case_no = frappe.db.get_value("Opportunity", opp, "custom_case_no") if opp else None
     if case_no:
         frappe.db.sql("select name from `tabTrade File` where name=%s for update", case_no)
@@ -85,6 +89,15 @@ def calculate(doc):
         if not doc.is_new() and doc.status != "Cancelled" and doc.has_value_changed("status") \
                 and doc.get_doc_before_save() and doc.get_doc_before_save().status == "Cancelled":
             check_shipment_limit(so_doc, exclude=doc.name)
+    elif doc.get("indent_order"):
+        ind = frappe.db.get_value("Indent Order", doc.indent_order,
+                                  ["customer", "company", "currency", "customer_po_no", "customer_po_date", "trade_file"],
+                                  as_dict=True) or {}
+        doc.customer, doc.company = doc.customer or ind.get("customer"), doc.company or ind.get("company")
+        doc.currency, doc.trade_file = doc.currency or ind.get("currency"), doc.trade_file or ind.get("trade_file")
+        doc.po_no, doc.po_date = doc.po_no or ind.get("customer_po_no"), doc.po_date or ind.get("customer_po_date")
+    elif not doc.sales_order:
+        frappe.throw("Link the Sales Order (trading) or the Indent Order (indent).")
     packages = [p.as_dict() for p in doc.packages]
     items = [i.as_dict() for i in doc.items]
     result = totals(packages, items, doc.mode)
@@ -100,7 +113,8 @@ def calculate(doc):
 def on_shipment_update(doc):
     from ipsol_comms.services.cases import recompute
     try:
-        opp = _opportunity(frappe.get_doc("Sales Order", doc.sales_order))
+        opp = _opportunity(frappe.get_doc("Sales Order", doc.sales_order)) if doc.sales_order else \
+            frappe.db.get_value("Indent Order", doc.get("indent_order"), "opportunity")
         if opp:
             recompute(opp, source=("Shipment File", doc.name))
     except Exception:

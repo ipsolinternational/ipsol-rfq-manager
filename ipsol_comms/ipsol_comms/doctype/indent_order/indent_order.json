@@ -7,7 +7,7 @@
  "title_field": "customer_name",
  "track_changes": 1,
  "engine": "InnoDB",
- "modified": "2026-12-09 00:30:00.000000",
+ "modified": "2026-12-23 01:30:00.000000",
  "sort_field": "creation",
  "sort_order": "DESC",
  "search_fields": "customer,principal,customer_po_no",
@@ -140,6 +140,83 @@
    "options": "currency",
    "in_list_view": 1,
    "read_only_depends_on": "eval:doc.commission_basis=='Percentage'"
+  },
+  {
+   "fieldname": "tax_section",
+   "label": "Commission Taxes",
+   "fieldtype": "Section Break",
+   "collapsible": 0
+  },
+  {
+   "fieldname": "tax_template",
+   "label": "Sales Tax / VAT Template",
+   "fieldtype": "Link",
+   "options": "Sales Taxes and Charges Template",
+   "description": "Filled from the company and the principal's country; change it if your accountant advises otherwise."
+  },
+  {
+   "fieldname": "sales_tax_rate",
+   "label": "Sales Tax / VAT %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "tax_inclusive",
+   "label": "Commission already includes the tax",
+   "fieldtype": "Check",
+   "description": "Tick when the principal pays the agreed amount only (no tax on top)."
+  },
+  {
+   "fieldname": "col_tax",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "income_tax_basis",
+   "label": "Income Tax on Receipt",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "income_tax_rate",
+   "label": "Income Tax %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "col_tax2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "invoice_total",
+   "label": "Commission Invoice Total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "est_sales_tax",
+   "label": "Sales Tax / VAT",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "est_income_tax",
+   "label": "Income Tax Withheld",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_commission",
+   "label": "Net Commission (after taxes)",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_entry",
+   "label": "Commission Receipt",
+   "fieldtype": "Link",
+   "options": "Payment Entry",
+   "read_only": 1
   },
   {
    "fieldname": "progress_section",
