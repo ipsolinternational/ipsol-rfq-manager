@@ -108,3 +108,10 @@ def next_revision(existing_names, base):
             if tail.isdigit():
                 highest = max(highest, int(tail))
     return highest + 1
+
+
+def lowest_offer(cells, offers_ok):
+    """Cheapest acceptable offer for one item. cells = {offer: {"rate_q": rate in quote currency}};
+    offers_ok = offers not rejected technically. Ties go to the first offer name."""
+    best = [(c["rate_q"], sq) for sq, c in cells.items() if sq in offers_ok and (c.get("rate_q") or 0) > 0]
+    return min(best)[1] if best else None

@@ -98,7 +98,7 @@ override_whitelisted_methods = {
 }
 
 doctype_js = {
-    "Opportunity": "public/js/opportunity.js",
+    "Opportunity": ["public/js/opportunity.js", "public/js/opportunity_comparison.js"],
     "Trade File": "public/js/trade_file.js",
     "Costing Sheet": "public/js/costing_sheet.js",
     "Landed Cost Sheet": "public/js/landed_cost_sheet.js",

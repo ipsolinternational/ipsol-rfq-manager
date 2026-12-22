@@ -99,6 +99,11 @@ def fx(from_currency, to_currency):
     return _rates[key]
 
 
+def _tech_rejected(sq):
+    """Offers marked technically not acceptable are never auto-picked as cheapest."""
+    return (sq.get("custom_ipsol_technical_status") or "") == "Not Acceptable"
+
+
 def supplier_quotations(opportunity):
     rfqs = frappe.get_all("Request for Quotation", filters={"opportunity": opportunity, "docstatus": ["<", 2]},
                           pluck="name")
@@ -188,7 +193,7 @@ def fill_line_details(doc):
         sqs = supplier_quotations(doc.opportunity)
         for line in need_offer:
             candidates = [(flt(i.rate) * fx(sq.currency, doc.currency), sq, i) for sq in sqs for i in sq.items
-                          if i.item_code == line.item_code and flt(i.rate)]
+                          if i.item_code == line.item_code and flt(i.rate) and not _tech_rejected(sq)]
             if candidates:
                 chosen = min(candidates, key=lambda c: c[0])
                 _apply_offer(line, chosen[1], chosen[2], doc.currency)
@@ -227,6 +232,8 @@ def refresh_offers(doc):
     for line in doc.lines:
         candidates = []
         for sq in sqs:
+            if _tech_rejected(sq) and sq.name != line.supplier_quotation:
+                continue
             for item in sq.items:
                 if item.item_code == line.item_code and flt(item.rate):
                     candidates.append((flt(item.rate) * fx(sq.currency, doc.currency), sq, item))

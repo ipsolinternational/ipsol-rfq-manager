@@ -11,6 +11,8 @@ from ipsol_comms.services.history import initialize_history
 
 # Read-only / hidden / list settings for the case fields (applied on creation).
 CASE_FIELD_PROPS = {
+    "custom_ipsol_technical_status": dict(allow_on_submit=1, no_copy=1),
+    "custom_ipsol_technical_note": dict(allow_on_submit=1, no_copy=1),
     "custom_case_no": dict(read_only=1, no_copy=1, in_standard_filter=1, bold=1),
     "custom_case_status": dict(read_only=1, no_copy=1, in_list_view=1, in_standard_filter=1,
                                default="New Inquiry"),
@@ -41,6 +43,8 @@ FIELD_SPECS = {
         ("custom_case_exit_rank", "Case Exit Stage", "Int", "", "custom_case_exit"),
         ("custom_rfq_supplier_conversation", "RFQ Supplier Conversation", "Tab Break", "", "custom_customer_email_threads"),
         ("custom_rfq_supplier_threads", "RFQ Supplier Threads", "HTML", "", "custom_rfq_supplier_conversation"),
+        ("custom_comparison_costing", "Comparison & Costing", "Tab Break", "", "custom_rfq_supplier_threads"),
+        ("custom_comparison_view", "Comparison View", "HTML", "", "custom_comparison_costing"),
         ("custom_case_history_tab", "Case History", "Tab Break", "", "custom_customer_email_threads"),
         ("custom_case_history", "Case History", "Table", "IPSOL Case Status Log", "custom_case_history_tab"),
     ],
@@ -82,6 +86,10 @@ FIELD_SPECS = {
     ],
     "Email Account": [
         ("company", "Company", "Link", "Company", "email_id"),
+    ],
+    "Supplier Quotation": [
+        ("custom_ipsol_technical_status", "Technical Evaluation", "Select", "\nAcceptable\nAcceptable with Deviation\nClarification Needed\nNot Acceptable", "valid_till"),
+        ("custom_ipsol_technical_note", "Technical Evaluation Note", "Small Text", "", "custom_ipsol_technical_status"),
     ],
     "Request for Quotation Supplier": [
         ("custom_ipsol_response_status", "Supplier Response Status", "Select", "Awaiting Reply\nWill Quote\nQuotation Received\nTechnical Clarification\nNo Stock\nNo Quote\nNot Our Product\nInvalid Email\nDiscontinued Product\nDo Not Contact", "quote_status"),
@@ -233,8 +241,11 @@ def order_rfq_conversation_tab():
     """Tab order on Opportunity: Customer Conversation, RFQ Supplier Conversation, Case History."""
     name = frappe.db.get_value("Custom Field", {"dt": "Opportunity", "fieldname": "custom_case_history_tab"}, "name")
     if name and frappe.db.exists("Custom Field", {"dt": "Opportunity", "fieldname": "custom_rfq_supplier_threads"}) \
-            and frappe.db.get_value("Custom Field", name, "insert_after") != "custom_rfq_supplier_threads":
+            and frappe.db.get_value("Custom Field", name, "insert_after") not in ("custom_rfq_supplier_threads", "custom_comparison_view"):
         frappe.db.set_value("Custom Field", name, "insert_after", "custom_rfq_supplier_threads")
+    if name and frappe.db.exists("Custom Field", {"dt": "Opportunity", "fieldname": "custom_comparison_view"}) \
+            and frappe.db.get_value("Custom Field", name, "insert_after") != "custom_comparison_view":
+        frappe.db.set_value("Custom Field", name, "insert_after", "custom_comparison_view")
         frappe.clear_cache(doctype="Opportunity")
 
 
