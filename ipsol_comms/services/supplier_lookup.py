@@ -131,6 +131,10 @@ def _upload_one(raw, groups, countries, problems):
     for f, g in zip(SECONDARY_FIELDS, r["secondary"]):
         doc.set(f, g)
     doc.insert(ignore_permissions=True)
+    if not r["country"] and doc.get("country"):
+        # ERPNext fills the system default country (Pakistan) into an empty field;
+        # an unknown country must stay empty, not become Pakistan
+        doc.db_set("country", None, update_modified=False)
     return {"supplier": doc.name, "email": r["email"], "new": 1}
 
 
