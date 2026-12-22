@@ -40,7 +40,7 @@ def case_logistics(opportunity):
         if not frappe.has_permission("Shipment File", "read", doc=sf):
             continue
         docs = [{"name": d.name, "document": d.document, "status": d.status or "Pending", "file": d.file,
-                 "doc_date": str(d.doc_date) if d.doc_date else None, "remarks": d.remarks} for d in sf.get("documents") or []]
+                 "doc_date": str(d.doc_date) if d.doc_date else None, "remarks": d.remarks, "sent_via": d.get("sent_via")} for d in sf.get("documents") or []]
         freight = None
         if sf.get("freight_rfq"):
             freight = _freight_offers(sf.freight_rfq, sf.get("currency"))
@@ -104,7 +104,7 @@ def ensure_documents(shipment_file):
 
 
 @frappe.whitelist(methods=["POST"])
-def set_document(shipment_file, row, status=None, file=None, doc_date=None, remarks=None):
+def set_document(shipment_file, row, status=None, file=None, doc_date=None, remarks=None, sent_via=None):
     sf = frappe.get_doc("Shipment File", shipment_file)
     sf.check_permission("write")
     for d in sf.get("documents") or []:
@@ -117,6 +117,8 @@ def set_document(shipment_file, row, status=None, file=None, doc_date=None, rema
                 d.doc_date = doc_date or None
             if remarks is not None:
                 d.remarks = remarks
+            if sent_via is not None:
+                d.sent_via = sent_via
             if status in ("Received", "Sent to Customer") and not d.doc_date:
                 d.doc_date = nowdate()
             sf.save()

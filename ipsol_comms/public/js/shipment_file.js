@@ -14,6 +14,10 @@ frappe.ui.form.on("Shipment File", {
                              args: {shipment_file: frm.doc.name}, freeze: true})
                     .then(r => r.message && frappe.set_route("Form", "Sales Invoice", r.message))).addClass("btn-primary");
         }
+        frm.add_custom_button(__("CIPL set (PDF to sign & stamp)"), () =>
+            frappe.call({method: "ipsol_comms.services.shipping.cipl_pdf", args: {shipment_file: frm.doc.name}, freeze: true,
+                         freeze_message: __("Building CI + PL + BL/AWB draft…")})
+                .then(r => { if (r.message) { window.open(r.message.file_url); frm.reload_doc(); } }), __("Print"));
         if (frm.doc.sales_order) frm.add_custom_button(__("Open Sales Order"), () => frappe.set_route("Form", "Sales Order", frm.doc.sales_order));
         if (frm.doc.indent_order) frm.add_custom_button(__("Open Indent Order"), () => frappe.set_route("Form", "Indent Order", frm.doc.indent_order));
         const t = frm.doc;

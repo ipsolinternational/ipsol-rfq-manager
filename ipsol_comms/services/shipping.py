@@ -266,3 +266,51 @@ def shipment_line(sf, item_code):
     if not sf:
         return None
     return next((i for i in sf.items if i.item_code == item_code), None)
+
+
+DEFAULT_SIGNATORY = "Syed Muhammad Wasi Nauman"
+
+
+def doc_signatory(company):
+    """Who signs and stamps the shipping / bank / delivery documents (CI, PL, BL/AWB draft, DN, bank covers).
+    Set on the Company (Document Signatory); defaults to Syed Muhammad Wasi Nauman."""
+    name = designation = None
+    if company and frappe.get_meta("Company").has_field("custom_document_signatory"):
+        name, designation = frappe.db.get_value("Company", company, ["custom_document_signatory",
+                                                                      "custom_signatory_designation"]) or (None, None)
+    return {"name": name or DEFAULT_SIGNATORY, "designation": designation or "Authorised Signatory",
+            "company": frappe.db.get_value("Company", company, "company_name") if company else ""}
+
+
+@frappe.whitelist()
+def cipl_pdf(shipment_file):
+    """One PDF with the Commercial Invoice + Packing List (+ BL/AWB draft) of a shipment, attached to it -
+    print, sign and stamp for the customer's review or the bank (LC / CAD)."""
+    import io
+
+    from frappe.utils.pdf import get_pdf
+    from pypdf import PdfReader, PdfWriter
+
+    sf = frappe.get_doc("Shipment File", shipment_file)
+    sf.check_permission("read")
+    parts = []
+    if sf.sales_invoice:
+        parts.append(("Sales Invoice", sf.sales_invoice, "IPSOL Commercial Invoice"))
+    parts.append(("Shipment File", sf.name, "IPSOL Packing List"))
+    if sf.mode in ("Sea", "Air"):
+        parts.append(("Shipment File", sf.name,
+                      "IPSOL Draft AWB Instruction" if sf.mode == "Air" else "IPSOL Draft BL Instruction"))
+    writer = PdfWriter()
+    for dt, dn, fmt in parts:
+        for page in PdfReader(io.BytesIO(get_pdf(frappe.get_print(dt, dn, fmt)))).pages:
+            writer.add_page(page)
+    buf = io.BytesIO()
+    writer.write(buf)
+    fname = f"CIPL-{sf.name}.pdf"
+    for n in frappe.get_all("File", filters={"attached_to_doctype": "Shipment File", "attached_to_name": sf.name,
+                                             "file_name": fname}, pluck="name"):
+        frappe.delete_doc("File", n, ignore_permissions=True)
+    f = frappe.get_doc({"doctype": "File", "file_name": fname, "attached_to_doctype": "Shipment File",
+                        "attached_to_name": sf.name, "is_private": 1, "content": buf.getvalue()})
+    f.save(ignore_permissions=True)
+    return {"file_url": f.file_url, "documents": [p[2] for p in parts]}

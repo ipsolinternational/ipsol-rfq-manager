@@ -15,7 +15,7 @@ from ipsol_comms.services.history import initialize_history
 PAYMENT_METHODS = ("\n100% Advance (TT)\n100% Advance at Material Readiness\nAdvance + Balance before Shipment"
                    "\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\n30 Days Net\nOpen Account"
                    "\nPartial Advance + Balance against Copy Documents\nTT against Copy Documents\nD/A (Documents against Acceptance)"
-                   "\nAdvance + LC\n60 Days Net\n90 Days Net\nBank Guarantee / SBLC\nCheque / Pay Order\nCash\nOther (see terms)")
+                   "\nAdvance + LC\n60 Days Net\n90 Days Net\nBank Guarantee / SBLC\nCheque / Pay Order\nCash\nCheque against Delivery\nCredit as per PO\nOther (see terms)")
 
 CASE_FIELD_PROPS = {
     "custom_ipsol_technical_status": dict(allow_on_submit=1, no_copy=1),
@@ -450,7 +450,7 @@ PHASE2_FIELDS = [
      "Supplier Quotation", "po_no", {"read_only": 1}),
     ("Sales Order", "custom_source_supplier", "Source Supplier", "Link", "Supplier",
      "custom_source_supplier_quotation", {"read_only": 1}),
-    ("Quotation", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier",
+    ("Quotation", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier\nLocal Delivery",
      "named_place", {}),
     ("Quotation", "custom_port_of_loading", "Port of Loading", "Data", "", "custom_shipment_mode", {}),
     ("Quotation", "custom_port_of_discharge", "Port of Discharge", "Data", "", "custom_port_of_loading", {}),
@@ -704,7 +704,7 @@ PHASE3_FIELDS = [
     ("Sales Order", "custom_customer_ref_date", "Customer RFQ Date", "Date", "", "custom_customer_ref", {}),
     ("Sales Order", "custom_costing_sheet", "Costing Sheet", "Link", "Costing Sheet", "custom_customer_ref_date",
      {"read_only": 1}),
-    ("Sales Order", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier",
+    ("Sales Order", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier\nLocal Delivery",
      "named_place", {}),
     ("Sales Order", "custom_port_of_loading", "Port of Loading", "Data", "", "custom_shipment_mode", {}),
     ("Sales Order", "custom_port_of_discharge", "Port of Discharge", "Data", "", "custom_port_of_loading", {}),
@@ -810,7 +810,7 @@ PHASE4_FIELDS = [
       "description": "Given on submit: CI-<case>-R00."}),
     ("Sales Invoice", "custom_shipment_file", "Shipment File", "Link", "Shipment File", "custom_ci_no", {}),
     ("Sales Invoice", "custom_pi_no", "Proforma Invoice No.", "Data", "", "custom_shipment_file", {"read_only": 1}),
-    ("Sales Invoice", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier",
+    ("Sales Invoice", "custom_shipment_mode", "Shipment Mode", "Select", "\nSea\nAir\nSea or Air\nRoad\nCourier\nLocal Delivery",
      "custom_pi_no", {}),
     ("Sales Invoice", "custom_port_of_loading", "Port of Loading", "Data", "", "custom_shipment_mode", {}),
     ("Sales Invoice", "custom_port_of_discharge", "Port of Discharge", "Data", "", "custom_port_of_loading", {}),
@@ -822,6 +822,25 @@ PHASE4_FIELDS = [
     ("Sales Invoice", "custom_bank_contract_no", "Customer Bank Contract No.", "Data", "",
      "custom_letter_of_credit", {}),
     ("Sales Invoice", "custom_bank_contract_date", "Bank Contract Date", "Date", "", "custom_bank_contract_no", {}),
+    # local delivery (IPSOL): who carried it, courier tracking, and the customer's signed copy
+    ("Delivery Note", "custom_delivery_by", "Delivered By", "Select",
+     "\nOwn Vehicle\nTransporter\nCourier\nCustomer Pickup", "lr_date", {"allow_on_submit": 1}),
+    ("Delivery Note", "custom_courier_company", "Courier Company", "Data", "", "custom_delivery_by",
+     {"allow_on_submit": 1, "depends_on": "eval:doc.custom_delivery_by=='Courier'",
+      "description": "TCS, Leopards, M&P, DHL ..."}),
+    ("Delivery Note", "custom_tracking_no", "Courier CN / Tracking No.", "Data", "", "custom_courier_company",
+     {"allow_on_submit": 1}),
+    ("Delivery Note", "custom_received_section", "Customer Receipt", "Section Break", "", "custom_tracking_no", {}),
+    ("Delivery Note", "custom_received_on", "Received by Customer On", "Date", "", "custom_received_section",
+     {"allow_on_submit": 1}),
+    ("Delivery Note", "custom_received_by", "Received By (name / GRN)", "Data", "", "custom_received_on",
+     {"allow_on_submit": 1}),
+    ("Delivery Note", "custom_received_copy", "Signed & Stamped Copy", "Attach", "", "custom_received_by",
+     {"allow_on_submit": 1, "description": "Scan of the DN signed and stamped by the customer - needed to bill / get paid."}),
+    ("Company", "custom_document_signatory", "Document Signatory", "Data", "", "default_letter_head",
+     {"default": "Syed Muhammad Wasi Nauman",
+      "description": "Name printed in the sign & stamp box of CI, PL, BL/AWB drafts, DN and bank covers."}),
+    ("Company", "custom_signatory_designation", "Signatory Designation", "Data", "", "custom_document_signatory", {}),
 ]
 
 SHIPPING_PRINTS = [
@@ -829,6 +848,7 @@ SHIPPING_PRINTS = [
     ("IPSOL Draft BL Instruction", "Shipment File", "bl_instruction.html"),
     ("IPSOL Draft AWB Instruction", "Shipment File", "awb_instruction.html"),
     ("IPSOL Commercial Invoice", "Sales Invoice", "commercial_invoice.html"),
+    ("IPSOL Delivery Note", "Delivery Note", "delivery_note.html"),
 ]
 
 
@@ -849,7 +869,8 @@ def ensure_phase4_fields():
             data["options"] = options
         data.update(extra)
         frappe.get_doc(data).insert(ignore_permissions=True)
-    frappe.clear_cache(doctype="Sales Invoice")
+    for dt in ("Sales Invoice", "Delivery Note", "Company"):
+        frappe.clear_cache(doctype=dt)
 
 
 def ensure_shipping_prints():
@@ -867,6 +888,8 @@ def ensure_shipping_prints():
                         "disabled": 0}).insert(ignore_permissions=True)
     from frappe.custom.doctype.property_setter.property_setter import make_property_setter
     make_property_setter("Shipment File", None, "default_print_format", "IPSOL Packing List", "Data",
+                         for_doctype=True)
+    make_property_setter("Delivery Note", None, "default_print_format", "IPSOL Delivery Note", "Data",
                          for_doctype=True)
 
 

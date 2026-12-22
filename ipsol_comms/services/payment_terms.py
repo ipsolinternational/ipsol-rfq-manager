@@ -36,6 +36,8 @@ PAYMENT_TEXT = {
     "Bank Guarantee / SBLC": "Payment secured by bank guarantee / standby letter of credit",
     "Cheque / Pay Order": "By cheque / pay order on delivery",
     "Cash": "Cash on delivery",
+    "Cheque against Delivery": "By crossed cheque / pay order against delivery",
+    "Credit as per PO": "Credit as per purchase order terms, from date of delivery / invoice",
 }
 PAYMENT_TERMS = tuple(PAYMENT_TEXT)
 

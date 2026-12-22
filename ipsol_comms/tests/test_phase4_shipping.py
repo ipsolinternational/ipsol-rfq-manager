@@ -47,7 +47,7 @@ def test_phase4_wiring_and_prints():
     assert 'f"CI-{case_no}"' in shipping and '== "NGT"' in shipping
     for name in ("packing_list", "bl_instruction", "awb_instruction", "commercial_invoice"):
         html = (ROOT / "print_formats" / f"{name}.html").read_text()
-        assert 'id="header-html"' in html and "signature" not in html.lower()
+        assert 'id="header-html"' in html and 'class="sig"' in html   # sign & stamp box (bank / LC / CAD)
 
 
 def test_freight_sync_never_touches_manual_rows():

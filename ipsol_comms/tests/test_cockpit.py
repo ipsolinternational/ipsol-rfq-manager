@@ -31,3 +31,27 @@ def test_cockpit_wired():
     setup = (ROOT / "setup.py").read_text()
     assert "custom_cockpit_tab" in setup and "custom_cockpit_view" in setup
     assert "public/js/opportunity_cockpit.js" in (ROOT / "hooks.py").read_text()
+
+
+def test_local_ipsol_flow_uses_delivery_note():
+    m = _mod()
+    base = {"items": 1, "customer": "X", "rfqs_sent": 1, "offers": 1, "acceptable": 1, "costing": 1,
+            "quotation_submitted": 1, "so_submitted": 1, "po_submitted": 1, "local": True}
+    keys = [s["key"] for s in m.stages("Trading", base)["stages"]]
+    assert "dn" in keys and "grn" in keys and "freight" not in keys
+    assert m.stages("Trading", base)["next"]["key"] == "dn"
+    assert m.stages("Trading", dict(base, dn=1))["next"]["key"] == "grn"
+
+
+def test_sign_stamp_on_every_shipping_and_bank_print():
+    for fn in ("commercial_invoice", "packing_list", "bl_instruction", "awb_instruction", "bank_collection",
+               "bank_lc_presentation", "delivery_note"):
+        s = (ROOT / "print_formats" / f"{fn}.html").read_text()
+        assert 'class="sig"' in s and "doc_signatory(doc.company)" in s and "stamp" in s, fn
+    sh = (ROOT / "services/shipping.py").read_text()
+    assert 'DEFAULT_SIGNATORY = "Syed Muhammad Wasi Nauman"' in sh and "def cipl_pdf" in sh
+    hooks = (ROOT / "hooks.py").read_text()
+    assert "shipping.doc_signatory" in hooks
+    setup = (ROOT / "setup.py").read_text()
+    assert '("IPSOL Delivery Note", "Delivery Note", "delivery_note.html")' in setup
+    assert "custom_received_copy" in setup and "Local Delivery" in setup and "Cheque against Delivery" in setup

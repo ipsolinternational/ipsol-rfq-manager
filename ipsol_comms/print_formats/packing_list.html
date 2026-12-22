@@ -30,6 +30,10 @@
   .q .foot { margin-top: 10px; text-align: center; font-size: 7pt; color: #7a828e; }
   /* the PDF lifts #footer-html into the page footer; on screen it would sit at the top */
   #footer-html.visible-pdf { display: none !important; }
+  .q .sig { margin-top: 18px; page-break-inside: avoid; }
+  .q .sig td { border: 1px solid #c9ced6; padding: 6px 9px; vertical-align: top; width: 50%; }
+  .q .sig .space { height: 70px; }
+  .q .sig .line { border-top: 1px solid #1d1d1f; margin-top: 4px; padding-top: 3px; font-weight: 700; }
 </style>
 <div class="q">
   {%- if use_lh %}
@@ -90,5 +94,14 @@
     <tr class="grand"><td>Total Volume</td><td class="r">{{ "%.3f"|format(doc.total_cbm or 0) }} m³</td></tr>
   </table>
   {%- if doc.marks %}<table class="note"><tr><td class="th" colspan="2">Shipping Marks</td></tr><tr><td class="pre" colspan="2">{{ doc.marks }}</td></tr></table>{% endif %}
+  {%- set sg = doc_signatory(doc.company) %}
+  <table class="sig"><tr>
+    <td><span class="lbl">Company Stamp</span><div class="space"></div><div class="line">Company stamp</div></td>
+    <td><span class="lbl">For and on behalf of {{ sg.company }}</span>
+      <div class="space"></div>
+      <div class="line">{{ sg.name }}</div>
+      <div>{{ sg.designation }} &nbsp;&middot;&nbsp; Signature &amp; company stamp</div>
+      <div style="margin-top:4px">Date: ____________________</div></td>
+  </tr></table>
   {%- if use_lh and lh.footer %}<div class="hidden-pdf lh" style="margin-top:12px">{{ lh.footer }}</div>{% endif %}
 </div>

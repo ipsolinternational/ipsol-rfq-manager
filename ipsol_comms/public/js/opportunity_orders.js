@@ -161,7 +161,11 @@
                 btn("Proforma Invoice PDF", () => frappe.call({method: "ipsol_comms.services.orders.proforma_pdf", args: {sales_order: s.name}, freeze: true})
                     .then(r => r.message && frappe.db.get_value("File", r.message.name, "file_url"))
                     .then(x => x && x.message && x.message.file_url && window.open(x.message.file_url))).appendTo(a);
-                if (s.custom_payment_method) btn("LC / CAD / Advance", () => frappe.call({method: "ipsol_comms.services.payment_docs.make_payment_document", args: {sales_order: s.name}})
+                if ((s.per_delivered || 0) < 100 && !["Sea", "Air", "Sea or Air"].includes(s.custom_shipment_mode || ""))
+                    btn("Delivery Note (local)", () => mapped("erpnext.selling.doctype.sales_order.sales_order.make_delivery_note", s.name)).appendTo(a);
+                if (["LC at Sight", "LC Usance", "Advance + LC", "CAD (D/P at Sight)", "D/A (Documents against Acceptance)", "100% Advance (TT)",
+                     "Advance + Balance before Shipment", "100% Advance at Material Readiness", "Partial Advance + Balance against Copy Documents"].includes(s.custom_payment_method))
+                    btn("LC / CAD / Advance", () => frappe.call({method: "ipsol_comms.services.payment_docs.make_payment_document", args: {sales_order: s.name}})
                     .then(r => { const m = r.message || {}; if (m.name) frappe.set_route("Form", m.doctype, m.name); else frappe.new_doc(m.doctype, {sales_order: s.name}); })).appendTo(a);
                 btn("Receive payment", () => paymentEntry("Sales Order", s.name)).appendTo(a);
                 if ((s.per_billed || 0) < 100) btn("Make invoice", () => mapped("erpnext.selling.doctype.sales_order.sales_order.make_sales_invoice", s.name)).appendTo(a);
@@ -183,6 +187,26 @@
                 const recv = p.doctype === "CAD Collection" ? fmt(p.amount_received, p.currency)
                     : p.doctype === "Advance Payment" ? `${fmt((p.advance_received || 0) + (p.balance_received || 0), p.currency)} / ${fmt(p.outstanding, p.currency)}` : "—";
                 $("<td class='num'>").text(recv).appendTo(tr);
+            }
+        }
+
+        if ((d.delivery_notes || []).length) {
+            $("<h5>").text(__("Local deliveries (Delivery Notes)")).appendTo(cust);
+            const t = table(cust, ["Delivery Note", "Date", "Delivered by", "Vehicle / CN", "Customer receipt", "Billed", ""]);
+            for (const n of d.delivery_notes) {
+                const tr = $("<tr>").appendTo(t);
+                $("<td>").html(`${link("Delivery Note", n.name)}<div class="sub">${esc(__(n.docstatus === 0 ? "Draft" : n.status))}</div>`).appendTo(tr);
+                $("<td>").text(date(n.posting_date)).appendTo(tr);
+                $("<td>").text([n.custom_delivery_by, n.custom_courier_company || n.transporter_name].filter(Boolean).join(" · ") || "—").appendTo(tr);
+                $("<td class='sub'>").text([n.vehicle_no, n.custom_tracking_no || n.lr_no].filter(Boolean).join(" · ") || "—").appendTo(tr);
+                $("<td>").html(n.custom_received_copy ? `<span class="st ok">${__("signed copy")}</span> ${date(n.custom_received_on)} ${esc(n.custom_received_by || "")}`
+                    : `<span class="st warn">${__("awaiting signed copy")}</span>`).appendTo(tr);
+                $("<td class='num'>").text(pct(n.per_billed)).appendTo(tr);
+                const a = $("<td>").appendTo(tr);
+                btn("Print DN", () => window.open(`/printview?doctype=Delivery%20Note&name=${encodeURIComponent(n.name)}&format=IPSOL%20Delivery%20Note&trigger_print=1`)).appendTo(a);
+                if (n.docstatus === 0) btn("Open to submit", () => frappe.set_route("Form", "Delivery Note", n.name), "btn-primary btn-xs").appendTo(a);
+                else if (!n.custom_received_copy) btn("Attach signed copy", () => frappe.set_route("Form", "Delivery Note", n.name)).appendTo(a);
+                if (n.docstatus === 1 && (n.per_billed || 0) < 100) btn("Invoice", () => mapped("erpnext.stock.doctype.delivery_note.delivery_note.make_sales_invoice", n.name)).appendTo(a);
             }
         }
 

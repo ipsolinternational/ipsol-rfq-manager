@@ -52,6 +52,11 @@ def case_cockpit(opportunity):
     docs_open = frappe.db.count("IPSOL Shipment Document", {"parent": ["in", [s.name for s in ships]],
                                 "status": "Pending"}) if ships else 0
     inds = o.get("indent_orders") or []
+    dns = [x for x in o.get("delivery_notes") or [] if x.docstatus == 1]
+    abbr = frappe.get_cached_value("Company", doc.company, "abbr") if doc.company else ""
+    export_modes = ("Sea", "Air", "Sea or Air")
+    local = abbr != "NGT" and not any(s.get("custom_shipment_mode") in export_modes for s in o["sales_orders"]) \
+        and not ships
     shipped_states = ("Shipped by Principal", "Customer Paid Principal", "Commission Invoiced", "Commission Received", "Closed")
 
     facts = {
@@ -64,6 +69,7 @@ def case_cockpit(opportunity):
         "docs_complete": bool(ships) and docs_open == 0,
         "invoiced": bool(si), "received": bool(si) and all(flt(s.get("outstanding_amount")) <= 0 for s in si),
         "suppliers_paid": bool(pi) and all(flt(p.get("outstanding_amount")) <= 0 for p in pi),
+        "local": local, "dn": bool(dns), "dn_received": bool(dns) and all(x.get("custom_received_copy") for x in dns),
         "indent_orders": bool(inds), "indent_shipped": any(i.status in shipped_states for i in inds),
         "indent_customer_paid": any(i.status in shipped_states[1:] or i.get("customer_paid_on") for i in inds),
         "commission_invoiced": any(i.get("sales_invoice") for i in inds),
@@ -99,6 +105,10 @@ def case_cockpit(opportunity):
         alerts.append({"level": "bad", "text": f"{len(overdue)} overdue payment(s)", "tab": TABS["ord"]})
     if docs_open:
         alerts.append({"level": "warn", "text": f"{docs_open} shipping document(s) pending", "tab": TABS["log"]})
+    unsigned = [x for x in dns if not x.get("custom_received_copy") and (today - getdate(x.posting_date)).days >= 3]
+    if unsigned:
+        alerts.append({"level": "warn", "text": f"{len(unsigned)} delivery note(s) without the customer's signed copy",
+                       "tab": TABS["ord"]})
     unread = flt(doc.get("custom_unread_emails"))
     if unread:
         alerts.append({"level": "warn", "text": f"{int(unread)} unread customer email(s)", "tab": TABS["conv"]})
@@ -112,7 +122,8 @@ def case_cockpit(opportunity):
             "company": doc.company, "status": doc.get("custom_case_status"), "flow": flow, "money": money,
             "booked": booked, "planned": planned[0] if planned else None, "alerts": alerts, "todos": todos,
             "counts": {"rfqs": len(rfqs), "offers": len(sqs), "acceptable": len(acceptable), "quotations": len(o["quotations"]),
-                       "sales_orders": len(so), "purchase_orders": len(po), "shipments": len(ships), "indents": len(inds)}}
+                       "sales_orders": len(so), "purchase_orders": len(po), "shipments": len(ships), "indents": len(inds),
+                       "delivery_notes": len(dns)}, "local": local}
 
 
 @frappe.whitelist()

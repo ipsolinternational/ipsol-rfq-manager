@@ -54,7 +54,8 @@ def build(doc):
         ["name", "company", "customer", "customer_name", "po_no", "po_date", "custom_pi_no", "transaction_date",
          "delivery_date", "grand_total", "currency", "status", "docstatus", "per_delivered", "per_billed",
          "advance_paid", "custom_payment_method", "custom_payment_terms_text", "custom_letter_of_credit",
-         "custom_cad_collection", "custom_advance_payment", "custom_costing_sheet", "custom_customer_po_file"]) \
+         "custom_cad_collection", "custom_advance_payment", "custom_costing_sheet", "custom_customer_po_file",
+         "custom_shipment_mode"]) \
         if so_names else []
     sos = [s.name for s in sales_orders]
 
@@ -145,6 +146,12 @@ def build(doc):
             out[r["currency"]] = out.get(r["currency"], 0) + flt(r[field])
         return {k: round(v, 2) for k, v in out.items()}
 
+    dn_names = sorted(set(_parents("Delivery Note Item", {"against_sales_order": ["in", sos], "docstatus": ["<", 2]}))) \
+        if sos else []
+    delivery_notes = _list("Delivery Note", {"name": ["in", dn_names]},
+        ["name", "company", "customer_name", "posting_date", "docstatus", "status", "grand_total", "currency",
+         "custom_delivery_by", "custom_courier_company", "custom_tracking_no", "transporter_name", "vehicle_no",
+         "lr_no", "custom_received_on", "custom_received_by", "custom_received_copy", "per_billed"]) if dn_names else []
     indents = _list("Indent Order", {"opportunity": ["in", opps], "docstatus": ["<", 2]},
         ["name", "company", "principal", "customer_name", "status", "currency", "order_value", "commission_percent",
          "commission_amount", "invoice_total", "est_sales_tax", "est_income_tax", "net_commission", "tax_template",
@@ -154,7 +161,7 @@ def build(doc):
         if ind.get("sales_invoice"):
             ind["invoice_outstanding"] = flt(frappe.db.get_value("Sales Invoice", ind.sales_invoice, "outstanding_amount"))
     return {"opportunities": opps, "cases": cases, "case_type": doc.get("custom_case_type") or "Trading",
-            "indent_orders": indents, "quotations": quotations, "sales_orders": sales_orders,
+            "indent_orders": indents, "delivery_notes": delivery_notes, "quotations": quotations, "sales_orders": sales_orders,
             "purchase_orders": purchase_orders, "sales_invoices": sales_invoices,
             "purchase_invoices": purchase_invoices, "payment_docs": pay_docs, "schedule": schedule,
             "totals": {"receivable": total(schedule, "outstanding", "customer"),

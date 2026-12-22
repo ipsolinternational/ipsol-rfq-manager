@@ -102,6 +102,8 @@
         btn("Open shipment", () => frappe.set_route("Form", "Shipment File", s.name)).appendTo(acts);
         btn("Commercial Invoice", () => frappe.call({method: "ipsol_comms.services.shipping.make_commercial_invoice",
             args: {shipment_file: s.name}, freeze: true}).then(r => r.message && frappe.set_route("Form", "Sales Invoice", r.message.name || r.message))).appendTo(acts);
+        btn("CIPL set PDF (sign & stamp)", () => frappe.call({method: "ipsol_comms.services.shipping.cipl_pdf",
+            args: {shipment_file: s.name}, freeze: true}).then(r => r.message && window.open(r.message.file_url)), "btn-primary btn-xs").appendTo(acts);
 
         // freight
         $("<h5>").text(__("Freight forwarder")).appendTo(card);
@@ -138,7 +140,7 @@
                 .then(() => renderLogistics(frm)), "btn-default btn-xs").appendTo(card);
             return;
         }
-        const t = table(card, ["Document", "Status", "File", "Date", "Remarks"]);
+        const t = table(card, ["Document", "Status", "File", "Date", "Sent via (courier & CN)", "Remarks"]);
         for (const doc of s.documents) {
             const tr = $("<tr>").appendTo(t);
             $("<td>").text(__(doc.document)).appendTo(tr);
@@ -153,6 +155,10 @@
                 on_success: (file) => frappe.call({method: L + "set_document", args: {shipment_file: s.name, row: doc.name,
                     status: doc.status === "Pending" ? "Received" : doc.status, file: file.file_url}}).then(() => renderLogistics(frm))})).appendTo(fc);
             $("<td>").text(date(doc.doc_date)).appendTo(tr);
+            const via = $("<input class='form-control input-xs' style='height:24px;padding:0 4px' placeholder='DHL / TCS + CN no.'>").val(doc.sent_via || "")
+                .on("change", () => frappe.call({method: L + "set_document", args: {shipment_file: s.name, row: doc.name, sent_via: via.val()}})
+                    .then(() => frappe.show_alert({message: __("Saved"), indicator: "green"})));
+            $("<td>").append(via).appendTo(tr);
             $("<td class='sub'>").text(doc.remarks || "").appendTo(tr);
         }
     }

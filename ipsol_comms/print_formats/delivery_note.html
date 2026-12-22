@@ -1,0 +1,85 @@
+{%- set co = frappe.get_doc("Company", doc.company) -%}
+{%- set is_ngt = co.abbr == "NGT" -%}
+{%- set brand = "#1f3a5f" -%}
+{%- set accent = "#f28c28" if is_ngt else "#1f3a5f" -%}
+{%- set own_lh = co.default_letter_head or ("NIKEON" if is_ngt else "IPSOL") -%}
+{%- set lh_name = own_lh if frappe.db.exists("Letter Head", own_lh) else doc.get("letter_head") -%}
+{%- set lh = frappe.get_doc("Letter Head", lh_name) if lh_name and frappe.db.exists("Letter Head", lh_name) else None -%}
+{%- set use_lh = lh and not (no_letterhead is defined and no_letterhead) -%}
+<style>
+  .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 9pt; color: #1d1d1f; }
+  .q table { width: 100%; border-collapse: collapse; }
+  .q .title { margin: 8px 0; padding: 6px 0; text-align: center; font-size: 15pt; font-weight: 700;
+              letter-spacing: 3px; color: #fff; background: {{ brand }}; }
+  .q .sub { text-align: center; font-weight: 700; margin: -4px 0 8px; color: {{ brand }}; }
+  .q .box td { border: 1px solid #c9ced6; padding: 5px 7px; vertical-align: top; }
+  .q .lbl { color: #5b6472; font-size: 7pt; text-transform: uppercase; letter-spacing: .4px; display: block; }
+  .q .val { font-weight: 600; }
+  .q .grid th { background: {{ brand }}; color: #fff; font-size: 7.5pt; padding: 4px 3px; border: 1px solid {{ brand }}; text-transform: uppercase; }
+  .q .grid td { border: 1px solid #c9ced6; padding: 3px 4px; vertical-align: top; }
+  .q .grid tr:nth-child(even) td { background: #f6f8fb; }
+  .q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
+  .q .tot td { border: 1px solid #c9ced6; padding: 4px 6px; font-weight: 600; }
+  .q .grand td { background: {{ brand }}; color: #fff; }
+  .q .note { margin-top: 8px; border: 1px solid #c9ced6; }
+  .q .note .th { background: {{ accent }}; color: #fff; font-weight: 700; padding: 4px 8px; }
+  .q .note td { padding: 3px 8px; font-size: 8.5pt; vertical-align: top; }
+  .q .note .tk { width: 26%; font-weight: 700; text-transform: uppercase; color: {{ brand }}; }
+  .q .pre { white-space: pre-line; }
+  .lh img { max-width: 100%; height: auto !important; }
+  .q .foot { margin-top: 10px; text-align: center; font-size: 7pt; color: #7a828e; }
+  /* the PDF lifts #footer-html into the page footer; on screen it would sit at the top */
+  #footer-html.visible-pdf { display: none !important; }
+  .q .sig { margin-top: 18px; page-break-inside: avoid; }
+  .q .sig td { border: 1px solid #c9ced6; padding: 6px 9px; vertical-align: top; width: 50%; }
+  .q .sig .space { height: 70px; }
+  .q .sig .line { border-top: 1px solid #1d1d1f; margin-top: 4px; padding-top: 3px; font-weight: 700; }
+</style>
+<div class="q">
+  {%- if use_lh %}
+  <div id="header-html" class="hidden-pdf"><div class="lh letter-head">{{ lh.content }}</div></div>
+  {%- if lh.footer %}<div id="footer-html" class="visible-pdf"><div class="lh">{{ lh.footer }}</div></div>{% endif %}
+  {%- else %}
+  <div style="font-size:14pt;font-weight:700;color:{{ brand }}">{{ co.company_name }}</div>
+  {%- endif %}
+  <div class="title">DELIVERY NOTE</div>
+  <div class="sub">{{ doc.name }} &nbsp;&middot;&nbsp; Date {{ frappe.utils.formatdate(doc.posting_date, "dd/MM/yyyy") }}{% if doc.get("trade_file") %} &nbsp;&middot;&nbsp; Case {{ doc.trade_file }}{% endif %}</div>
+  <table class="box"><tr>
+    <td style="width:50%"><span class="lbl">Deliver to</span><span class="val">{{ doc.customer_name }}</span><br>{{ (doc.shipping_address or doc.address_display or "") | striptags }}{% if doc.contact_display %}<br>Attn: {{ doc.contact_display }}{% endif %}{% if doc.contact_mobile %} &middot; {{ doc.contact_mobile }}{% endif %}</td>
+    <td><span class="lbl">Customer PO</span><span class="val">{{ doc.po_no or "-" }}{% if doc.po_date %} / {{ frappe.utils.formatdate(doc.po_date, "dd/MM/yyyy") }}{% endif %}</span>
+      {%- set so = (doc.items | map(attribute="against_sales_order") | select | first) if doc.items else None %}
+      {%- if so %}<span class="lbl" style="margin-top:4px">Our Order</span><span class="val">{{ so }}</span>{% endif %}</td>
+  </tr><tr>
+    <td><span class="lbl">Delivered by</span><span class="val">{{ doc.get("custom_delivery_by") or "-" }}{% if doc.get("custom_courier_company") %} &middot; {{ doc.custom_courier_company }}{% elif doc.transporter_name %} &middot; {{ doc.transporter_name }}{% endif %}</span></td>
+    <td><span class="lbl">Vehicle / Driver / Tracking</span><span class="val">{{ doc.vehicle_no or "-" }}{% if doc.driver_name %} &middot; {{ doc.driver_name }}{% endif %}{% if doc.get("custom_tracking_no") or doc.lr_no %} &middot; CN/LR {{ doc.get("custom_tracking_no") or doc.lr_no }}{% endif %}</span></td>
+  </tr></table>
+  <table class="grid" style="margin-top:8px">
+    <thead><tr><th>#</th><th>Mat. Code</th><th>Description</th><th>Qty</th><th>UOM</th><th>Remarks</th></tr></thead>
+    <tbody>
+    {%- for row in doc.items %}
+      <tr><td class="c">{{ row.idx }}</td><td class="c">{{ row.get("customer_item_code") or "" }}</td>
+        <td>{{ row.description or row.item_name }}{% if row.batch_no %}<br><small>Batch {{ row.batch_no }}</small>{% endif %}</td>
+        <td class="c">{{ "%g"|format(row.qty) }}</td><td class="c">{{ row.uom }}</td><td></td></tr>
+    {%- endfor %}
+    </tbody>
+  </table>
+  <table class="tot" style="margin-top:6px;width:45%;margin-left:55%">
+    <tr><td>Total Quantity</td><td class="r">{{ "%g"|format(doc.total_qty or 0) }}</td></tr>
+    {%- if doc.total_net_weight %}<tr><td>Net Weight</td><td class="r">{{ "%.2f"|format(doc.total_net_weight) }} kg</td></tr>{% endif %}
+  </table>
+  {%- if doc.instructions %}<table class="note"><tr><td class="th" colspan="2">Instructions</td></tr><tr><td class="pre" colspan="2">{{ doc.instructions }}</td></tr></table>{% endif %}
+  {%- set sg = doc_signatory(doc.company) %}
+  <table class="sig"><tr>
+    <td><span class="lbl">Received in good condition by (customer)</span>
+      <div style="margin-top:8px">Name: ______________________________</div>
+      <div style="margin-top:8px">Designation: _________________________</div>
+      <div style="margin-top:8px">Date: ______________ GRN No.: ____________</div>
+      <div class="space" style="height:46px"></div><div class="line">Signature &amp; company stamp</div></td>
+    <td><span class="lbl">For and on behalf of {{ sg.company }}</span>
+      <div class="space"></div>
+      <div class="line">{{ sg.name }}</div>
+      <div>{{ sg.designation }} &nbsp;&middot;&nbsp; Signature &amp; company stamp</div>
+      <div style="margin-top:4px">Date: ____________________</div></td>
+  </tr></table>
+  {%- if use_lh and lh.footer %}<div class="hidden-pdf lh" style="margin-top:12px">{{ lh.footer }}</div>{% endif %}
+</div>

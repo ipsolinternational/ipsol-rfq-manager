@@ -31,13 +31,20 @@ def stages(case_type, f):
             st("quote", "Quotation submitted", f.get("quotation_submitted"), "Review, approve and submit the draft quotation.", "cmp"),
             st("so", "Customer PO → Sales Order", f.get("so_submitted"), "Customer PO received: make the Sales Order.", "ord"),
             st("po", "Supplier POs placed", f.get("po_submitted"), "Make the supplier POs from the costing.", "ord"),
+        ] + ([
+            # IPSOL local sale: delivered in Pakistan by own vehicle / transporter / courier
+            st("dn", "Delivery Note issued", f.get("dn"), "Make the Delivery Note from the Sales Order, print, sign & stamp.", "ord"),
+            st("grn", "Customer signed DN / GRN received", f.get("dn_received"),
+               "Attach the customer's signed & stamped DN (needed to bill and get paid).", "ord"),
+        ] if f.get("local") else [
             st("freight", "Freight forwarder hired", f.get("forwarder"), "Get freight quotes and hire a forwarder.", "log",
                na=f.get("no_freight")),
             st("ship", "Shipped", f.get("shipped"), "Ship and complete the shipping documents.", "log"),
             st("docs", "Shipping documents complete", f.get("docs_complete"), "Upload the missing documents.", "log"),
+        ]) + [
             st("invoice", "Customer invoiced", f.get("invoiced"), "Make the customer invoice.", "ord"),
-            st("received", "Customer payment received", f.get("received"), "Follow up the customer payment.", "ord"),
-            st("paid", "Suppliers paid", f.get("suppliers_paid"), "Pay the suppliers / settle LC.", "ord"),
+            st("received", "Customer payment received", f.get("received"), "Follow up the customer payment (cheque / TT / LC / CAD - whatever the terms).", "ord"),
+            st("paid", "Suppliers paid", f.get("suppliers_paid"), "Pay the suppliers as per their payment terms.", "ord"),
         ]
     out, current = common + flow, None
     for s in out:
