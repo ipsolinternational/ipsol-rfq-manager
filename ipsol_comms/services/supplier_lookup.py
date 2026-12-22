@@ -10,10 +10,13 @@ to live in ERPNext, which keeps the database small.
 import re
 
 import frappe
-from frappe.utils import now, validate_email_address
+from frappe.utils import add_to_date, now, validate_email_address
 
 ROLES = ("System Manager", "Purchase Manager", "Purchase User", "Sales Manager")
 SECONDARY_FIELDS = tuple(f"custom_ipsol_secondary_group_{i}" for i in range(1, 6))
+
+
+STALE_MINUTES = 45
 
 
 def _allowed():
@@ -53,6 +56,11 @@ def next_request(worker=None):
     _allowed()
     name = frappe.db.get_value("IPSOL Supplier Lookup", {"status": "Requested"}, "name", order_by="creation asc")
     if not name:
+        # a request left "Running" by a closed / hung window, silent for STALE_MINUTES, is taken again
+        name = frappe.db.get_value("IPSOL Supplier Lookup",
+            {"status": "Running", "modified": ["<", add_to_date(now(), minutes=-STALE_MINUTES)]}, "name",
+            order_by="creation asc")
+    if not name:
         return None
     doc = frappe.get_doc("IPSOL Supplier Lookup", name)
     doc.db_set({"status": "Running", "worker": (worker or "")[:140], "message": f"Started {now()}"}, commit=True)
@@ -62,9 +70,11 @@ def next_request(worker=None):
 
 
 @frappe.whitelist()
-def known_domains(domains):
+def known_domains(domains, lookup=None):
     """Which of these website domains already belong to a supplier with an RFQ email."""
     _allowed()
+    if lookup and frappe.db.exists("IPSOL Supplier Lookup", lookup):     # heartbeat once per batch of sites
+        frappe.db.set_value("IPSOL Supplier Lookup", lookup, "message", f"Working - checking websites {now()}")
     wanted = {domain_of(d) for d in frappe.parse_json(domains) or [] if d}
     if not wanted:
         return []
@@ -80,6 +90,8 @@ def known_domains(domains):
 def upload(suppliers, lookup=None):
     """Create (or complete) suppliers found by the desktop app. Returns names used."""
     _allowed()
+    if lookup and frappe.db.exists("IPSOL Supplier Lookup", lookup):     # heartbeat: still working
+        frappe.db.set_value("IPSOL Supplier Lookup", lookup, "message", f"Working - last upload {now()}")
     rows = frappe.parse_json(suppliers) or []
     groups = set(frappe.get_all("Supplier Group", pluck="name"))
     countries = set(frappe.get_all("Country", pluck="name"))
