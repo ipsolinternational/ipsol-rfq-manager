@@ -45,7 +45,7 @@
   <div class="title">DELIVERY NOTE</div>
   <div class="sub">{{ doc.name }} &nbsp;&middot;&nbsp; Date {{ frappe.utils.formatdate(doc.posting_date, "dd/MM/yyyy") }}{% if doc.get("trade_file") %} &nbsp;&middot;&nbsp; Case {{ doc.trade_file }}{% endif %}</div>
   <table class="box"><tr>
-    <td style="width:50%"><span class="lbl">Deliver to</span><span class="val">{{ doc.customer_name }}</span><br>{{ (doc.shipping_address or doc.address_display or "") | striptags }}{% if doc.contact_display %}<br>Attn: {{ doc.contact_display }}{% endif %}{% if doc.contact_mobile %} &middot; {{ doc.contact_mobile }}{% endif %}</td>
+    <td style="width:50%"><span class="lbl">Deliver to</span><span class="val">{{ doc.customer_name }}</span><br>{{ (doc.shipping_address or doc.address_display or "") | replace("<br/>", "<br>") | replace("<br />", "<br>") | replace("<br>", "~~") | striptags | replace("~~ ", "~~") | replace("~~", ", ") | trim(", ") }}{% if doc.contact_display %}<br>Attn: {{ doc.contact_display }}{% endif %}{% if doc.contact_mobile %} &middot; {{ doc.contact_mobile }}{% endif %}</td>
     <td><span class="lbl">Customer PO</span><span class="val">{{ doc.po_no or "-" }}{% if doc.po_date %} / {{ frappe.utils.formatdate(doc.po_date, "dd/MM/yyyy") }}{% endif %}</span>
       {%- set so = (doc.items | map(attribute="against_sales_order") | select | first) if doc.items else None %}
       {%- if so %}<span class="lbl" style="margin-top:4px">Our Order</span><span class="val">{{ so }}</span>{% endif %}</td>
