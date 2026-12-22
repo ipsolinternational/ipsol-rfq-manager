@@ -573,6 +573,30 @@ def dispatch_summary(rfq):
         ("Pending", "Queued", "Sent", "Error", "Rejected", "Cancelled")}}
 
 
+def complete_email(body_html, sender, reply_to=None):
+    """Add the sending mailbox's signature when the body has none, and quote the email
+    being answered (which itself holds the earlier thread) when the reply has no quote."""
+    from ipsol_comms.services.policy import has_quoted_thread, has_signature
+
+    body = body_html or ""
+    if not has_signature(body):
+        signature = frappe.db.get_value("Email Account", {"email_id": (sender or "").strip()}, "signature")
+        if signature:
+            body += "<p><br></p>" + signature
+    if reply_to and not has_quoted_thread(body) and frappe.db.exists("Communication", reply_to):
+        c = frappe.db.get_value("Communication", reply_to,
+            ["sender", "sender_full_name", "recipients", "cc", "subject", "communication_date", "content"], as_dict=True)
+        esc = frappe.utils.escape_html
+        who = f"{c.sender_full_name} &lt;{esc(c.sender or '')}&gt;" if c.sender_full_name else esc(c.sender or "")
+        head = (f"<p><b>From:</b> {who}<br><b>Sent:</b> {esc(frappe.utils.format_datetime(c.communication_date, 'dd-MM-yyyy HH:mm'))}"
+                f"<br><b>To:</b> {esc(c.recipients or '')}" + (f"<br><b>Cc:</b> {esc(c.cc)}" if c.cc else "")
+                + f"<br><b>Subject:</b> {esc(c.subject or '')}</p>")
+        body += ('<div class="ipsol-quoted-thread"><hr style="border:none;border-top:1px solid #b5c4df;margin:14px 0">'
+                 + head + '<blockquote style="margin:0 0 0 6px;padding-left:10px;border-left:2px solid #b5c4df">'
+                 + (c.content or "") + "</blockquote></div>")
+    return body
+
+
 @frappe.whitelist(methods=["POST"])
 def send_conversation(doctype, name, sender, to, subject, body_html,
                       cc=None, reply_to_communication=None, attachments=None, supplier=None,
@@ -613,6 +637,9 @@ def send_conversation(doctype, name, sender, to, subject, body_html,
     for file in files:
         document = frappe.get_doc("File", file)
         document.check_permission("read")
+    # Owner protocol: every email carries the mailbox signature, and every reply /
+    # forward carries the full earlier thread underneath - whoever built the body.
+    body_html = complete_email(body_html, sender, reply_to_communication)
     delivery = _new_delivery(source=name if doctype == "Request for Quotation" else None,
         reference_doctype=doctype, reference_name=name, company=company, supplier=supplier,
         stage="Direct", sender=sender, to=", ".join(tos), cc=", ".join(ccs),

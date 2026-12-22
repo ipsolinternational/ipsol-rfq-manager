@@ -58,3 +58,17 @@ def permanent_smtp_reject(error):
         "recipient not found", "unknown recipient",
     ))
     return permanent_code and mailbox_reason
+
+
+def has_signature(html):
+    """Pure: does an email body already carry a sign-off / signature?"""
+    import re as _re
+    text = _re.sub(r"<[^>]+>", " ", html or "").lower()
+    return any(w in text for w in ("best regards", "kind regards", "regards,", "sincerely", "thanks & regards",
+                                   "thanks and regards"))
+
+
+def has_quoted_thread(html):
+    """Pure: does a reply already include the earlier email (quoted thread)?"""
+    low = (html or "").lower()
+    return "<blockquote" in low or "ipsol-quoted-thread" in low or "-----original message" in low
