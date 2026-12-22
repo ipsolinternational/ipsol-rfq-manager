@@ -5,7 +5,7 @@
  "istable": 1,
  "editable_grid": 1,
  "engine": "InnoDB",
- "modified": "2026-12-23 01:50:00.000000",
+ "modified": "2026-12-23 02:00:00.000000",
  "permissions": [],
  "fields": [
   {
@@ -15,7 +15,7 @@
    "reqd": 1,
    "in_list_view": 1,
    "columns": 3,
-   "options": "Commercial Invoice\nPacking List\nBill of Lading / AWB\nCertificate of Origin\nMill Test Certificates\nInspection / Test Certificate\nInsurance Certificate\nFumigation Certificate\nLegalised Documents\nOriginal Documents Courier\nOther"
+   "options": "Commercial Invoice\nPacking List\nBill of Lading / AWB\nBill of Lading (BL)\nAir Waybill (AWB)\nTruck Consignment Note (CMR)\nCourier Receipt / CN\nCertificate of Origin\nMill Test Certificates\nInspection / Test Certificate\nInsurance Certificate\nFumigation Certificate\nLegalised Documents\nOriginal Documents Courier\nOther"
   },
   {
    "fieldname": "status",

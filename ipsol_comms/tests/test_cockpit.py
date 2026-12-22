@@ -55,3 +55,12 @@ def test_sign_stamp_on_every_shipping_and_bank_print():
     setup = (ROOT / "setup.py").read_text()
     assert '("IPSOL Delivery Note", "Delivery Note", "delivery_note.html")' in setup
     assert "custom_received_copy" in setup and "Local Delivery" in setup and "Cheque against Delivery" in setup
+
+
+def test_transport_document_named_by_mode():
+    src = (ROOT / "services/case_logistics.py").read_text()
+    assert '"Air": "Air Waybill (AWB)"' in src and '"Sea": "Bill of Lading (BL)"' in src
+    import json
+    spec = json.loads((ROOT / "ipsol_comms/doctype/ipsol_shipment_document/ipsol_shipment_document.json").read_text())
+    opts = [f for f in spec["fields"] if f["fieldname"] == "document"][0]["options"]
+    assert "Air Waybill (AWB)" in opts and "Bill of Lading / AWB" in opts   # old rows stay valid

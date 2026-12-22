@@ -11,6 +11,13 @@ FORWARDER_GROUP = "Freight Forwarding & Shipping Agents"
 FREIGHT_ITEMS = {"Sea": "FREIGHT-SEA", "Air": "FREIGHT-AIR", "Road": "FREIGHT-ROAD", "Courier": "FREIGHT-COURIER"}
 DEFAULT_DOCUMENTS = ("Commercial Invoice", "Packing List", "Bill of Lading / AWB", "Certificate of Origin",
                      "Mill Test Certificates", "Insurance Certificate", "Original Documents Courier")
+TRANSPORT_DOCUMENT = {"Sea": "Bill of Lading (BL)", "Air": "Air Waybill (AWB)", "Road": "Truck Consignment Note (CMR)",
+                      "Courier": "Courier Receipt / CN"}
+
+
+def default_documents(mode):
+    """Checklist for a shipment: the transport document named for its mode (BL for sea, AWB for air ...)."""
+    return tuple(TRANSPORT_DOCUMENT.get(mode, d) if d == "Bill of Lading / AWB" else d for d in DEFAULT_DOCUMENTS)
 
 
 def _shipments(cases, sales_orders, indents=None):
@@ -97,7 +104,7 @@ def ensure_documents(shipment_file):
     sf = frappe.get_doc("Shipment File", shipment_file)
     sf.check_permission("write")
     if not sf.get("documents"):
-        for d in DEFAULT_DOCUMENTS:
+        for d in default_documents(sf.mode):
             sf.append("documents", {"document": d, "status": "Pending"})
         sf.save()
     return len(sf.documents)
