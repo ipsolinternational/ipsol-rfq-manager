@@ -13,6 +13,7 @@ TECH = "custom_ipsol_technical_status"
 TECH_NOTE = "custom_ipsol_technical_note"
 TECH_STATES = ("", "Acceptable", "Acceptable with Deviation", "Clarification Needed", "Not Acceptable")
 REJECTED = "Not Acceptable"
+from ipsol_comms.services.costing_calc import TECH_ACCEPTED as ACCEPTED, tech_group  # noqa: E402
 
 
 def quote_currency(company):
@@ -63,8 +64,10 @@ def build(doc):
             "valid_till": str(sq.valid_till) if sq.valid_till else None,
             "expired": bool(sq.valid_till and getdate(sq.valid_till) < today),
             "terms": strip_html(sq.get("terms") or "")[:600],
-            "tech": sq.get(TECH) or "", "tech_note": sq.get(TECH_NOTE) or ""})
-    ok = {o["name"] for o in offers if o["tech"] != REJECTED and o["docstatus"] < 2}
+            "tech": sq.get(TECH) or "", "tech_note": sq.get(TECH_NOTE) or "",
+            "group": tech_group(sq.get(TECH) or "")})
+    # only technically acceptable offers take part in the choice and the costing
+    ok = {o["name"] for o in offers if o["group"] == "acceptable" and o["docstatus"] < 2}
     low = {code: lowest(cells, ok) for code, cells in matrix.items()}
     # cost of each offer for the items it prices, and whether it covers the whole case
     for o in offers:
@@ -133,8 +136,9 @@ def costing_from_selection(opportunity, selection, margin=None, new_revision=0):
     for item, sq in choice.items():
         if sq and sq not in allowed:
             frappe.throw(f"{sq} is not an offer for this case.")
-        if sq and is_rejected(allowed[sq]):
-            frappe.throw(f"{sq} ({allowed[sq].supplier}) is marked technically not acceptable.")
+        if sq and tech_group(allowed[sq].get(TECH) or "") != "acceptable":
+            frappe.throw(f"{sq} ({allowed[sq].supplier}) is not marked technically acceptable. "
+                         "Evaluate it first: only acceptable offers go into the costing.")
     latest = frappe.get_all("Costing Sheet", filters={"opportunity": src.name},
                             order_by="creation desc", pluck="name", limit=1)
     reuse = latest and not cint(new_revision)

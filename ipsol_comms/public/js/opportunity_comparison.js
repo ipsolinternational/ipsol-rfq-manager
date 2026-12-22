@@ -35,6 +35,9 @@
 .ipsol-cmp .bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}
 .ipsol-cmp .bar input{width:80px;display:inline-block}
 .ipsol-cmp .terms{max-width:260px;white-space:normal}
+
+.ipsol-cmp .grp td{background:var(--subtle-fg,#f4f6f9);font-weight:600}
+.ipsol-cmp .pend{color:#8a909b;background:#fafafa}
 .ipsol-cmp .sticky{position:sticky;left:0;background:var(--card-bg,#fff);z-index:1}`).appendTo(document.head);
     }
 
@@ -58,7 +61,8 @@
         frm.__ipsolCmp = state;
         if (!state.sel) {
             state.sel = {};
-            d.items.forEach(i => { const s = d.selected[i.item_code] || d.lowest[i.item_code]; if (s) state.sel[i.item_code] = s; });
+            const okSel = (s) => s && (d.offers.find(o => o.name === s) || {}).group === "acceptable" ? s : null;
+            d.items.forEach(i => { const s = okSel(d.selected[i.item_code]) || d.lowest[i.item_code]; if (s) state.sel[i.item_code] = s; });
         }
 
         // Heading
@@ -75,11 +79,16 @@
         const k = $("<div class='ipsol-kpis'>").appendTo(root);
         const kpi = (v, l) => $("<div class='ipsol-kpi'>").append($("<strong>").text(v)).append($("<div class='ipsol-muted'>").text(__(l))).appendTo(k);
         const noOffer = d.items.filter(i => !Object.keys(d.matrix[i.item_code] || {}).length).length;
-        const complete = offers.filter(o => o.complete && o.tech !== "Not Acceptable");
+        const complete = offers.filter(o => o.complete && o.group === "acceptable");
+        const groups = {acceptable: offers.filter(o => o.group === "acceptable"), pending: offers.filter(o => o.group === "pending"),
+                        rejected: offers.filter(o => o.group === "rejected")};
         kpi(offers.length, "Supplier offers");
+        kpi(groups.acceptable.length, "Technically acceptable");
+        kpi(groups.pending.length, "Awaiting technical evaluation");
+        kpi(groups.rejected.length, "Rejected");
         kpi(`${d.items.length - noOffer} / ${d.items.length}`, "Items with an offer");
-        kpi(complete.length, "Complete offers");
-        if (complete.length) kpi(fmt(Math.min(...complete.map(o => o.items_total_q)), cur), "Lowest complete offer");
+        kpi(complete.length, "Complete acceptable offers");
+        if (complete.length) kpi(fmt(Math.min(...complete.map(o => o.items_total_q)), cur), "Lowest complete acceptable");
         const selTotalBox = kpi("", "Selected cost");
 
         if (!offers.length) {
@@ -93,8 +102,13 @@
         const t1 = $("<table>").appendTo($("<div class='scroll'>").appendTo(root));
         $("<tr>").html(["Supplier", "Offer", "Items", "Offer total", `Priced items in ${esc(cur)}`, "Lowest on", "Lead", "Basis", "Valid till", "Technical", "Terms"]
             .map(h => `<th>${__(h)}</th>`).join("")).appendTo(t1);
-        for (const o of offers) {
-            const tr = $("<tr>").toggleClass("rej", o.tech === "Not Acceptable").appendTo(t1);
+        const GROUP_TITLE = {acceptable: "Technically acceptable — used for costing", pending: "Awaiting technical evaluation — accept or reject to use",
+                             rejected: "Technically rejected — not used"};
+        for (const g of ["acceptable", "pending", "rejected"]) {
+          if (!groups[g].length) continue;
+          $("<tr class='grp'>").append($("<td colspan='11'>").text(`${__(GROUP_TITLE[g])} (${groups[g].length})`)).appendTo(t1);
+          for (const o of groups[g]) {
+            const tr = $("<tr>").toggleClass("rej", g === "rejected").toggleClass("pend", g === "pending").appendTo(t1);
             $("<td>").html(`<b>${esc(o.supplier)}</b><div class="sub">${esc(o.country || "")}</div>`).appendTo(tr);
             $("<td>").html(`<a href="${frappe.utils.get_form_link("Supplier Quotation", o.name)}" target="_blank">${esc(o.name)}</a>`
                 + `<div class="sub">${o.docstatus === 1 ? __("Submitted") : __("Draft")}</div>`).appendTo(tr);
@@ -109,7 +123,12 @@
             $("<button type='button' class='tech'>").addClass(TECH_CLASS[o.tech] || "").text(o.tech ? __(o.tech) : __("Evaluate"))
                 .attr("title", o.tech_note || __("Set technical evaluation")).on("click", () => techDialog(frm, d, o)).appendTo(td);
             if (o.tech_note) $("<div class='sub'>").text(o.tech_note).appendTo(td);
+            const quick = $("<div style='margin-top:4px;display:flex;gap:4px'>").appendTo(td);
+            if (g !== "acceptable") btn("✓ Accept", () => setTech(frm, o, "Acceptable", o.tech_note), "btn-default btn-xs").appendTo(quick);
+            if (g !== "rejected") btn("✗ Reject", () => frappe.prompt({fieldtype: "Small Text", fieldname: "why", label: __("Reason (lower than spec, missing certificate, wrong material…)"), reqd: 1},
+                v => setTech(frm, o, "Not Acceptable", v.why), __("Reject {0}", [o.supplier]), __("Reject")), "btn-default btn-xs").appendTo(quick);
             $("<td class='terms sub'>").text(o.terms.length > 160 ? o.terms.slice(0, 160) + "…" : o.terms).attr("title", o.terms).appendTo(tr);
+          }
         }
 
         // 2) Item matrix
@@ -117,15 +136,19 @@
         const bar = $("<div class='bar'>").appendTo(root);
         btn("Lowest acceptable per item", () => { d.items.forEach(i => { const s = d.lowest[i.item_code]; if (s) state.sel[i.item_code] = s; else delete state.sel[i.item_code]; }); drawMatrix(); }).appendTo(bar);
         btn("One supplier for all its items…", () => frappe.prompt([{fieldtype: "Select", fieldname: "sq", label: __("Offer"), reqd: 1,
-            options: offers.filter(o => o.tech !== "Not Acceptable").map(o => ({value: o.name, label: `${o.supplier} (${o.name}) · ${o.quoted}/${d.items.length}`}))}],
+            options: offers.filter(o => o.group === "acceptable").map(o => ({value: o.name, label: `${o.supplier} (${o.name}) · ${o.quoted}/${d.items.length}`}))}],
             v => { Object.keys(d.matrix).forEach(code => { if (d.matrix[code][v.sq]) state.sel[code] = v.sq; }); drawMatrix(); },
             __("Use one supplier"), __("Apply"))).appendTo(bar);
+        const showAll = $("<label class='sub' style='margin-left:8px'><input type='checkbox'> " + esc(__("Also show prices of offers not accepted (for reference)")) + "</label>").appendTo(bar);
+        showAll.find("input").prop("checked", !!state.showAll).on("change", (e) => { state.showAll = e.target.checked; drawMatrix(); });
         const t2wrap = $("<div class='scroll'>").appendTo(root);
 
         function drawMatrix() {
             const t2 = $("<table>").appendTo(t2wrap.empty());
+            const cols = offers.filter(o => o.group === "acceptable" || state.showAll);
+            if (!groups.acceptable.length) $("<div class='ipsol-info'>").text(__("No offer is marked technically acceptable yet. Use ✓ Accept / ✗ Reject above; only accepted offers can be chosen and costed.")).appendTo(t2wrap);
             $("<tr>").html(`<th class="sticky">#</th><th class="sticky" style="left:28px">${__("Item")}</th><th>${__("Qty")}</th>`
-                + offers.map(o => `<th class="num" title="${esc(o.name)}">${esc(o.supplier)}<div class="sub">${esc(o.currency)}${o.tech ? " · " + esc(__(o.tech)) : ""}</div></th>`).join("")
+                + cols.map(o => `<th class="num" title="${esc(o.name)}">${esc(o.supplier)}<div class="sub">${esc(o.currency)}${o.tech ? " · " + esc(__(o.tech)) : ""}</div></th>`).join("")
                 + `<th>${__("Chosen")}</th><th class="num">${__("Chosen cost")}</th>`).appendTo(t2);
             let total = 0;
             const colTotals = {};
@@ -135,18 +158,18 @@
                 $("<td class='sticky' style='left:28px;min-width:220px'>").html(`<b>${esc(it.item_code)}</b><div class="sub">${esc(it.description)}</div>`).appendTo(tr);
                 $("<td class='num'>").text(`${it.qty} ${it.uom || ""}`).appendTo(tr);
                 const cells = d.matrix[it.item_code] || {};
-                for (const o of offers) {
+                for (const o of cols) {
                     const c = cells[o.name];
                     const td = $("<td class='num'>").appendTo(tr);
                     if (!c) { td.html("<span class='sub'>—</span>"); continue; }
                     colTotals[o.name] = (colTotals[o.name] || 0) + c.rate_q * it.qty;
-                    const rejected = o.tech === "Not Acceptable";
+                    const rejected = o.group !== "acceptable";
                     td.addClass("cell").toggleClass("rej", rejected).toggleClass("low", d.lowest[it.item_code] === o.name)
                         .toggleClass("sel", state.sel[it.item_code] === o.name)
                         .html(`${num(c.rate_q)}${o.currency !== cur ? `<div class="sub">${esc(o.currency)} ${num(c.rate)}</div>` : ""}${c.lead ? `<div class="sub">${Math.round(c.lead / 7)} wk</div>` : ""}`)
-                        .attr("title", rejected ? __("Technically not acceptable") : __("Choose {0} for this item", [o.supplier]))
+                        .attr("title", rejected ? __("Not technically accepted") : __("Choose {0} for this item", [o.supplier]))
                         .on("click", () => {
-                            if (rejected) { frappe.show_alert({message: __("{0} is marked technically not acceptable", [o.supplier]), indicator: "orange"}); return; }
+                            if (rejected) { frappe.show_alert({message: __("{0} is not technically accepted — accept it first to use it", [o.supplier]), indicator: "orange"}); return; }
                             if (state.sel[it.item_code] === o.name) delete state.sel[it.item_code]; else state.sel[it.item_code] = o.name;
                             drawMatrix();
                         });
@@ -158,7 +181,7 @@
                 $("<td class='num'>").text(c ? num(amt) : "—").appendTo(tr);
             });
             $("<tr>").html(`<th class="sticky"></th><th class="sticky" style="left:28px">${__("Total of priced items")}</th><th></th>`
-                + offers.map(o => `<th class="num">${num(colTotals[o.name] || 0)}</th>`).join("")
+                + cols.map(o => `<th class="num">${num(colTotals[o.name] || 0)}</th>`).join("")
                 + `<th></th><th class="num">${esc(cur)} ${num(total)}</th>`).appendTo(t2);
             selTotalBox.find("strong").text(fmt(total, cur));
             const missing = d.items.filter(i => !state.sel[i.item_code]).length;
@@ -235,6 +258,13 @@
                 }
             }
         }
+    }
+
+    async function setTech(frm, o, status, note) {
+        await frappe.call({method: M + "set_technical", args: {supplier_quotation: o.name, status, note: note || ""}});
+        frappe.show_alert({message: __("{0}: {1}", [o.supplier, __(status)]), indicator: status === "Not Acceptable" ? "red" : "green"});
+        frm.__ipsolCmp = null;
+        render(frm);
     }
 
     function techDialog(frm, d, o) {

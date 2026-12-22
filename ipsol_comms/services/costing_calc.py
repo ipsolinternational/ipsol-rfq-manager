@@ -115,3 +115,15 @@ def lowest_offer(cells, offers_ok):
     offers_ok = offers not rejected technically. Ties go to the first offer name."""
     best = [(c["rate_q"], sq) for sq, c in cells.items() if sq in offers_ok and (c.get("rate_q") or 0) > 0]
     return min(best)[1] if best else None
+
+
+TECH_ACCEPTED = ("Acceptable", "Acceptable with Deviation")
+
+
+def tech_group(status):
+    """Technical evaluation of an offer: acceptable / rejected / pending.
+    Only acceptable offers are compared and costed; better than spec is acceptable,
+    lower than spec is not."""
+    if status in TECH_ACCEPTED:
+        return "acceptable"
+    return "rejected" if status == "Not Acceptable" else "pending"
