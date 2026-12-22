@@ -443,14 +443,15 @@ def opportunity_rfqs(opportunity):
     if names:
         for x in frappe.get_all("Request for Quotation Supplier", filters={"parent": ["in", names],
                 "parenttype": "Request for Quotation"},
-                fields=["parent", "custom_ipsol_response_status as s", "count(name) as n"],
-                group_by="parent, custom_ipsol_response_status", limit_page_length=0):
-            status.setdefault(x.parent, {})[x.s or "Awaiting Reply"] = x.n
+                fields=["parent", "custom_ipsol_response_status"], limit_page_length=0):
+            st = status.setdefault(x.parent, {})
+            key = x.custom_ipsol_response_status or "Awaiting Reply"
+            st[key] = st.get(key, 0) + 1
     pending = {}
     if names and frappe.has_permission("IPSOL Email Delivery", ptype="read"):
         for x in frappe.get_all("IPSOL Email Delivery", filters={"rfq": ["in", names], "state": "Pending"},
-                fields=["rfq", "count(name) as n"], group_by="rfq", limit_page_length=0):
-            pending[x.rfq] = x.n
+                fields=["rfq"], limit_page_length=0):
+            pending[x.rfq] = pending.get(x.rfq, 0) + 1
     out = []
     for r in rows:
         st = status.get(r.name, {})
