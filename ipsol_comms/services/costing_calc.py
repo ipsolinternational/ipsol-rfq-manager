@@ -127,3 +127,20 @@ def tech_group(status):
     if status in TECH_ACCEPTED:
         return "acceptable"
     return "rejected" if status == "Not Acceptable" else "pending"
+
+
+def due_state(due_date, outstanding, today, soon_days=7):
+    """Payment timeline state: paid / overdue / due_soon / upcoming / no_date."""
+    from datetime import date, datetime
+    if (outstanding or 0) <= 0.005:
+        return "paid"
+    if not due_date:
+        return "no_date"
+    if isinstance(due_date, str):
+        due_date = datetime.strptime(due_date[:10], "%Y-%m-%d").date()
+    if isinstance(today, str):
+        today = datetime.strptime(today[:10], "%Y-%m-%d").date()
+    days = (due_date - today).days
+    if days < 0:
+        return "overdue"
+    return "due_soon" if days <= soon_days else "upcoming"

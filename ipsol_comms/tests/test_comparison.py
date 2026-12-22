@@ -1,4 +1,4 @@
-from ipsol_comms.services.costing_calc import lowest_offer, tech_group
+from ipsol_comms.services.costing_calc import due_state, lowest_offer, tech_group
 
 
 def test_lowest_offer_skips_rejected_and_unpriced():
@@ -13,3 +13,12 @@ def test_only_accepted_offers_are_usable():
     assert tech_group("Acceptable with Deviation") == "acceptable"
     assert tech_group("Not Acceptable") == "rejected"
     assert tech_group("") == "pending" and tech_group("Clarification Needed") == "pending"
+
+
+def test_payment_due_state():
+    today = "2026-12-22"
+    assert due_state("2026-12-01", 100, today) == "overdue"
+    assert due_state("2026-12-25", 100, today) == "due_soon"
+    assert due_state("2027-02-01", 100, today) == "upcoming"
+    assert due_state("2026-12-01", 0, today) == "paid"
+    assert due_state(None, 50, today) == "no_date"

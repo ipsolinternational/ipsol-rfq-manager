@@ -45,6 +45,8 @@ FIELD_SPECS = {
         ("custom_rfq_supplier_threads", "RFQ Supplier Threads", "HTML", "", "custom_rfq_supplier_conversation"),
         ("custom_comparison_costing", "Comparison & Costing", "Tab Break", "", "custom_rfq_supplier_threads"),
         ("custom_comparison_view", "Comparison View", "HTML", "", "custom_comparison_costing"),
+        ("custom_orders_payments", "Orders & Payments", "Tab Break", "", "custom_comparison_view"),
+        ("custom_orders_view", "Orders View", "HTML", "", "custom_orders_payments"),
         ("custom_case_history_tab", "Case History", "Tab Break", "", "custom_customer_email_threads"),
         ("custom_case_history", "Case History", "Table", "IPSOL Case Status Log", "custom_case_history_tab"),
     ],
@@ -238,14 +240,17 @@ def ensure_supplier_group_labels():
 
 
 def order_rfq_conversation_tab():
-    """Tab order on Opportunity: Customer Conversation, RFQ Supplier Conversation, Case History."""
+    """Tab order on Opportunity: Customer Conversation, RFQ Supplier Conversation,
+    Comparison & Costing, Orders & Payments, Case History."""
     name = frappe.db.get_value("Custom Field", {"dt": "Opportunity", "fieldname": "custom_case_history_tab"}, "name")
-    if name and frappe.db.exists("Custom Field", {"dt": "Opportunity", "fieldname": "custom_rfq_supplier_threads"}) \
-            and frappe.db.get_value("Custom Field", name, "insert_after") not in ("custom_rfq_supplier_threads", "custom_comparison_view"):
-        frappe.db.set_value("Custom Field", name, "insert_after", "custom_rfq_supplier_threads")
-    if name and frappe.db.exists("Custom Field", {"dt": "Opportunity", "fieldname": "custom_comparison_view"}) \
-            and frappe.db.get_value("Custom Field", name, "insert_after") != "custom_comparison_view":
-        frappe.db.set_value("Custom Field", name, "insert_after", "custom_comparison_view")
+    if not name:
+        return
+    last = None
+    for field in ("custom_rfq_supplier_threads", "custom_comparison_view", "custom_orders_view"):
+        if frappe.db.exists("Custom Field", {"dt": "Opportunity", "fieldname": field}):
+            last = field
+    if last and frappe.db.get_value("Custom Field", name, "insert_after") != last:
+        frappe.db.set_value("Custom Field", name, "insert_after", last)
         frappe.clear_cache(doctype="Opportunity")
 
 
