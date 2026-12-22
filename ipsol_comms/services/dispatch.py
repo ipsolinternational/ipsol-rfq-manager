@@ -236,6 +236,29 @@ def retry_initial(rfq):
 
 
 @frappe.whitelist(methods=["POST"])
+def prioritize_rfq(rfq):
+    """Move this RFQ's Pending invitations to the front of the bulk queue.
+
+    The queue drains oldest-first by creation; quotas and every send check stay
+    unchanged. Only Pending rows of this one RFQ are touched; nothing is sent here.
+    """
+    doc = safe_scope("Request for Quotation", rfq, "write")
+    if doc.docstatus != 1:
+        frappe.throw("Only submitted RFQs can be prioritised.")
+    oldest = frappe.db.sql("SELECT MIN(creation) FROM `tabIPSOL Email Delivery` WHERE state='Pending'")[0][0]
+    names = frappe.get_all("IPSOL Email Delivery", filters={"rfq": rfq, "state": "Pending"},
+        pluck="name", order_by="creation asc", limit_page_length=0)
+    if not names or not oldest:
+        return {"moved": 0}
+    front = add_to_date(oldest, seconds=-(len(names) + 1))
+    for i, name in enumerate(names):
+        frappe.db.set_value("IPSOL Email Delivery", name, "creation",
+                            add_to_date(front, seconds=i), update_modified=False)
+    frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
+    return {"moved": len(names)}
+
+
+@frappe.whitelist(methods=["POST"])
 def resend_supplier_emails(rfq_name):
     # Signature matches ERPNext's native POST action exactly.
     return retry_initial(rfq_name)
