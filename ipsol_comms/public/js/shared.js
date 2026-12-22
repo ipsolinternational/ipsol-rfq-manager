@@ -1638,41 +1638,31 @@
             $("<div class='ipsol-info'>").text(__("No RFQ has been issued against this inquiry yet.")).appendTo(root);
             return;
         }
-        const list = $("<div class='ipsol-sup-list ipsol-opp-rfqs'>").appendTo(root);
+        // RFQ switcher (one button per RFQ), then the RFQ's own Supplier Conversations
+        // view, exactly as on the RFQ form. The newest RFQ with unread mail opens first.
+        const bar = $("<div class='ipsol-filter-pills ipsol-opp-rfq-pills'>").css({margin: "8px 0", gap: "6px", display: "flex", "flex-wrap": "wrap"}).appendTo(root);
+        const view = $("<div class='ipsol-opp-rfq-view'>").appendTo(root);
         const date = (v) => v ? frappe.datetime.str_to_user(v) : "-";
-        for (const r of rfqs) {
-            const row = $("<div class='ipsol-sup-row'>").addClass(r.unread ? "ipsol-tk-unread" : "").appendTo(list);
-            const head = $("<button type='button' class='ipsol-sup-head'>").appendTo(row);
-            const body = $("<div class='ipsol-sup-body ipsol-opp-rfq-body'>").hide().appendTo(row);
-            const who = $("<span class='ipsol-sup-who'>").appendTo(head);
-            $("<strong>").text(r.name + (r.docstatus === 0 ? " · " + __("Draft") : "")).appendTo(who);
-            $("<span class='ipsol-muted'>").text((r.custom_rfq_product_name || "") + (r.linked ? " · " + r.opportunity : "")).appendTo(who);
-            $("<span class='ipsol-status'>").text(__("{0} suppliers · {1} quoted · {2} replied",
-                [r.suppliers, r.quoted, r.custom_ipsol_responded_suppliers || 0])).appendTo(head);
-            $("<span class='ipsol-badge'>").toggleClass("is-hot", r.unread > 0).text(__("{0} unread", [r.unread])).appendTo(head);
-            $("<span class='ipsol-sup-num'>").text(__("Issued {0} · due {1}", [date(r.transaction_date), date(r.schedule_date)])).appendTo(head);
-            $("<span class='ipsol-sup-extra ipsol-muted'>").text(r.pending ? __("{0} emails waiting to send", [r.pending])
-                : (r.custom_ipsol_cst_status && r.custom_ipsol_cst_status !== "Not Started" ? __("Comparison: {0}", [__(r.custom_ipsol_cst_status)]) : "")).appendTo(head);
-            const chev = $("<span class='ipsol-sup-chev' aria-hidden='true'>").text("▸").appendTo(head);
-            $("<a class='ipsol-muted'>").attr("href", frappe.utils.get_form_link("Request for Quotation", r.name))
-                .attr("target", "_blank").text(__("Open RFQ")).on("click", e => e.stopPropagation()).appendTo(head);
-            const load = async () => {
-                const holder = $("<div>").appendTo(body.empty());
-                const proxy = await rfqProxy(frm, r.name, holder, () => load());
+        if (!rfqs.some(r => r.name === ui.open)) ui.open = (rfqs.find(r => r.unread) || rfqs[0]).name;
+        const show = async (name) => {
+            ui.open = name;
+            bar.children().each((i, el) => $(el).toggleClass("btn-primary", el.dataset.rfq === name).toggleClass("btn-default", el.dataset.rfq !== name));
+            const holder = $("<div>").appendTo(view.empty());
+            $("<p class='ipsol-muted'>").text(__("Loading supplier conversations…")).appendTo(holder);
+            try {
+                const proxy = await rfqProxy(frm, name, holder, () => show(name));
+                if (ui.open !== name) return;
                 await renderRFQ(proxy);
-            };
-            head.on("click", async () => {
-                const opening = ui.open !== r.name;
-                list.find(".ipsol-opp-rfq-body").hide().empty();
-                list.find(".ipsol-sup-row").removeClass("is-open").find(".ipsol-sup-chev").text("▸");
-                ui.open = opening ? r.name : null;
-                if (!opening) return;
-                row.addClass("is-open"); chev.text("▾"); body.show();
-                try { await load(); } catch (e) { body.text(__("Couldn't open this RFQ's supplier conversations.")); }
-                row[0].scrollIntoView({behavior: "smooth", block: "start"});
-            });
-            if (ui.open === r.name) { ui.open = null; setTimeout(() => head.trigger("click"), 0); }
+            } catch (e) { holder.empty().text(__("Couldn't open this RFQ's supplier conversations.")); }
+        };
+        for (const r of rfqs) {
+            const label = `${r.name}${r.docstatus === 0 ? " (" + __("Draft") + ")" : ""} · ${r.custom_rfq_product_name || ""}`
+                + ` · ${__("{0} quoted / {1}", [r.quoted, r.suppliers])}` + (r.unread ? ` · ${__("{0} unread", [r.unread])}` : "")
+                + (r.pending ? ` · ${__("{0} waiting to send", [r.pending])}` : "") + ` · ${__("due {0}", [date(r.schedule_date)])}`;
+            btn(label, () => show(r.name), "btn-default btn-sm").attr("data-rfq", r.name)
+                .attr("title", r.linked ? __("From linked inquiry {0}", [r.opportunity]) : "").appendTo(bar);
         }
+        await show(ui.open);
     }
 
     async function rfqTabBadge(frm) {
