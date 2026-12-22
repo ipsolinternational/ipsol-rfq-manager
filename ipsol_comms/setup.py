@@ -280,22 +280,42 @@ def order_rfq_conversation_tab():
         frappe.clear_cache(doctype="Opportunity")
 
 
+AFTER_MIGRATE_STEPS = ("ensure_fields", "order_rfq_conversation_tab", "ensure_supplier_group_labels",
+                       "enable_company_sharing_once", "ensure_opportunity_mailbox_field", "ensure_unread_filters",
+                       "seed_settings", "initialize_history", "ensure_case_setup", "ensure_phase2", "ensure_phase3",
+                       "ensure_phase4", "ensure_phase5", "ensure_outreach", "ensure_marketing")
+
+
+def run_setup_steps():
+    """Run every setup step on its own: one failing step no longer stops the rest.
+    Returns [(step, "ok" | error text)] and logs each failure in Error Log."""
+    import traceback
+    report = []
+    for name in AFTER_MIGRATE_STEPS:
+        fn = globals().get(name)
+        if not fn:
+            continue
+        try:
+            fn()
+            frappe.db.commit()
+            report.append((name, "ok"))
+        except Exception:
+            frappe.db.rollback()
+            tb = traceback.format_exc()
+            frappe.log_error(title=f"IPSOL Comms setup step {name} failed", message=tb)
+            report.append((name, tb[-900:]))
+    return report
+
+
 def after_migrate():
-    ensure_fields()
-    order_rfq_conversation_tab()
-    ensure_supplier_group_labels()
-    enable_company_sharing_once()
-    ensure_opportunity_mailbox_field()
-    ensure_unread_filters()
-    seed_settings()
-    initialize_history()
-    ensure_case_setup()
-    ensure_phase2()
-    ensure_phase3()
-    ensure_phase4()
-    ensure_phase5()
-    ensure_outreach()
-    ensure_marketing()
+    run_setup_steps()
+
+
+@frappe.whitelist(methods=["POST"])
+def repair_setup():
+    """System Manager: re-run the app's setup (fields, tabs, print formats) and see which step fails."""
+    frappe.only_for("System Manager")
+    return run_setup_steps()
 
 
 # Accounts the blueprint needs that the existing charts do not have.

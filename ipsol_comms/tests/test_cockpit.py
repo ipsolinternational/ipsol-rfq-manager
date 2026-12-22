@@ -64,3 +64,12 @@ def test_transport_document_named_by_mode():
     spec = json.loads((ROOT / "ipsol_comms/doctype/ipsol_shipment_document/ipsol_shipment_document.json").read_text())
     opts = [f for f in spec["fields"] if f["fieldname"] == "document"][0]["options"]
     assert "Air Waybill (AWB)" in opts and "Bill of Lading / AWB" in opts   # old rows stay valid
+
+
+def test_after_migrate_runs_every_step_independently():
+    s = (ROOT / "setup.py").read_text()
+    body = s[s.index("def after_migrate():"):s.index("def repair_setup")]
+    assert "run_setup_steps()" in body
+    for step in ("ensure_fields", "order_rfq_conversation_tab", "ensure_phase3", "ensure_phase4", "ensure_phase5"):
+        assert f'"{step}"' in s[s.index("AFTER_MIGRATE_STEPS"):s.index("def run_setup_steps")]
+    assert 'frappe.only_for("System Manager")' in s
