@@ -54,7 +54,7 @@ def so_before_validate(doc, method=None):
 def so_validate(doc, method=None):
     if doc.docstatus == 1 or doc.get("__islocal"):
         return
-    if doc.get("custom_payment_method") in ("LC at Sight", "LC Usance") and doc.get("custom_letter_of_credit"):
+    if doc.get("custom_payment_method") in ("LC at Sight", "LC Usance", "Advance + LC") and doc.get("custom_letter_of_credit"):
         lc = frappe.db.get_value("Letter of Credit", doc.custom_letter_of_credit,
                                  ["latest_shipment_date", "expiry_date"], as_dict=True)
         if lc and doc.delivery_date and lc.latest_shipment_date and \

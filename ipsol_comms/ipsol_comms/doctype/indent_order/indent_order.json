@@ -7,7 +7,7 @@
  "title_field": "customer_name",
  "track_changes": 1,
  "engine": "InnoDB",
- "modified": "2026-12-23 01:30:00.000000",
+ "modified": "2026-12-23 01:40:00.000000",
  "sort_field": "creation",
  "sort_order": "DESC",
  "search_fields": "customer,principal,customer_po_no",
@@ -140,6 +140,37 @@
    "options": "currency",
    "in_list_view": 1,
    "read_only_depends_on": "eval:doc.commission_basis=='Percentage'"
+  },
+  {
+   "fieldname": "payment_section",
+   "label": "Payment Terms",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "customer_payment_method",
+   "label": "Customer pays Principal by",
+   "fieldtype": "Select",
+   "options": "\n100% Advance (TT)\n100% Advance at Material Readiness\nAdvance + Balance before Shipment\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\n30 Days Net\nOpen Account\nPartial Advance + Balance against Copy Documents\nTT against Copy Documents\nD/A (Documents against Acceptance)\nAdvance + LC\n60 Days Net\n90 Days Net\nBank Guarantee / SBLC\nCheque / Pay Order\nCash\nOther (see terms)"
+  },
+  {
+   "fieldname": "customer_payment_ref",
+   "label": "LC / Bank / TT Reference",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "col_pay",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "commission_payment_method",
+   "label": "Principal pays Commission by",
+   "fieldtype": "Select",
+   "options": "\nTT to our account\nDeducted from principal's invoice (net)\nAfter customer payment (TT)\nCheque / Pay Order\nCredit Note / Offset\nOther"
+  },
+  {
+   "fieldname": "commission_due_days",
+   "label": "Commission due (days after customer payment)",
+   "fieldtype": "Int"
   },
   {
    "fieldname": "tax_section",

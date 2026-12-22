@@ -10,6 +10,13 @@ import frappe
 from ipsol_comms.services.history import initialize_history
 
 # Read-only / hidden / list settings for the case fields (applied on creation).
+# Every payment method used in trading AND indent cases (customer and supplier side). Existing
+# values stay first and unchanged - LC / CAD / Advance documents are made from their names.
+PAYMENT_METHODS = ("\n100% Advance (TT)\n100% Advance at Material Readiness\nAdvance + Balance before Shipment"
+                   "\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\n30 Days Net\nOpen Account"
+                   "\nPartial Advance + Balance against Copy Documents\nTT against Copy Documents\nD/A (Documents against Acceptance)"
+                   "\nAdvance + LC\n60 Days Net\n90 Days Net\nBank Guarantee / SBLC\nCheque / Pay Order\nCash\nOther (see terms)")
+
 CASE_FIELD_PROPS = {
     "custom_ipsol_technical_status": dict(allow_on_submit=1, no_copy=1),
     "custom_ipsol_technical_note": dict(allow_on_submit=1, no_copy=1),
@@ -455,7 +462,7 @@ PHASE2_FIELDS = [
     ("Quotation", "custom_mtc", "MTC", "Data", "", "custom_sales_terms_section", {}),
     ("Quotation", "custom_marking_packing", "Marking & Packing", "Data", "", "custom_mtc", {}),
     ("Quotation", "custom_payment_method", "Payment Term", "Select",
-     "\n100% Advance (TT)\n100% Advance at Material Readiness\nAdvance + Balance before Shipment\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\n30 Days Net\nOpen Account", "custom_marking_packing",
+     PAYMENT_METHODS, "custom_marking_packing",
      {"description": "Printed as the payment terms and carried to the Sales Order (LC / CAD / Advance documents)."}),
     ("Quotation", "custom_validity", "Validity", "Data", "", "custom_payment_method", {}),
     ("Quotation", "custom_payment_terms_text", "Payment Terms (printed)", "Data", "", "custom_validity", {}),
@@ -705,7 +712,7 @@ PHASE3_FIELDS = [
      "custom_port_of_discharge", {}),
     ("Sales Order", "custom_payment_section", "Payment & Shipping Parties", "Section Break", "", "terms", {}),
     ("Sales Order", "custom_payment_method", "Payment Method", "Select",
-     "\n100% Advance (TT)\n100% Advance at Material Readiness\nAdvance + Balance before Shipment\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\n30 Days Net\nOpen Account",
+     PAYMENT_METHODS,
      "custom_payment_section", {}),
     ("Sales Order", "custom_our_bank_account", "Our Bank Account (printed on PI)", "Link", "Bank Account",
      "custom_payment_method", {"description": "Picked automatically by the order currency."}),
@@ -732,6 +739,10 @@ PHASE3_FIELDS = [
      {"description": "Carried over from the quotation."}),
 ] + _chain("Sales Order", "custom_so_terms_section", _TERM_SPECS) + [
     ("Sales Order Item", "custom_delivery", "Delivery", "Data", "", "qty", {"in_list_view": 1, "columns": 1}),
+    ("Purchase Order", "custom_payment_method", "Supplier Payment Method", "Select", PAYMENT_METHODS,
+     "payment_terms_template", {"description": "How we pay this supplier - any method, not only LC."}),
+    ("Purchase Order", "custom_payment_terms_text", "Supplier Payment Terms (printed)", "Data", "",
+     "custom_payment_method", {}),
 ]
 
 # Customer documents showing their case's customer conversation (add future ones here).

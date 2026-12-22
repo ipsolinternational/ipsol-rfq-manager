@@ -73,7 +73,7 @@ def build(doc):
                                        pluck="name"))
     purchase_orders = _list("Purchase Order", {"name": ["in", sorted(po_names)]},
         ["name", "company", "supplier", "supplier_name", "transaction_date", "schedule_date", "grand_total",
-         "currency", "status", "docstatus", "per_received", "per_billed", "advance_paid", "incoterm",
+         "currency", "status", "docstatus", "per_received", "per_billed", "advance_paid", "incoterm", "custom_payment_method",
          "payment_terms_template"]) if po_names else []
     pos = [p.name for p in purchase_orders]
     # the supplier's own payment terms come from its offer
@@ -149,7 +149,7 @@ def build(doc):
         ["name", "company", "principal", "customer_name", "status", "currency", "order_value", "commission_percent",
          "commission_amount", "invoice_total", "est_sales_tax", "est_income_tax", "net_commission", "tax_template",
          "income_tax_basis", "sales_invoice", "payment_entry", "shipped_on", "expected_payment_date",
-         "customer_paid_on", "customer_po_no"]) if frappe.db.exists("DocType", "Indent Order") else []
+         "customer_paid_on", "customer_po_no", "customer_payment_method", "commission_payment_method"]) if frappe.db.exists("DocType", "Indent Order") else []
     for ind in indents:
         if ind.get("sales_invoice"):
             ind["invoice_outstanding"] = flt(frappe.db.get_value("Sales Invoice", ind.sales_invoice, "outstanding_amount"))

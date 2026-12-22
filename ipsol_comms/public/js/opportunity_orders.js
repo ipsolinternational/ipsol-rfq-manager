@@ -91,7 +91,7 @@
                     const tr = $("<tr>").appendTo(t);
                     $("<td>").html(link("Indent Order", r.name)).appendTo(tr);
                     $("<td>").html(link("Supplier", r.principal)).appendTo(tr);
-                    $("<td>").text(r.customer_po_no || "—").appendTo(tr);
+                    $("<td>").html(`${esc(r.customer_po_no || "—")}<div class="sub">${esc(__("Customer pays"))}: ${esc(r.customer_payment_method || "—")}<br>${esc(__("Commission"))}: ${esc(r.commission_payment_method || "—")}</div>`).appendTo(tr);
                     $("<td class='num'>").text(fmt(r.order_value, r.currency)).appendTo(tr);
                     $("<td class='num'>").text(`${fmt(r.commission_amount, r.currency)}${r.commission_percent ? ` (${r.commission_percent}%)` : ""}`).appendTo(tr);
                     $("<td class='num'>").attr("title", r.tax_template || "").text(fmt(r.est_sales_tax, r.currency)).appendTo(tr);
@@ -202,7 +202,7 @@
                 $("<td>").html(`${esc(p.supplier_name || p.supplier)}${p.supplier_quotation ? `<div class="sub">${link("Supplier Quotation", p.supplier_quotation)}</div>` : ""}`).appendTo(tr);
                 $("<td>").html(`${date(p.transaction_date)}<div class="sub">${date(p.schedule_date)}</div>`).appendTo(tr);
                 $("<td class='num'>").text(fmt(p.grand_total, p.currency)).appendTo(tr);
-                $("<td class='sub'>").text(p.payment_terms_template || (p.offer_terms ? p.offer_terms.slice(0, 140) + (p.offer_terms.length > 140 ? "…" : "") : "—")).attr("title", p.offer_terms || "").appendTo(tr);
+                $("<td class='sub'>").text(p.custom_payment_method || p.payment_terms_template || (p.offer_terms ? p.offer_terms.slice(0, 140) + (p.offer_terms.length > 140 ? "…" : "") : "—")).attr("title", p.offer_terms || "").appendTo(tr);
                 $("<td class='num'>").text(pct(p.per_received)).appendTo(tr);
                 $("<td class='num'>").text(pct(p.per_billed)).appendTo(tr);
                 $("<td class='num'>").text(fmt(p.advance_paid, p.currency)).appendTo(tr);

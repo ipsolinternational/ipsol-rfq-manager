@@ -13,7 +13,10 @@ PAYMENT_DOCTYPE = {
     "CAD (D/P at Sight)": "CAD Collection",
     "100% Advance (TT)": "Advance Payment", "Advance + Balance before Shipment": "Advance Payment",
     "100% Advance at Material Readiness": "Advance Payment",
+    "Partial Advance + Balance against Copy Documents": "Advance Payment", "Advance + LC": "Letter of Credit",
+    "D/A (Documents against Acceptance)": "CAD Collection",
 }
+LC_METHODS = ("LC at Sight", "LC Usance", "Advance + LC")
 # Payment Term (dropdown on Quotation and Sales Order) -> printed wording
 PAYMENT_TEXT = {
     "100% Advance (TT)": "100% advance by TT with the purchase order",
@@ -24,6 +27,15 @@ PAYMENT_TEXT = {
     "LC Usance": "Irrevocable usance letter of credit",
     "30 Days Net": "30 days net from date of delivery / invoice",
     "Open Account": "Open account as agreed",
+    "Partial Advance + Balance against Copy Documents": "Advance by TT with the purchase order; balance by TT against copy of shipping documents",
+    "TT against Copy Documents": "100% by TT against copy of shipping documents",
+    "D/A (Documents against Acceptance)": "Documents against acceptance through bank",
+    "Advance + LC": "Advance by TT with the purchase order; balance by irrevocable letter of credit",
+    "60 Days Net": "60 days net from date of delivery / invoice",
+    "90 Days Net": "90 days net from date of delivery / invoice",
+    "Bank Guarantee / SBLC": "Payment secured by bank guarantee / standby letter of credit",
+    "Cheque / Pay Order": "By cheque / pay order on delivery",
+    "Cash": "Cash on delivery",
 }
 PAYMENT_TERMS = tuple(PAYMENT_TEXT)
 
@@ -56,3 +68,10 @@ def advance_figures(order_amount, advance_percent, advance_received=0, balance_r
     else:
         status = "Awaiting Advance"
     return advance, balance, outstanding, status
+
+
+def fill_order_text(doc, method=None):
+    """Purchase Order: printed supplier payment terms follow the chosen method (hand-typed text kept)."""
+    if doc.docstatus == 0 and doc.meta.has_field("custom_payment_terms_text"):
+        doc.custom_payment_terms_text = payment_text(doc.get("custom_payment_method"),
+                                                     doc.get("custom_payment_terms_text"))

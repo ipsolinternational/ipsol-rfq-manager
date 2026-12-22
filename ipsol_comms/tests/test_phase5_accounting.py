@@ -65,3 +65,17 @@ def test_indent_mode_tax_and_shipping_contract():
         assert fn in acc
     setup = (ROOT / "setup.py").read_text()
     assert "custom_case_type" in setup and "custom_default_commission_percent" in setup
+
+
+def test_all_payment_methods_both_models():
+    setup = (ROOT / "setup.py").read_text()
+    assert setup.count("PAYMENT_METHODS,") + setup.count("PAYMENT_METHODS, ") >= 3
+    for m in ("TT against Copy Documents", "D/A (Documents against Acceptance)", "Advance + LC", "Open Account", "Cash"):
+        assert m in setup
+    spec = json.loads((ROOT / "ipsol_comms/doctype/indent_order/indent_order.json").read_text())
+    f = {x["fieldname"]: x for x in spec["fields"]}
+    assert "TT against Copy Documents" in f["customer_payment_method"]["options"]
+    assert "commission_payment_method" in f and "commission_due_days" in f
+    from ipsol_comms.services import payment_terms as pt
+    assert pt.PAYMENT_DOCTYPE["Advance + LC"] == "Letter of Credit"
+    assert pt.payment_text("TT against Copy Documents", "").startswith("100% by TT")

@@ -311,6 +311,9 @@ def indent_validate(doc):
     if doc.commission_basis == "Percentage":
         doc.commission_amount = flt(flt(doc.order_value) * flt(doc.commission_percent) / 100, 2)
     apply_commission_taxes(doc)
+    if doc.get("customer_paid_on") and doc.get("commission_due_days") and doc.status not in ("Commission Received", "Closed"):
+        from frappe.utils import add_days
+        doc.expected_payment_date = add_days(doc.customer_paid_on, int(doc.commission_due_days))
     if doc.sales_invoice and doc.status not in ("Commission Received", "Cancelled"):
         outstanding = frappe.db.get_value("Sales Invoice", doc.sales_invoice, ["docstatus", "outstanding_amount"],
                                           as_dict=True) or {}

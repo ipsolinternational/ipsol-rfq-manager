@@ -68,7 +68,8 @@ def test_payment_term_text():
     assert payment_text(None, "As agreed") == "As agreed"
     setup = (ROOT / "setup.py").read_text()
     for term in PAYMENT_TEXT:
-        assert setup.count(term) >= 2, term     # on Quotation and Sales Order
+        assert term in setup, term              # one shared PAYMENT_METHODS list ...
+    assert setup.count("PAYMENT_METHODS") >= 4  # ... used on Quotation, Sales Order and Purchase Order
 
 
 def test_header_uses_letter_head_class():
