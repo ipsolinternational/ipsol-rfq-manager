@@ -10,7 +10,7 @@ to live in ERPNext, which keeps the database small.
 import re
 
 import frappe
-from frappe.utils import add_to_date, now, validate_email_address
+from frappe.utils import now, validate_email_address
 
 ROLES = ("System Manager", "Purchase Manager", "Purchase User", "Sales Manager")
 SECONDARY_FIELDS = tuple(f"custom_ipsol_secondary_group_{i}" for i in range(1, 6))
@@ -56,6 +56,7 @@ def next_request(worker=None):
     _allowed()
     name = frappe.db.get_value("IPSOL Supplier Lookup", {"status": "Requested"}, "name", order_by="creation asc")
     if not name:
+        from frappe.utils import add_to_date
         # a request left "Running" by a closed / hung window, silent for STALE_MINUTES, is taken again
         name = frappe.db.get_value("IPSOL Supplier Lookup",
             {"status": "Running", "modified": ["<", add_to_date(now(), minutes=-STALE_MINUTES)]}, "name",
