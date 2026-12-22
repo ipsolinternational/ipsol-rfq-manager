@@ -39,6 +39,8 @@ FIELD_SPECS = {
         ("custom_case_reason", "Case Reason / Note", "Small Text", "", "custom_case_status_since"),
         ("custom_case_exit", "Case Exit", "Select", "\nLost\nDropped / No Bid\nOn Hold", "custom_case_reason"),
         ("custom_case_exit_rank", "Case Exit Stage", "Int", "", "custom_case_exit"),
+        ("custom_rfq_supplier_conversation", "RFQ Supplier Conversation", "Tab Break", "", "custom_customer_email_threads"),
+        ("custom_rfq_supplier_threads", "RFQ Supplier Threads", "HTML", "", "custom_rfq_supplier_conversation"),
         ("custom_case_history_tab", "Case History", "Tab Break", "", "custom_customer_email_threads"),
         ("custom_case_history", "Case History", "Table", "IPSOL Case Status Log", "custom_case_history_tab"),
     ],
@@ -227,8 +229,18 @@ def ensure_supplier_group_labels():
         make_property_setter("Supplier", "supplier_group", "label", "Primary Supplier Group", "Data")
 
 
+def order_rfq_conversation_tab():
+    """Tab order on Opportunity: Customer Conversation, RFQ Supplier Conversation, Case History."""
+    name = frappe.db.get_value("Custom Field", {"dt": "Opportunity", "fieldname": "custom_case_history_tab"}, "name")
+    if name and frappe.db.exists("Custom Field", {"dt": "Opportunity", "fieldname": "custom_rfq_supplier_threads"}) \
+            and frappe.db.get_value("Custom Field", name, "insert_after") != "custom_rfq_supplier_threads":
+        frappe.db.set_value("Custom Field", name, "insert_after", "custom_rfq_supplier_threads")
+        frappe.clear_cache(doctype="Opportunity")
+
+
 def after_migrate():
     ensure_fields()
+    order_rfq_conversation_tab()
     ensure_supplier_group_labels()
     enable_company_sharing_once()
     ensure_opportunity_mailbox_field()

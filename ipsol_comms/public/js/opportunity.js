@@ -107,8 +107,30 @@ frappe.ui.form.on("Opportunity", {
         frm.add_custom_button(__("Push to Team"), () =>
             window.ipsolComms.assign("Opportunity",frm.doc.name), __("Management"));
         if (!frm.is_dirty()) window.ipsolComms.renderCustomer(frm);
+        ipsolRfqTab(frm);
     }
 });
+
+// RFQ Supplier Conversation tab: badge on every open, full list only when the tab is opened.
+function ipsolRfqTab(frm) {
+    const api = window.ipsolComms;
+    if (frm.is_new() || !api || !api.renderOpportunityRFQs || !frm.fields_dict.custom_rfq_supplier_threads) return;
+    const tab = (frm.layout && frm.layout.tabs || []).find(t => t.df && t.df.fieldname === "custom_rfq_supplier_conversation");
+    const link = tab && tab.tab_link && tab.tab_link.length ? tab.tab_link
+        : $(frm.wrapper).find('[data-fieldname="custom_rfq_supplier_conversation"]').first();
+    frm.__ipsolRfqTabLoaded = null;
+    const show = () => {
+        if (frm.__ipsolRfqTabLoaded === frm.doc.name) return;
+        frm.__ipsolRfqTabLoaded = frm.doc.name;
+        api.renderOpportunityRFQs(frm);
+    };
+    if (link && link.length) {
+        link.off("click.ipsolrfq").on("click.ipsolrfq", show);
+        link.find("a, button").off("shown.bs.tab.ipsolrfq").on("shown.bs.tab.ipsolrfq", show);
+    }
+    if (tab && typeof tab.is_active === "function" && tab.is_active()) show();
+    else api.rfqTabBadge(frm);
+}
 
 frappe.realtime.on("ipsol_case_status", data => {
     const frm = window.cur_frm;

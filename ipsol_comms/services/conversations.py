@@ -424,6 +424,44 @@ def _unmatched_headers(doc, all_ids):
 
 
 @frappe.whitelist()
+def opportunity_rfqs(opportunity):
+    """RFQs issued against an inquiry (and its linked IPSOL/NIKEON inquiry), one summary row each.
+
+    Light by design: counters already stored on the RFQ plus two grouped counts,
+    so the Opportunity tab strip loads instantly; conversations load per RFQ on click.
+    """
+    doc = safe_scope("Opportunity", opportunity)
+    opps = [doc.name] + ([doc.custom_linked_inquiry] if doc.get("custom_linked_inquiry") else [])
+    rows = frappe.get_list("Request for Quotation",
+        filters={"opportunity": ["in", opps], "docstatus": ["<", 2]},
+        fields=["name", "opportunity", "company", "docstatus", "transaction_date", "schedule_date",
+                "custom_rfq_product_name", "custom_ipsol_supplier_total", "custom_ipsol_responded_suppliers",
+                "custom_unread_emails", "custom_last_email_received", "custom_ipsol_cst_status"],
+        order_by="creation desc", limit_page_length=200)
+    names = [r.name for r in rows]
+    status = {}
+    if names:
+        for x in frappe.get_all("Request for Quotation Supplier", filters={"parent": ["in", names],
+                "parenttype": "Request for Quotation"},
+                fields=["parent", "custom_ipsol_response_status as s", "count(name) as n"],
+                group_by="parent, custom_ipsol_response_status", limit_page_length=0):
+            status.setdefault(x.parent, {})[x.s or "Awaiting Reply"] = x.n
+    pending = {}
+    if names and frappe.has_permission("IPSOL Email Delivery", ptype="read"):
+        for x in frappe.get_all("IPSOL Email Delivery", filters={"rfq": ["in", names], "state": "Pending"},
+                fields=["rfq", "count(name) as n"], group_by="rfq", limit_page_length=0):
+            pending[x.rfq] = x.n
+    out = []
+    for r in rows:
+        st = status.get(r.name, {})
+        out.append({**r, "suppliers": sum(st.values()) or r.custom_ipsol_supplier_total or 0,
+                    "quoted": st.get("Quotation Received", 0), "statuses": st,
+                    "unread": r.custom_unread_emails or 0, "pending": pending.get(r.name, 0),
+                    "linked": r.opportunity != doc.name})
+    return {"rfqs": out, "unread": sum(x["unread"] for x in out)}
+
+
+@frappe.whitelist()
 def supplier_tiles(rfq):
     """Everything the RFQ supplier tiles show, one entry per supplier on the RFQ."""
     from frappe.utils import add_days, get_datetime
