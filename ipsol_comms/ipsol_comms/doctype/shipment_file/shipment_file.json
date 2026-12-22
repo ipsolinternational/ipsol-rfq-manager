@@ -7,7 +7,7 @@
  "title_field": "customer",
  "track_changes": 1,
  "engine": "InnoDB",
- "modified": "2026-12-09 00:00:00.000000",
+ "modified": "2026-12-23 01:00:00.000000",
  "sort_field": "creation",
  "sort_order": "DESC",
  "search_fields": "customer,sales_order,bl_awb_no",
@@ -428,6 +428,62 @@
    "fieldname": "special_clauses",
    "label": "Special Clauses for BL / AWB",
    "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "logistics_tab",
+   "label": "Forwarder & Documents",
+   "fieldtype": "Tab Break"
+  },
+  {
+   "fieldname": "forwarder_section",
+   "label": "Freight Forwarder",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "forwarder_supplier",
+   "label": "Forwarder (Supplier)",
+   "fieldtype": "Link",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "freight_rfq",
+   "label": "Freight RFQ",
+   "fieldtype": "Link",
+   "options": "Request for Quotation",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_fwd",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "freight_supplier_quotation",
+   "label": "Chosen Freight Offer",
+   "fieldtype": "Link",
+   "options": "Supplier Quotation"
+  },
+  {
+   "fieldname": "freight_cost",
+   "label": "Freight Cost (agreed)",
+   "fieldtype": "Currency",
+   "options": "freight_currency"
+  },
+  {
+   "fieldname": "freight_currency",
+   "label": "Freight Currency",
+   "fieldtype": "Link",
+   "options": "Currency"
+  },
+  {
+   "fieldname": "documents_section",
+   "label": "Shipping Documents Checklist",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "documents",
+   "label": "Documents",
+   "fieldtype": "Table",
+   "options": "IPSOL Shipment Document"
   },
   {
    "fieldname": "custom_customer_conversation",

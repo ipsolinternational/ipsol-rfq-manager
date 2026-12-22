@@ -47,6 +47,10 @@ FIELD_SPECS = {
         ("custom_comparison_view", "Comparison View", "HTML", "", "custom_comparison_costing"),
         ("custom_orders_payments", "Orders & Payments", "Tab Break", "", "custom_comparison_view"),
         ("custom_orders_view", "Orders View", "HTML", "", "custom_orders_payments"),
+        ("custom_logistics_tab", "Logistics & Documents", "Tab Break", "", "custom_orders_view"),
+        ("custom_logistics_view", "Logistics View", "HTML", "", "custom_logistics_tab"),
+        ("custom_accounts_tab", "Accounts & Profit", "Tab Break", "", "custom_logistics_view"),
+        ("custom_accounts_view", "Accounts View", "HTML", "", "custom_accounts_tab"),
         ("custom_case_history_tab", "Case History", "Tab Break", "", "custom_customer_email_threads"),
         ("custom_case_history", "Case History", "Table", "IPSOL Case Status Log", "custom_case_history_tab"),
     ],
@@ -246,7 +250,8 @@ def order_rfq_conversation_tab():
     if not name:
         return
     last = None
-    for field in ("custom_rfq_supplier_threads", "custom_comparison_view", "custom_orders_view"):
+    for field in ("custom_rfq_supplier_threads", "custom_comparison_view", "custom_orders_view", "custom_logistics_view",
+                  "custom_accounts_view"):
         if frappe.db.exists("Custom Field", {"dt": "Opportunity", "fieldname": field}):
             last = field
     if last and frappe.db.get_value("Custom Field", name, "insert_after") != last:
