@@ -5,6 +5,7 @@ hired forwarder and the shipping-documents checklist."""
 import frappe
 from frappe.utils import cint, flt, nowdate, strip_html
 
+from ipsol_comms.services import freight_calc
 from ipsol_comms.services.common import safe_scope
 
 FORWARDER_GROUP = "Freight Forwarding & Shipping Agents"
@@ -71,8 +72,24 @@ def case_logistics(opportunity):
             "currency": s.currency, "per_delivered": s.per_delivered} for s in so_rows]
     forwarders = frappe.get_all("Supplier", filters={"supplier_group": FORWARDER_GROUP, "disabled": 0},
                                 fields=["name", "country", "custom_ipsol_rfq_email", "email_id"], limit_page_length=500)
-    return {"cases": cases, "shipments": out, "sales_orders": sos,
+    return {"cases": cases, "shipments": out, "sales_orders": sos, "estimates": estimate_rfqs(opportunity),
             "forwarders": [f for f in forwarders if f.custom_ipsol_rfq_email or f.email_id]}
+
+
+def estimate_rfqs(opportunity):
+    """Quotation-stage freight enquiries of the case: RFQs linked to the opportunity for a FREIGHT-* item."""
+    rfqs = frappe.get_all("Request for Quotation", filters={"opportunity": opportunity, "docstatus": 1},
+                          fields=["name", "transaction_date", "schedule_date", "custom_rfq_product_name"],
+                          order_by="creation desc", limit_page_length=20)
+    out = []
+    for r in rfqs:
+        if not frappe.db.exists("Request for Quotation Item", {"parent": r.name, "item_code": ["like", "FREIGHT-%"]}):
+            continue
+        f = _freight_offers(r.name)
+        f.update({"date": str(r.transaction_date), "deadline": str(r.schedule_date) if r.schedule_date else None,
+                  "title": r.custom_rfq_product_name})
+        out.append(f)
+    return out
 
 
 def _freight_offers(rfq, currency=None):
@@ -136,8 +153,8 @@ def set_document(shipment_file, row, status=None, file=None, doc_date=None, rema
 def _freight_item(mode):
     code = FREIGHT_ITEMS.get(mode or "Sea", "FREIGHT-SEA")
     if not frappe.db.exists("Item", code):
-        group = "Services" if frappe.db.exists("Item Group", "Services") else frappe.db.get_value(
-            "Item Group", {"is_group": 0}, "name")
+        group = next((g for g in ("Freight & Shipping Charges", "Services") if frappe.db.exists("Item Group", g)),
+                     None) or frappe.db.get_value("Item Group", {"is_group": 0}, "name")
         frappe.get_doc({"doctype": "Item", "item_code": code, "item_name": f"{mode or 'Sea'} freight and forwarding",
                         "item_group": group, "stock_uom": "Nos", "is_stock_item": 0,
                         "description": f"{mode or 'Sea'} freight and forwarding charges"}).insert(ignore_permissions=True)
@@ -221,3 +238,89 @@ def hire_forwarder(shipment_file, supplier_quotation):
     sf.save()
     sf.add_comment("Comment", f"Freight forwarder hired: {sq.supplier} ({sq.name}, {sq.currency} {flt(sq.grand_total):,.2f})")
     return sf.forwarder_supplier
+
+
+# ------------------------------------------------------------ quotation stage: freight estimate
+def _forwarder_rows(forwarders):
+    rows = []
+    for s in [f for f in (frappe.parse_json(forwarders) or []) if f]:
+        sup = frappe.get_doc("Supplier", s)
+        email = (sup.get("custom_ipsol_rfq_email") or sup.email_id or "").split(",")[0].strip()
+        if email:
+            rows.append({"supplier": s, "contact": sup.supplier_primary_contact, "email_id": email, "send_email": 1})
+    if not rows:
+        frappe.throw("Choose at least one freight forwarder with an email address.")
+    return rows
+
+
+def _case_quotation(opportunity):
+    q = frappe.get_all("Quotation", filters={"opportunity": opportunity, "docstatus": ["<", 2]},
+                       fields=["name"], order_by="docstatus desc, creation desc", limit=1)
+    return q[0].name if q else None
+
+
+def _estimate(opportunity, quotation=None):
+    src = quotation or _case_quotation(opportunity)
+    doc = frappe.get_doc("Quotation", src) if src else frappe.get_doc("Opportunity", opportunity)
+    lines = []
+    for it in doc.get("items") or []:
+        d = freight_calc.parse_description(it.get("description") or it.get("item_name") or "")
+        d.setdefault("type", it.get("item_name") or "")
+        lines.append(dict(d, item=it.idx, qty=flt(it.qty) or 1))
+    if not lines:
+        frappe.throw("No items on the quotation / opportunity to estimate the packing from.")
+    return src or opportunity, freight_calc.estimate_packing(lines)
+
+
+@frappe.whitelist()
+def estimate_packing_list(opportunity, quotation=None):
+    """Estimated weights, cases and CBM for the case's items (latest quotation, else the opportunity)."""
+    safe_scope("Opportunity", opportunity)
+    src, res = _estimate(opportunity, quotation)
+    return {"source": src, "totals": res["totals"], "cases": res["cases"]}
+
+
+@frappe.whitelist(methods=["POST"])
+def make_estimate_freight_rfq(opportunity, forwarders, pickup, pol, pod="Karachi, Pakistan", inland=None,
+                              deadline=None, quotation=None):
+    """Freight enquiry at quotation stage: RFQ to forwarders from the company's RFQ mailbox and template,
+    with the estimated packing list (xlsx) attached. Route and cargo only - no customer or project names."""
+    opp = safe_scope("Opportunity", opportunity)
+    frappe.has_permission("Request for Quotation", "create", throw=True)
+    rows = _forwarder_rows(forwarders)
+    src_name, res = _estimate(opportunity, quotation)
+    company = opp.get("company") or frappe.defaults.get_user_default("Company")
+    tmpl = frappe.get_all("Request for Quotation", filters={"company": company, "docstatus": 1,
+                          "email_template": ["is", "set"]}, fields=["name"], order_by="creation desc", limit=1)
+    src = frappe.get_doc("Request for Quotation", tmpl[0].name) if tmpl else None
+    t = res["totals"]
+    due = deadline or frappe.utils.add_days(nowdate(), 3)
+    item = _freight_item("Sea")
+    port = pod.split(",")[0]
+    doc = frappe.get_doc({
+        "doctype": "Request for Quotation", "company": company, "transaction_date": nowdate(),
+        "schedule_date": due, "opportunity": opportunity,
+        "email_template": src.email_template if src else None,
+        "custom_ipsol_sender_account": src.get("custom_ipsol_sender_account") if src else None,
+        "letter_head": (src.get("letter_head") if src else None)
+        or frappe.db.get_value("Company", company, "default_letter_head"),
+        "custom_rfq_product_name": f"Sea Freight to {port} (LCL, approx. {t['gross_kg']:g} kg / {t['cbm']:g} CBM)",
+        "message_for_supplier": freight_calc.enquiry_html(t, pickup, pol, pod, inland=inland),
+        "suppliers": rows,
+        "items": [{"item_code": item, "qty": 1, "uom": "Nos", "stock_uom": "Nos", "conversion_factor": 1,
+                   "schedule_date": due,
+                   "description": f"<p><b>Type:</b> Sea freight, LCL<br><b>Quantity:</b> 1 shipment</p><ul>"
+                                  f"<li><b>Route:</b> EXW {frappe.utils.escape_html(pickup)} → CFR "
+                                  f"{frappe.utils.escape_html(pod)}</li><li><b>Cargo:</b> {t['cases']} plywood cases, "
+                                  f"approx. {t['gross_kg']:g} kg, {t['cbm']:g} CBM</li></ul>"}]})
+    doc.insert()
+    from frappe.utils.xlsxutils import make_xlsx
+    content = make_xlsx(freight_calc.packing_rows(res), "Estimated Packing List").getvalue()
+    fname = f"Estimated Packing List {doc.name}.xlsx"
+    for dt, dn, private in (("Request for Quotation", doc.name, 0), ("Opportunity", opportunity, 1)):
+        frappe.get_doc({"doctype": "File", "file_name": fname, "attached_to_doctype": dt, "attached_to_name": dn,
+                        "is_private": private, "content": content}).insert()
+    doc.submit()
+    opp.add_comment("Comment", f"Freight estimate requested: {doc.name} to {len(rows)} forwarders "
+                               f"({t['cases']} cases, {t['gross_kg']:g} kg, {t['cbm']:g} CBM, from {src_name}).")
+    return {"rfq": doc.name, "invited": len(rows), "totals": t}

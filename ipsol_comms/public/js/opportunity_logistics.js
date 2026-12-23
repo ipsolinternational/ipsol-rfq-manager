@@ -70,6 +70,8 @@
         kpi(`${d.shipments.reduce((a, s) => a + s.docs_done, 0)} / ${docsTotal}`, "Documents done");
         kpi(d.shipments.filter(s => s.forwarder_supplier).length, "Forwarders hired");
 
+        estimateCard(root, d, frm);
+
         // new shipment per sales order
         if (d.sales_orders.length) {
             const bar = $("<div style='margin:8px 0'>").appendTo(root);
@@ -161,6 +163,59 @@
             $("<td>").append(via).appendTo(tr);
             $("<td class='sub'>").text(doc.remarks || "").appendTo(tr);
         }
+    }
+
+    // quotation stage: estimated packing list + freight enquiry to forwarders, before any order exists
+    function estimateCard(root, d, frm) {
+        const card = $("<div class='card'>").appendTo(root);
+        $("<h4>").text(__("Freight estimate for the quotation")).appendTo(card);
+        $("<div class='sub'>").text(__("Before the order: the packing list is estimated from the quotation items (typical valve weights, export plywood cases) and sent to forwarders with the route only — no customer, project or tag references.")).appendTo(card);
+        const est = d.estimates || [];
+        for (const f of est) {
+            $("<div style='margin-top:6px'>").html(`${link("Request for Quotation", f.rfq)} · ${esc(f.title || "")} · ${__("sent {0}, quotes by {1}", [date(f.date), date(f.deadline)])} · ${__("{0} forwarders", [f.invited])} · ` +
+                Object.entries(f.status).map(([k, v]) => `${esc(__(k))}: ${v}`).join(" · ")).appendTo(card);
+            if (!f.offers.length) { $("<div class='empty'>").text(__("No freight offer yet. Mark replies 'Quotation received' in the RFQ conversation and create the Supplier Quotation to compare here.")).appendTo(card); continue; }
+            const t = table(card, ["Forwarder", "Offer", "Total", "Valid till", "Terms"]);
+            f.offers.forEach((o, i) => $("<tr>").html(`<td>${esc(o.supplier)}${i === 0 ? ` <span class="st ok">${__("lowest")}</span>` : ""}</td><td>${link("Supplier Quotation", o.name)}</td><td class="num">${esc(fmt(o.total, o.currency))}</td><td>${date(o.valid_till)}</td><td class="sub">${esc(o.terms)}</td>`).appendTo(t));
+        }
+        const acts = $("<div style='margin-top:6px'>").appendTo(card);
+        btn(est.length ? "New freight estimate…" : "Estimate packing & request freight quotes…", () => estimateDialog(d, frm), "btn-primary btn-xs").appendTo(acts);
+    }
+
+    async function estimateDialog(d, frm) {
+        if (!d.forwarders.length) { frappe.msgprint(__("No freight forwarders with email in ERPNext yet (supplier group 'Freight Forwarding & Shipping Agents').")); return; }
+        const r = await frappe.call({method: L + "estimate_packing_list", args: {opportunity: frm.doc.name}, freeze: true});
+        const e = r.message, t = e.totals;
+        const rows = e.cases.map(c => `<tr><td>${esc(c.case_no)}</td><td>${esc(c.contents)}</td><td class="num">${c.pieces}</td><td>${c.length_cm} × ${c.width_cm} × ${c.height_cm}</td><td class="num">${c.net_kg}</td><td class="num">${c.gross_kg}</td><td class="num">${c.cbm}</td></tr>`).join("");
+        const countries = [...new Set(d.forwarders.map(f => f.country || "—"))].sort();
+        const dlg = new frappe.ui.Dialog({title: __("Freight estimate — {0}", [frm.doc.name]), size: "extra-large", fields: [
+            {fieldtype: "HTML", options: `<div class="ipsol-lg"><p class="text-muted">${esc(__("Estimated from {0}: {1} pcs in {2} cases, {3} kg gross, {4} m³ (W/M {5}). Estimate ±15%; the forwarders get this as an attached spreadsheet.", [e.source, t.pieces, t.cases, t.gross_kg, t.cbm, t.chargeable_wm]))}</p><table><tr><th>${__("Case")}</th><th>${__("Contents")}</th><th>${__("Pcs")}</th><th>${__("L × W × H cm")}</th><th>${__("Net kg")}</th><th>${__("Gross kg")}</th><th>m³</th></tr>${rows}</table></div>`},
+            {fieldtype: "Data", fieldname: "pickup", label: __("Pick-up (supplier city, country)"), reqd: 1, description: __("City only — the supplier's name is not sent")},
+            {fieldtype: "Data", fieldname: "pol", label: __("Port of loading"), reqd: 1},
+            {fieldtype: "Column Break"},
+            {fieldtype: "Data", fieldname: "pod", label: __("Port of discharge"), reqd: 1, default: "Karachi, Pakistan"},
+            {fieldtype: "Data", fieldname: "inland", label: __("Optional inland delivery to"), description: __("e.g. Lahore — quoted separately")},
+            {fieldtype: "Date", fieldname: "deadline", label: __("Quotes by"), default: frappe.datetime.add_days(frappe.datetime.get_today(), 3)},
+            {fieldtype: "Section Break"},
+            {fieldtype: "MultiSelectList", fieldname: "countries", label: __("Show forwarders from"), get_data: () => countries.map(c => ({value: c, description: ""}))},
+            {fieldtype: "MultiCheck", fieldname: "fw", label: __("Forwarders"), columns: 3,
+             options: d.forwarders.map(f => ({label: `${f.name}${f.country ? " (" + f.country + ")" : ""}`, value: f.name}))}],
+            primary_action_label: __("Send freight RFQ"),
+            primary_action: async (v) => {
+                if (!(v.fw || []).length) { frappe.msgprint(__("Choose at least one forwarder.")); return; }
+                const res = await frappe.call({method: L + "make_estimate_freight_rfq", freeze: true, args: {opportunity: frm.doc.name,
+                    forwarders: JSON.stringify(v.fw), pickup: v.pickup, pol: v.pol, pod: v.pod, inland: v.inland, deadline: v.deadline}});
+                dlg.hide();
+                frappe.show_alert({message: __("{0} sent to {1} forwarders", [res.message.rfq, res.message.invited]), indicator: "green"});
+                renderLogistics(frm);
+            }});
+        dlg.fields_dict.countries.$input && dlg.fields_dict.countries.$wrapper.on("change", () => {
+            const pick = dlg.get_value("countries") || [];
+            dlg.fields_dict.fw.$wrapper.find(".checkbox").each(function () {
+                const lbl = $(this).text(); $(this).toggle(!pick.length || pick.some(c => lbl.includes("(" + c + ")") || (c === "—" && !/\(/.test(lbl))));
+            });
+        });
+        dlg.show();
     }
 
     function freightDialog(s, d, frm) {
