@@ -87,7 +87,8 @@
     </td>
     <td>
       <span class="lbl">Customer</span>
-      {%- if doc.contact_display %}<span class="val">Attn.: {{ doc.contact_display }}</span><br>{% endif %}
+      {%- set attn = (frappe.db.get_value("Contact", doc.contact_person, "full_name") if doc.contact_person else None) or doc.contact_display %}
+      {%- if attn %}<span class="val">Attn.: {{ attn }}</span><br>{% endif %}
       <span class="val">M/s {{ doc.customer_name }}</span><br>
       {%- if doc.address_display %}<span style="font-size:8.5pt">{{ doc.address_display | replace("<br>", ", ") | striptags | truncate(220) }}</span>{% endif %}
     </td>
