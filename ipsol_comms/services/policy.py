@@ -47,6 +47,28 @@ def reminder_due(sent_at, now, first=3, second=7):
     return result
 
 
+def reminder_window_open(transaction_date, schedule_date, today, max_age_days=30):
+    """Reminders only while the RFQ is live: not after its quote deadline and not on RFQs
+    older than ``max_age_days`` - so switching reminders on never chases closed enquiries."""
+    from datetime import date
+    def as_date(x):
+        if x is None or x == "":
+            return None
+        if isinstance(x, datetime):
+            return x.date()
+        if isinstance(x, date):
+            return x
+        return date.fromisoformat(str(x)[:10])
+    t = as_date(today)
+    deadline = as_date(schedule_date)
+    start = as_date(transaction_date)
+    if deadline and t > deadline:
+        return False
+    if start and (t - start).days > int(max_age_days):
+        return False
+    return True
+
+
 def permanent_smtp_reject(error):
     """Recognize an explicit permanent mailbox rejection, not arbitrary 5xx content."""
     import re

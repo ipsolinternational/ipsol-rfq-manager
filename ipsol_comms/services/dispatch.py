@@ -14,7 +14,7 @@ from frappe.utils.html_utils import sanitize_html
 from frappe.core.doctype.communication.email import make
 
 from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, resolve_sender, safe_scope, required_company_rfq_sender, default_rfq_account
-from ipsol_comms.services.policy import allow_attempt, domain_of, reminder_due, permanent_smtp_reject
+from ipsol_comms.services.policy import allow_attempt, domain_of, reminder_due, reminder_window_open, permanent_smtp_reject
 from ipsol_comms.services.matching import ensure_link
 
 
@@ -448,6 +448,12 @@ def schedule_reminders():
         rfq = frappe.get_doc("Request for Quotation", item.rfq)
         if rfq.docstatus != 1:
             continue
+        if not reminder_window_open(rfq.transaction_date, rfq.schedule_date, today):
+            continue
+        row = next((r for r in rfq.suppliers if r.supplier == item.supplier), None)
+        if row is None or row.get("custom_ipsol_hold_reminders") or (
+                row.get("custom_ipsol_response_status") or "Awaiting Reply") != "Awaiting Reply":
+            continue
         if _has_supplier_reply(item.rfq, item.supplier, item.to_email, item.sent_at):
             continue
         due_stages = reminder_due(item.sent_at, today,
@@ -462,6 +468,9 @@ def schedule_reminders():
                     "supplier": item.supplier, "stage": "Reminder 1", "state": "Sent"},
                     fields=["name"], limit_page_length=1)
                 if not first:
+                    continue
+                sent1 = frappe.db.get_value("IPSOL Email Delivery", first[0].name, "sent_at")
+                if not sent1 or today < add_days(sent1, 1):
                     continue
             subject = item.rfq if str(item.rfq) in _rfq_subject(rfq) else _rfq_subject(rfq)
             body = ("<p>Dear Supplier,</p><p>This is a reminder regarding our RFQ "

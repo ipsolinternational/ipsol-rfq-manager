@@ -50,3 +50,13 @@ def test_reply_all_counts_every_recipient_against_normal_limit():
     reservations = [("sales@ngt-fzco.ae", "Direct", 1)] * 55
     assert allow_attempt(reservations, "proc@ngt-fzco.ae", "Direct", new_recipients=5)
     assert not allow_attempt(reservations, "proc@ngt-fzco.ae", "Direct", new_recipients=6)
+
+
+def test_reminder_window_only_for_live_rfqs():
+    from datetime import date, datetime
+    from ipsol_comms.services.policy import reminder_window_open
+    now = datetime(2026, 12, 23, 10, 0)
+    assert reminder_window_open("2026-12-15", "2026-12-29", now) is True
+    assert reminder_window_open("2026-12-15", "2026-12-22", now) is False      # deadline passed
+    assert reminder_window_open("2026-11-01", None, now) is False              # older than 30 days
+    assert reminder_window_open(date(2026, 12, 20), date(2026, 12, 23), now) is True   # deadline day itself
