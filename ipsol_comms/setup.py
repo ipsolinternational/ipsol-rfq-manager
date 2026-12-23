@@ -20,6 +20,7 @@ PAYMENT_METHODS = ("\n100% Advance (TT)\n100% Advance at Material Readiness\nAdv
 CASE_FIELD_PROPS = {
     "custom_ipsol_technical_status": dict(allow_on_submit=1, no_copy=1),
     "custom_ipsol_technical_note": dict(allow_on_submit=1, no_copy=1),
+    "custom_ipsol_hold_reminders": dict(allow_on_submit=1),
     "custom_case_no": dict(read_only=1, no_copy=1, in_standard_filter=1, bold=1),
     "custom_case_type": dict(default="Trading", in_standard_filter=1,
                              description="Indent: the principal ships and invoices the customer; we earn a commission."),
@@ -156,6 +157,11 @@ def ensure_fields():
                     custom = frappe.db.get_value("Custom Field", {"dt": doctype, "fieldname": name}, "name")
                     if custom:
                         frappe.db.set_value("Custom Field", custom, "in_list_view", 1)
+                if CASE_FIELD_PROPS.get(name, {}).get("allow_on_submit") and not existing.allow_on_submit:
+                    custom = frappe.db.get_value("Custom Field", {"dt": doctype, "fieldname": name}, "name")
+                    if custom:
+                        frappe.db.set_value("Custom Field", custom, "allow_on_submit", 1)
+                        frappe.clear_cache(doctype=doctype)
                 continue
             data = {
                 "doctype": "Custom Field", "dt": doctype, "fieldname": name,
