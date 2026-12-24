@@ -7,6 +7,7 @@ from frappe.utils import cint, flt, getdate, nowdate, strip_html
 
 from ipsol_comms.services.common import safe_scope
 from ipsol_comms.services.costing_calc import lowest_offer as lowest
+from ipsol_comms.services.common import can_see_pricing
 from ipsol_comms.services.costing import QUOTE_CURRENCY, _check, fx, refresh_offers, supplier_quotations
 
 TECH = "custom_ipsol_technical_status"
@@ -75,9 +76,12 @@ def build(doc):
                                        for i in items if o["name"] in matrix.get(i["item_code"], {})), 2)
         o["complete"] = o["quoted"] == len(items)
         o["lowest_items"] = sum(1 for v in low.values() if v == o["name"])
+    pricing = can_see_pricing()
+    cs_fields = ["name", "creation", "currency", "total_cost", "source_supplier"]
+    if pricing:
+        cs_fields += ["default_margin_percent", "selling_total", "margin_amount", "margin_percent", "quotation", "margin_flag"]
     costings = frappe.get_list("Costing Sheet", filters={"opportunity": src.name},
-        fields=["name", "creation", "currency", "default_margin_percent", "total_cost", "selling_total",
-                "margin_amount", "margin_percent", "quotation", "source_supplier", "margin_flag"],
+        fields=cs_fields,
         order_by="creation desc", limit_page_length=50)
     selected = {}
     if costings:
@@ -86,14 +90,14 @@ def build(doc):
             if line.supplier_quotation:
                 selected[line.item_code] = line.supplier_quotation
     quotes = {}
-    qnames = [c.quotation for c in costings if c.quotation]
+    qnames = [c.quotation for c in costings if c.get("quotation")]
     lcs_fields = ["name", "creation", "currency", "landed_cost", "margin_percent", "quotation", "source_costing_sheet"]
     meta = frappe.get_meta("Landed Cost Sheet")
     lcs_fields = [f for f in lcs_fields if f in ("name", "creation") or meta.has_field(f)]
-    landed = frappe.get_list("Landed Cost Sheet", filters={"opportunity": ["in", list({doc.name, src.name})]},
+    landed = [] if not (pricing and frappe.has_permission("Landed Cost Sheet", "read")) else frappe.get_list("Landed Cost Sheet", filters={"opportunity": ["in", list({doc.name, src.name})]},
                              fields=lcs_fields, order_by="creation desc", limit_page_length=50)
     qnames += [x.quotation for x in landed if x.get("quotation")]
-    if qnames:
+    if qnames and frappe.has_permission("Quotation", "read"):
         for q in frappe.get_list("Quotation", filters={"name": ["in", qnames]},
                                  fields=["name", "docstatus", "status", "grand_total", "currency"]):
             quotes[q.name] = q
@@ -101,7 +105,7 @@ def build(doc):
             "via_nikeon": src.name != doc.name, "is_ipsol": (doc.company or "").upper().startswith("IPSOL"),
             "currency": currency, "items": items, "offers": offers, "matrix": matrix, "lowest": low,
             "selected": selected, "costings": costings, "landed": landed, "quotations": quotes,
-            "tech_states": TECH_STATES[1:]}
+            "tech_states": TECH_STATES[1:], "pricing": pricing}
 
 
 @frappe.whitelist()
@@ -148,6 +152,8 @@ def costing_from_selection(opportunity, selection, margin=None, new_revision=0):
             reuse = False
     name = latest[0] if reuse else make_costing_sheet(src.name, new_revision=1)
     cs = _check("Costing Sheet", name)
+    if not can_see_pricing():
+        margin = None  # cost-only users never set margins
     if margin not in (None, ""):
         cs.default_margin_percent = flt(margin)
     cs.source_supplier_quotation = None

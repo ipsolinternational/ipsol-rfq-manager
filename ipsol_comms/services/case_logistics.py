@@ -68,7 +68,10 @@ def case_logistics(opportunity):
             "cbm": flt(sf.total_cbm), "chargeable": flt(sf.chargeable_weight),
             "documents": docs, "docs_done": sum(1 for d in docs if d["status"] in ("Received", "Sent to Customer", "Not Required")),
             "freight": freight})
-    sos = [{"name": s.name, "company": s.company, "customer_name": s.customer_name, "grand_total": s.grand_total,
+    from ipsol_comms.services.common import can_see_pricing
+    show_value = can_see_pricing()
+    sos = [{"name": s.name, "company": s.company, "customer_name": s.customer_name,
+            "grand_total": s.grand_total if show_value else None,
             "currency": s.currency, "per_delivered": s.per_delivered} for s in so_rows]
     forwarders = frappe.get_all("Supplier", filters={"supplier_group": FORWARDER_GROUP, "disabled": 0},
                                 fields=["name", "country", "custom_ipsol_rfq_email", "email_id"], limit_page_length=500)

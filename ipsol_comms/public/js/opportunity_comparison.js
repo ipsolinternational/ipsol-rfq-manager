@@ -193,8 +193,10 @@
         const latest = d.costings[0];
         const marginIn = $("<input type='number' step='0.5' class='form-control input-sm'>")
             .val(latest ? latest.default_margin_percent : (d.is_ipsol ? 15 : 20));
-        $("<span>").text(__("Margin % (markup on cost)")).appendTo(go);
-        marginIn.appendTo(go);
+        if (d.pricing) {
+            $("<span>").text(__("Margin % (markup on cost)")).appendTo(go);
+            marginIn.appendTo(go);
+        }
         const lockedQ = latest && latest.quotation && d.quotations[latest.quotation] && d.quotations[latest.quotation].docstatus < 2;
         const label = !latest ? "Create Costing Sheet" : lockedQ ? "Create new costing revision" : `Update ${latest.name}`;
         btn(label, () => makeCosting(false), "btn-primary btn-sm").appendTo(go);
@@ -202,7 +204,7 @@
         const note = $("<span class='sub'>").appendTo(go);
         async function makeCosting(newRev) {
             const r = await frappe.call({method: M + "costing_from_selection", freeze: true, freeze_message: __("Building costing…"),
-                args: {opportunity: opp, selection: JSON.stringify(state.sel), margin: marginIn.val(), new_revision: newRev ? 1 : 0}});
+                args: {opportunity: opp, selection: JSON.stringify(state.sel), margin: d.pricing ? marginIn.val() : "", new_revision: newRev ? 1 : 0}});
             const m = r.message || {};
             frappe.show_alert({message: __("{0} {1}", [m.costing_sheet, m.updated ? __("updated") : __("created")]), indicator: "green"});
             render(frm);
@@ -217,13 +219,16 @@
         if (!d.costings.length) { $("<p class='ipsol-muted'>").text(__("No costing sheet yet.")).appendTo(root); }
         else {
             const t = $("<table>").appendTo($("<div class='scroll'>").appendTo(root));
-            $("<tr>").html(["Costing", "Created", "Main supplier", "Margin", "Cost", "Selling", "Profit", "Quotation", ""].map(h => `<th>${__(h)}</th>`).join("")).appendTo(t);
+            const heads = d.pricing ? ["Costing", "Created", "Main supplier", "Margin", "Cost", "Selling", "Profit", "Quotation", ""]
+                : ["Costing", "Created", "Main supplier", "Cost"];
+            $("<tr>").html(heads.map(h => `<th>${__(h)}</th>`).join("")).appendTo(t);
             for (const c of d.costings) {
                 const q = c.quotation && d.quotations[c.quotation];
                 const tr = $("<tr>").appendTo(t);
                 $("<td>").html(`<a href="${frappe.utils.get_form_link("Costing Sheet", c.name)}">${esc(c.name)}</a>${c.margin_flag ? `<div class="sub" style="color:#a12a2a">${esc(c.margin_flag)}</div>` : ""}`).appendTo(tr);
                 $("<td>").text(frappe.datetime.str_to_user(c.creation).slice(0, 10)).appendTo(tr);
                 $("<td>").text(c.source_supplier || __("best per item")).appendTo(tr);
+                if (!d.pricing) { $("<td class='num'>").text(fmt(c.total_cost, c.currency || cur)).appendTo(tr); continue; }
                 $("<td class='num'>").text(`${num(c.margin_percent)} %`).appendTo(tr);
                 $("<td class='num'>").text(fmt(c.total_cost, c.currency || cur)).appendTo(tr);
                 $("<td class='num'>").text(fmt(c.selling_total, c.currency || cur)).appendTo(tr);
@@ -237,7 +242,7 @@
                         .then(r => r.message && frappe.set_route("Form", "Landed Cost Sheet", r.message)), "btn-default btn-xs").appendTo(a);
             }
         }
-        if (d.is_ipsol || d.landed.length) {
+        if (d.pricing && (d.is_ipsol || d.landed.length)) {
             $("<h5>").text(__("IPSOL landed cost (PKR)")).appendTo(root);
             if (!d.landed.length) {
                 $("<p class='ipsol-muted'>").text(__("No landed cost sheet yet. In the NIKEON inquiry, use 'Send to IPSOL' on the chosen costing.")).appendTo(root);

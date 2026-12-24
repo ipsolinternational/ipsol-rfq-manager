@@ -76,6 +76,16 @@ def token_match(text, token):
     return reference_present(text, token)
 
 
+# Roles that may see margins, selling prices and customer quotations.
+PRICING_ROLES = {"System Manager", "IPSOL Pricing", "Sales Manager", "Sales User", "Quotation Approver",
+                 "Accounts Manager", "Accounts User"}
+
+
+def can_see_pricing(user=None):
+    """True when the user may see customer-side prices and profitability."""
+    return bool(PRICING_ROLES & set(frappe.get_roles(user)))
+
+
 def safe_scope(doctype, name, permission="read"):
     if doctype not in ("Opportunity", "Request for Quotation"):
         frappe.throw("Unsupported conversation document", frappe.PermissionError)

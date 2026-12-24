@@ -8,7 +8,7 @@ Everything is read from the documents the other tabs already create; nothing is 
 import frappe
 from frappe.utils import flt, getdate, nowdate
 
-from ipsol_comms.services.common import safe_scope
+from ipsol_comms.services.common import can_see_pricing, safe_scope
 
 from ipsol_comms.services.cockpit_calc import TABS, stages
 
@@ -77,13 +77,16 @@ def case_cockpit(opportunity):
     }
     flow = stages(case_type, facts)
 
-    booked, _ = _gl(cases)
+    pricing = can_see_pricing()
+    booked, _ = _gl(cases) if pricing else ({}, [])
     money = {"customer_orders": _sum(so), "supplier_orders": _sum(po), "received": o["totals"]["received"],
              "receivable": o["totals"]["receivable"], "paid": o["totals"]["paid"], "payable": o["totals"]["payable"],
              "commission": _sum([{"currency": i.currency, "grand_total": i.get("commission_amount")} for i in inds]),
              "net_commission": _sum([{"currency": i.currency, "grand_total": i.get("net_commission")} for i in inds])}
     planned = frappe.get_all("Costing Sheet", filters={"opportunity": ["in", opps]}, order_by="creation desc", limit=1,
                              fields=["name", "currency", "total_cost", "selling_total", "margin_amount", "margin_percent"])
+    if not pricing:
+        money, planned = {}, []
 
     today = getdate(nowdate())
     alerts = []
@@ -120,7 +123,7 @@ def case_cockpit(opportunity):
 
     return {"opportunity": doc.name, "cases": cases, "case_type": case_type, "customer": doc.get("customer_name") or doc.party_name,
             "company": doc.company, "status": doc.get("custom_case_status"), "flow": flow, "money": money,
-            "booked": booked, "planned": planned[0] if planned else None, "alerts": alerts, "todos": todos,
+            "booked": booked, "pricing": pricing, "planned": planned[0] if planned else None, "alerts": alerts, "todos": todos,
             "counts": {"rfqs": len(rfqs), "offers": len(sqs), "acceptable": len(acceptable), "quotations": len(o["quotations"]),
                        "sales_orders": len(so), "purchase_orders": len(po), "shipments": len(ships), "indents": len(inds),
                        "delivery_notes": len(dns)}, "local": local}

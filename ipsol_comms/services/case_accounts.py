@@ -50,6 +50,9 @@ def _gl(cases):
 @frappe.whitelist()
 def case_accounts(opportunity):
     doc = safe_scope("Opportunity", opportunity)
+    from ipsol_comms.services.common import can_see_pricing
+    if not can_see_pricing():
+        frappe.throw("Case accounts and profit are visible to management only.", frappe.PermissionError)
     from ipsol_comms.services.case_orders import build as orders_build
     orders = orders_build(doc)
     cases = orders["cases"]

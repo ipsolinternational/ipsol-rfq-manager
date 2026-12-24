@@ -18,6 +18,8 @@ def _fields(doctype, wanted):
 
 
 def _list(doctype, filters, wanted, order_by="creation desc"):
+    if not frappe.has_permission(doctype, "read"):
+        return []
     return frappe.get_list(doctype, filters=filters, fields=_fields(doctype, wanted),
                            order_by=order_by, limit_page_length=200)
 

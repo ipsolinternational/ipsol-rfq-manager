@@ -84,8 +84,10 @@
         const g = $("<div class='grid'>").appendTo(root);
         const box = (title, value, sub) => $("<div class='box'>").append($("<div class='muted'>").text(__(title)))
             .append($("<strong>").text(value)).append(sub ? $("<div class='muted'>").text(sub) : "").appendTo(g);
-        const m = d.money;
-        if (d.case_type === "Indent") {
+        const m = d.money || {};
+        if (d.pricing === false) {
+            box("Prices and margins", __("Managed by admin"));
+        } else if (d.case_type === "Indent") {
             box("Commission agreed", money(m.commission));
             box("Net commission (after taxes)", money(m.net_commission));
             box("Commission received", money(m.received));
