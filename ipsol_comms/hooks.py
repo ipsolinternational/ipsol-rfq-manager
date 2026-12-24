@@ -65,7 +65,7 @@ doc_events = {
                         before_submit=f"{_ORD}.so_before_submit",
                         on_submit=[f"{_CASE}.on_document_event",
                                    "ipsol_comms.services.payment_docs.create_for_order"]),
-    "Purchase Order": dict(_case_filled, before_validate=[_PARTY_ACC, "ipsol_comms.services.item_units.fix_units", "ipsol_comms.services.payment_terms.fill_order_text"], on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
+    "Purchase Order": dict(_case_filled, before_validate=[_PARTY_ACC, "ipsol_comms.services.item_units.fix_units", "ipsol_comms.services.payment_terms.fill_order_text", f"{_ORD}.po_before_validate"], on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
     "Delivery Note": _case_filled,
     "Sales Invoice": dict(_case_filled, before_validate=["ipsol_comms.services.shipping.si_before_validate", _PARTY_ACC],
                           before_submit="ipsol_comms.services.shipping.si_before_submit",

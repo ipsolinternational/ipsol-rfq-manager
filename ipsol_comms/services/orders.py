@@ -142,6 +142,31 @@ def make_purchase_orders(sales_order):
     return created
 
 
+INTER_COMPANY_PRICE_LIST = "Inter-Company USD"
+
+
+def _seller_case(po, seller_company):
+    """(case number, opportunity) of the selling company for an inter-company PO."""
+    opp = frappe.db.get_value("Trade File", po.get("trade_file"), "opportunity") if po.get("trade_file") else None
+    linked = frappe.db.get_value("Opportunity", opp, "custom_linked_inquiry") if opp else None
+    for o in (linked, opp):
+        if o and frappe.db.get_value("Opportunity", o, "company") == seller_company:
+            return frappe.db.get_value("Opportunity", o, "custom_case_no"), o
+    return None, None
+
+
+def po_before_validate(doc, method=None):
+    """ERPNext maps inter-company orders only on a price list that is both buying and selling."""
+    if doc.docstatus or not doc.supplier:
+        return
+    if frappe.db.get_value("Supplier", doc.supplier, "is_internal_supplier") and \
+            frappe.db.exists("Price List", INTER_COMPANY_PRICE_LIST):
+        pl = doc.get("buying_price_list")
+        if not pl or not frappe.db.get_value("Price List", pl, "selling"):
+            doc.buying_price_list = INTER_COMPANY_PRICE_LIST
+            doc.price_list_currency = frappe.db.get_value("Price List", INTER_COMPANY_PRICE_LIST, "currency")
+
+
 # ------------------------------------------------- NIKEON <-> IPSOL orders
 def po_on_submit(doc, method=None):
     """IPSOL buys from NIKEON: NIKEON's Sales Order is drafted automatically."""
@@ -155,10 +180,27 @@ def po_on_submit(doc, method=None):
         from erpnext.buying.doctype.purchase_order.purchase_order import make_inter_company_sales_order
         so = make_inter_company_sales_order(doc.name)
         so.delivery_date = so.delivery_date or doc.schedule_date
+        so.po_no = so.get("po_no") or doc.name
+        so.po_date = so.get("po_date") or doc.transaction_date
+        # the seller's own case: NIKEON's linked inquiry, not IPSOL's case number
+        seller_case, seller_opp = _seller_case(doc, so.company)
+        if so.meta.has_field("trade_file"):
+            so.trade_file = seller_case
         for item in so.items:
             item.delivery_date = item.delivery_date or doc.schedule_date
-        if so.meta.has_field("trade_file") and doc.get("trade_file"):
-            so.trade_file = doc.trade_file
+            if item.meta.has_field("trade_file"):
+                item.trade_file = seller_case
+        for row in so.get("taxes") or []:
+            if row.meta.has_field("trade_file"):
+                row.trade_file = seller_case
+        if seller_opp:
+            q = frappe.get_all("Quotation", filters={"opportunity": seller_opp, "docstatus": 1},
+                               fields=["name", "custom_costing_sheet"], order_by="creation desc", limit=1)
+            if q:
+                for item in so.items:
+                    item.prevdoc_docname = item.get("prevdoc_docname") or q[0].name
+                if so.meta.has_field("custom_costing_sheet") and q[0].get("custom_costing_sheet"):
+                    so.custom_costing_sheet = q[0].custom_costing_sheet
         so.flags.ignore_permissions = True
         so.insert()
         frappe.msgprint(f"NIKEON Sales Order {so.name} was drafted from this Purchase Order.",

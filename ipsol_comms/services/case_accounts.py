@@ -76,7 +76,8 @@ def case_accounts(opportunity):
         lcs = frappe.get_all("Landed Cost Sheet", filters={"opportunity": o}, fields=fields,
                              order_by="creation desc", limit=1)
         if lcs:
-            planned.append({"type": "Landed Cost Sheet", **lcs[0]})
+            # landed cost totals are in PKR; the sheet's currency field is the supplier offer's
+            planned.append({"type": "Landed Cost Sheet", **lcs[0], "currency": "PKR"})
     # committed: orders not yet fully invoiced
     so_value = {}
     for s in orders["sales_orders"]:
