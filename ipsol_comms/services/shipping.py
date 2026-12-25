@@ -230,9 +230,23 @@ def si_before_validate(doc, method=None):
     sync_freight_row(doc)
 
 
+def keep_posting_date(doc):
+    """The FBR app resets every invoice to today on submit. Companies without
+    FBR (NIKEON) keep the date entered on the draft (back-dated invoices)."""
+    meta = frappe.get_meta("Company")
+    if meta.has_field("custom_fbr_enabled") and cint(frappe.db.get_value("Company", doc.company, "custom_fbr_enabled")):
+        return
+    if doc.get("set_posting_time") and not doc.is_new():
+        stored = frappe.db.get_value(doc.doctype, doc.name, ["posting_date", "posting_time"], as_dict=True)
+        if stored and stored.posting_date:
+            doc.posting_date = stored.posting_date
+            doc.posting_time = stored.posting_time
+
+
 def si_before_submit(doc, method=None):
     """Commercial Invoice number CI-<case>-Rnn for an export invoice (NIKEON, or
     any invoice with a Shipment File); IPSOL's local FBR invoices are untouched."""
+    keep_posting_date(doc)
     export = bool(doc.get("custom_shipment_file")) or \
         frappe.get_cached_value("Company", doc.company, "abbr") == "NGT"
     if not export:
