@@ -74,7 +74,7 @@ def lc_values(ctx):
     if tenor == "Usance" and ctx.get("usance_days"):
         tenor = f"Usance {ctx['usance_days']} days"
     v = {"Date1_af_date": ctx.get("date") or "", "Branch": ctx.get("branch") or "",
-         "Account title/Name": ctx.get("company") or "", "1": acc, "2": acc, "3": acc,
+         "Account title/Name": ctx.get("company") or "", "1": acc, "2": acc, "3": "",
          "Lc.No": ctx.get("lc_no") or "", "Issued On": ctx.get("lc_issue_date") or "",
          "Issuing Bank": " ".join(_lines(ctx.get("issuing_bank"))[:1]),
          "Advising Bank": " ".join(_lines(ctx.get("advising_bank"))[:1]),
@@ -120,7 +120,7 @@ def collection_values(ctx):
          "Swift ID": _swift(ctx.get("collecting_bank")),
          "Charges to be debited to our": cur, "Account number": ctx.get("account") or "",
          "Proceeds to be credited to our": cur, "Account number_2": ctx.get("account") or "",
-         "Text100": ctx.get("signatory") or "", "Text1001": ctx.get("company") or ""}
+         "Text100": ctx.get("signatory") or "", "Text1001": ctx.get("tel") or ""}
     for i, line in enumerate((ctx.get("instructions") or [])[:4], start=1):
         v[f"SPECIAL INSTRUCTIONSRow{i}"] = line
     checks = {}
@@ -266,6 +266,6 @@ def bank_form_for(sf):
            "drawee": cad.drawee or (sf.notify_party or ""), "collecting_bank": cad.collecting_bank,
            "tenor": cad.tenor, "da_days": cad.da_days, "documents": [d.as_dict() for d in cad.documents],
            "mode": sf.mode, "instructions": instr, "account": account, "signatory": sg["name"],
-           "company": co.company_name}
+           "company": co.company_name, "tel": co.phone_no}
     values, checks = collection_values(ctx)
     return f"Export-Collection-{sf.name}.pdf", fill_pdf(form_path(COLLECTION_FORM), values, checks)
