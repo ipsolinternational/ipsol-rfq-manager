@@ -7,7 +7,7 @@
  "title_field": "customer",
  "track_changes": 1,
  "engine": "InnoDB",
- "modified": "2026-12-25 18:30:00.000000",
+ "modified": "2026-12-25 18:40:00.000000",
  "sort_field": "creation",
  "sort_order": "DESC",
  "search_fields": "customer,sales_order,bl_awb_no",
@@ -438,9 +438,19 @@
   },
   {
    "fieldname": "draft_section",
-   "label": "BL / AWB Draft - printed as typed (leave blank for the automatic text)",
+   "label": "CIPL / BL / AWB - printed as typed (leave blank for the automatic text)",
    "fieldtype": "Section Break",
    "collapsible": 1
+  },
+  {
+   "fieldname": "reason_of_export",
+   "label": "Reason of Export (CI)",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "cipl_remarks",
+   "label": "CI / PL Remarks & Instructions (replaces the automatic remarks)",
+   "fieldtype": "Small Text"
   },
   {
    "fieldname": "export_references",

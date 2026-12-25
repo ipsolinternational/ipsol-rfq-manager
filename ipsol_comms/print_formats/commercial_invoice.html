@@ -74,7 +74,9 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 .q .grid { margin-top: 6px; }
 .q .grid th { background: {{ brand }}; color: #fff; font-size: 7pt; padding: 4px 3px; border: 1px solid {{ brand }}; text-transform: uppercase; }
 .q .grid td { border: 1px solid #c9ced6; padding: 3px 4px; vertical-align: top; }
-.q .grid td.m { vertical-align: middle; text-align: center; background: #fbfcfe; }
+.q .grid td.m { vertical-align: top; text-align: center; background: #fbfcfe; }
+.q .grid thead { display: table-header-group; }
+.q .grid tr, .q .grid td, .q .grid th, .q .sum, .q .note, .q .party { page-break-inside: avoid !important; }
 .q .grid tr { page-break-inside: avoid; }
 .q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
 .q .sum td { border: 1px solid #c9ced6; padding: 3px 6px; font-weight: 700; }
@@ -116,15 +118,23 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <tr><td class="rk">Quotation Number</td><td class="rv">{{ quotation_number(qtn) if qtn else "-" }}</td></tr>
 <tr><td class="rk">Customer PO Number</td><td class="rv">{{ doc.po_no or (sf.po_no if sf else "") or "-" }}{% if doc.po_date %} · {{ fmtd(doc.po_date) }}{% endif %}</td></tr>
 <tr><td class="rk">Currency</td><td class="rv">{{ cur }}</td></tr>
-<tr><td class="rk">Reason of Export</td><td class="rv">SALE</td></tr>
+<tr><td class="rk">Reason of Export</td><td class="rv">{{ ((sf.reason_of_export if sf else "") or "SALE") | upper }}</td></tr>
 <tr><td class="rk">Terms of Sale (Incoterms)</td><td class="rv">{{ inco | upper }}{% if inco %} - INCOTERMS 2020{% endif %}</td></tr>
 <tr><td class="rk">Payment Term</td><td class="rv">{{ pay | upper or "-" }}</td></tr>
 <tr><td class="rk">{{ "LC Number" if (sf and sf.letter_of_credit) or doc.get("custom_letter_of_credit") else "CAD / Bank Contract Ref." }}</td><td class="rv">{{ contract or "-" }}{% if contract_date %} DATED {{ fmtd(contract_date) | upper }}{% endif %}</td></tr>
 <tr><td class="rk">Country of Export</td><td class="rv">{{ ((sf.dispatched_from if sf else "") or pol_country or "-") | upper }}</td></tr>
 <tr><td class="rk">Country of Destination</td><td class="rv">{{ ((sf.country_of_destination if sf else "") or pod_country or "-") | upper }}</td></tr>
-<tr><td class="rk">Port of Loading / Discharge</td><td class="rv">{{ (sf.port_of_loading if sf else doc.get("custom_port_of_loading")) or "-" }} / {{ (sf.port_of_discharge if sf else doc.get("custom_port_of_discharge")) or "-" }}</td></tr>
+<tr><td class="rk">Port of Loading</td><td class="rv">{{ (sf.port_of_loading if sf else doc.get("custom_port_of_loading")) or "-" }}</td></tr>
+<tr><td class="rk">Port of Discharge</td><td class="rv">{{ (sf.port_of_discharge if sf else doc.get("custom_port_of_discharge")) or "-" }}</td></tr>
+<tr><td class="rk">Place of Delivery</td><td class="rv">{{ ((sf.place_of_delivery or sf.named_place) if sf else "") or "-" }}</td></tr>
 <tr><td class="rk">Mode of Transport</td><td class="rv">{{ ((sf.mode if sf else doc.get("custom_shipment_mode")) or "-") | upper }}</td></tr>
 <tr><td class="rk">Vessel / Flight No.</td><td class="rv">{{ (sf.vessel_flight if sf else "") or "-" }}{% if sf and sf.voyage_no %} / {{ sf.voyage_no }}{% endif %}</td></tr>
+<tr><td class="rk">ETD / ETA</td><td class="rv">{{ fmtd(sf.etd if sf else None) }} / {{ fmtd(sf.eta if sf else None) }}</td></tr>
+<tr><td class="rk">Booking No.</td><td class="rv">{{ (sf.booking_no if sf else "") or "-" }}</td></tr>
+<tr><td class="rk">Freight Terms</td><td class="rv">{{ ((sf.freight_terms if sf else "") or "Prepaid") | upper }}</td></tr>
+<tr><td class="rk">Partial Shipment</td><td class="rv">{{ ((sf.partial_shipment if sf else "") or "Not Allowed") | upper }}{% if sf and sf.partial_shipment == "Allowed" %} · PART {{ sf.shipment_part }}{% endif %}</td></tr>
+<tr><td class="rk">Packages / Gross Weight</td><td class="rv">{{ (sf.packages|length if sf else 0) or (sf.total_packages if sf else 0) }} PKG · {{ "%.2f"|format((sf.total_gross_weight if sf else 0) or 0) }} KG</td></tr>
+<tr><td class="rk">Net Weight / Volume</td><td class="rv">{{ "%.2f"|format((sf.total_net_weight if sf else 0) or 0) }} KG · {{ "%.3f"|format((sf.total_cbm if sf else 0) or 0) }} M³</td></tr>
 </table>
 </td>
 </tr></table>
@@ -145,12 +155,12 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <tbody>
 {%- for row in doc.items %}{% set line = lines[loop.index0] %}
 <tr>
-{%- if merged %}{% if loop.first %}
-<td class="m" rowspan="{{ doc.items|length }}">{{ (origins | join(", ") or (sf.country_of_origin if sf else "") or "") | upper }}</td>
-<td class="m" rowspan="{{ doc.items|length }}">{{ marks_of(pkg_sets[0]) }}</td>
-<td class="m" rowspan="{{ doc.items|length }}">{{ (pk|length) or (sf.total_packages if sf else "") }}</td>
-<td class="m" rowspan="{{ doc.items|length }}">{{ types | join(", ") | upper }}</td>
-{%- endif %}{% else %}
+{%- if merged %}{% set mc = "m" %}
+<td class="{{ mc }}">{{ (origins | join(", ") or (sf.country_of_origin if sf else "") or "") | upper }}</td>
+<td class="{{ mc }}">{{ marks_of(pkg_sets[0]) }}</td>
+<td class="{{ mc }}">{{ (pk|length) or (sf.total_packages if sf else "") }}</td>
+<td class="{{ mc }}">{{ types | join(", ") | upper }}</td>
+{%- else %}
 <td class="c">{{ (line.country_of_origin if line else "") | upper }}</td>
 <td class="c">{{ marks_of(line.package_nos if line else "") }}</td>
 <td class="c">{{ ((line.package_nos or "").split(",") | select | list | length) if line and line.package_nos else "" }}</td>
@@ -197,12 +207,14 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <table class="note">
 <tr><td class="th">Remarks / Instructions</td></tr>
 <tr><td>
+{%- if sf and sf.cipl_remarks %}<div class="pre"><b>{{ sf.cipl_remarks }}</b></div>{% else %}
 {%- if doc.po_no %}<div><b>CUSTOMER PO NO. {{ doc.po_no }}{% if doc.po_date %} DATED {{ fmtd(doc.po_date) | upper }}{% endif %}</b></div>{% endif %}
 {%- if contract %}<div><b>{{ "LC NO." if (sf and sf.letter_of_credit) or doc.get("custom_letter_of_credit") else "BANK CONTRACT REF." }} {{ contract }}{% if contract_date %} DATED {{ fmtd(contract_date) | upper }}{% endif %}</b></div>{% endif %}
 {%- if inco %}<div><b>{{ inco | upper }}{% if sf and sf.mode %} BY {{ sf.mode | upper }}{% endif %}</b></div>{% endif %}
 {%- if hs and ("pakistan" in ((sf.country_of_destination if sf else "") or pod_country or "").lower()) %}<div><b>GOODS ARE IMPORTABLE INTO PAKISTAN UNDER CUSTOM TARIFF / H.S. CODE: {{ hs | join(", ") }}</b></div>{% endif %}
 {%- if sf and sf.marks %}<div class="pre"><b>REQUIRED MARKS:</b> {{ sf.marks }}</div>{% endif %}
 {%- if sf and sf.special_clauses %}<div class="pre">{{ sf.special_clauses }}</div>{% endif %}
+{%- endif %}
 </td></tr>
 </table>
 {%- set sg = doc_signatory(doc.company) %}

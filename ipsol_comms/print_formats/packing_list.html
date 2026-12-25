@@ -73,7 +73,9 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 .q .grid { margin-top: 6px; }
 .q .grid th { background: {{ brand }}; color: #fff; font-size: 7pt; padding: 4px 3px; border: 1px solid {{ brand }}; text-transform: uppercase; }
 .q .grid td { border: 1px solid #c9ced6; padding: 3px 4px; vertical-align: top; }
-.q .grid td.m { vertical-align: middle; text-align: center; background: #fbfcfe; }
+.q .grid td.m { vertical-align: top; text-align: center; background: #fbfcfe; }
+.q .grid thead { display: table-header-group; }
+.q .grid tr, .q .grid td, .q .grid th, .q .sum, .q .note, .q .party { page-break-inside: avoid !important; }
 .q .grid tr { page-break-inside: avoid; }
 .q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
 .q .sum td { border: 1px solid #c9ced6; padding: 3px 6px; font-weight: 700; text-align: center; }
@@ -115,10 +117,19 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <tr><td class="rk">{{ "Bill of Lading No." if doc.mode == "Sea" else "Int'l Air Waybill / BL No." }}</td><td class="rv">{{ doc.bl_awb_no or "-" }}{% if doc.hawb_no %} / {{ doc.hawb_no }}{% endif %}</td></tr>
 <tr><td class="rk">Terms of Sale (Incoterms)</td><td class="rv">{{ inco | upper or "-" }}</td></tr>
 <tr><td class="rk">{{ "LC Number" if doc.letter_of_credit else "CAD / Bank Contract Ref." }}</td><td class="rv">{{ contract or "-" }}{% if doc.bank_contract_date and not doc.letter_of_credit %} DATED {{ fmtd(doc.bank_contract_date) | upper }}{% endif %}</td></tr>
-<tr><td class="rk">Country of Export / Destination</td><td class="rv">{{ (doc.dispatched_from or pol_country or "-") | upper }} / {{ (doc.country_of_destination or pod_country or "-") | upper }}</td></tr>
-<tr><td class="rk">Port of Loading / Discharge</td><td class="rv">{{ doc.port_of_loading or "-" }} / {{ doc.port_of_discharge or "-" }}</td></tr>
+<tr><td class="rk">Country of Export</td><td class="rv">{{ (doc.dispatched_from or pol_country or "-") | upper }}</td></tr>
+<tr><td class="rk">Country of Destination</td><td class="rv">{{ (doc.country_of_destination or pod_country or "-") | upper }}</td></tr>
+<tr><td class="rk">Country of Origin</td><td class="rv">{{ (doc.country_of_origin or "-") | upper }}</td></tr>
+<tr><td class="rk">Port of Loading</td><td class="rv">{{ doc.port_of_loading or "-" }}</td></tr>
+<tr><td class="rk">Port of Discharge</td><td class="rv">{{ doc.port_of_discharge or "-" }}</td></tr>
+<tr><td class="rk">Place of Delivery</td><td class="rv">{{ doc.place_of_delivery or doc.named_place or "-" }}</td></tr>
 <tr><td class="rk">Mode of Transport</td><td class="rv">{{ (doc.mode or "-") | upper }}{% if doc.containers %} · {{ doc.containers }}{% endif %}</td></tr>
 <tr><td class="rk">Vessel / Flight No.</td><td class="rv">{{ doc.vessel_flight or "-" }}{% if doc.voyage_no %} / {{ doc.voyage_no }}{% endif %}</td></tr>
+<tr><td class="rk">ETD / ETA</td><td class="rv">{{ fmtd(doc.etd) }} / {{ fmtd(doc.eta) }}</td></tr>
+<tr><td class="rk">Booking No.</td><td class="rv">{{ doc.booking_no or "-" }}</td></tr>
+<tr><td class="rk">Freight Terms</td><td class="rv">{{ (doc.freight_terms or "Prepaid") | upper }}</td></tr>
+<tr><td class="rk">Packages / Volume</td><td class="rv">{{ (pk|length) or doc.total_packages or 0 }} PKG · {{ "%.3f"|format(doc.total_cbm or 0) }} M³</td></tr>
+<tr><td class="rk">Net / Gross Weight</td><td class="rv">{{ "%.2f"|format(doc.total_net_weight or 0) }} / {{ "%.2f"|format(doc.total_gross_weight or 0) }} KG</td></tr>
 {%- if doc.partial_shipment == "Allowed" %}<tr><td class="rk">Shipment</td><td class="rv">Part {{ doc.shipment_part }}{% if doc.dispatched_from %} · from {{ doc.dispatched_from }}{% endif %}</td></tr>{% endif %}
 </table>
 </td>
@@ -129,13 +140,13 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <tbody>
 {%- for i in doc.items %}
 <tr>
-{%- if merged %}{% if loop.first %}
-<td class="m" rowspan="{{ doc.items|length }}">{{ dims(pkg_sets[0]) }}</td>
-<td class="m" rowspan="{{ doc.items|length }}">{{ cbm(pkg_sets[0]) }}</td>
-<td class="m" rowspan="{{ doc.items|length }}">{{ sel(pkg_sets[0]) }}</td>
-<td class="m" rowspan="{{ doc.items|length }}">{{ (pk|length) or doc.total_packages or "" }}</td>
-<td class="m" rowspan="{{ doc.items|length }}">{{ types | join(", ") | upper }}</td>
-{%- endif %}{% else %}
+{%- if merged %}{% set mc = "m" %}
+<td class="{{ mc }}">{{ dims(pkg_sets[0]) }}</td>
+<td class="{{ mc }}">{{ cbm(pkg_sets[0]) }}</td>
+<td class="{{ mc }}">{{ sel(pkg_sets[0]) }}</td>
+<td class="{{ mc }}">{{ (pk|length) or doc.total_packages or "" }}</td>
+<td class="{{ mc }}">{{ types | join(", ") | upper }}</td>
+{%- else %}
 <td class="c">{{ dims(i.package_nos) if i.package_nos else "" }}</td>
 <td class="c">{{ cbm(i.package_nos) if i.package_nos else "" }}</td>
 <td class="c">{{ sel(i.package_nos) if i.package_nos else "" }}</td>
@@ -174,12 +185,14 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <table class="note">
 <tr><td class="th">Remarks / Instructions</td></tr>
 <tr><td>
+{%- if doc.cipl_remarks %}<div class="pre"><b>{{ doc.cipl_remarks }}</b></div>{% else %}
 {%- if doc.po_no %}<div><b>CUSTOMER PO NO. {{ doc.po_no }}{% if doc.po_date %} DATED {{ fmtd(doc.po_date) | upper }}{% endif %}</b></div>{% endif %}
 {%- if contract %}<div><b>{{ "LC NO." if doc.letter_of_credit else "BANK CONTRACT REF." }} {{ contract }}{% if doc.bank_contract_date and not doc.letter_of_credit %} DATED {{ fmtd(doc.bank_contract_date) | upper }}{% endif %}</b></div>{% endif %}
 {%- if inco %}<div><b>{{ inco | upper }}{% if doc.mode %} BY {{ doc.mode | upper }}{% endif %}</b></div>{% endif %}
 {%- if hs and ("pakistan" in (doc.country_of_destination or pod_country or "").lower()) %}<div><b>GOODS ARE IMPORTABLE INTO PAKISTAN UNDER CUSTOM TARIFF / H.S. CODE: {{ hs | join(", ") }}</b></div>{% endif %}
 {%- if doc.marks %}<div class="pre"><b>REQUIRED MARKS:</b> {{ doc.marks }}</div>{% endif %}
 {%- if doc.special_clauses %}<div class="pre">{{ doc.special_clauses }}</div>{% endif %}
+{%- endif %}
 </td></tr>
 </table>
 {%- set sg = doc_signatory(doc.company) %}
