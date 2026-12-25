@@ -115,10 +115,13 @@ def case_accounts(opportunity):
     planned = []
     for o in orders["opportunities"]:
         cs = frappe.get_all("Costing Sheet", filters={"opportunity": o}, fields=["name", "currency", "total_cost",
-                            "selling_total", "margin_amount", "margin_percent", "quotation"],
+                            "selling_total", "offer_total", "margin_amount", "margin_percent", "quotation"],
                             order_by="creation desc", limit=1)
         if cs:
-            planned.append({"type": "Costing Sheet", **cs[0]})
+            row = dict(cs[0])
+            # the customer pays the offer total (selling + freight charged separately)
+            row["selling_total"] = flt(row.pop("offer_total", 0)) or flt(row.get("selling_total"))
+            planned.append({"type": "Costing Sheet", **row})
         meta = frappe.get_meta("Landed Cost Sheet")
         fields = [f for f in ("name", "currency", "landed_cost", "selling_total", "margin_amount", "margin_percent",
                               "quotation") if f == "name" or meta.has_field(f)]
@@ -137,6 +140,13 @@ def case_accounts(opportunity):
         if p.docstatus == 1:
             po_value[p.currency] = po_value.get(p.currency, 0) + flt(p.grand_total)
     untagged = _untagged(orders)
+    # invoices still in draft do not book income yet
+    drafts = []
+    for dt in ("Sales Invoice", "Purchase Invoice"):
+        if cases and frappe.get_meta(dt).has_field("trade_file"):
+            for r in frappe.get_all(dt, filters={"trade_file": ["in", cases], "docstatus": 0},
+                                    fields=["name", "grand_total", "currency"]):
+                drafts.append({"doctype": dt, **r})
     companies = sorted({s.company for s in orders["sales_orders"]} | {p.company for p in orders["purchase_orders"]}
                        | {frappe.db.get_value("Opportunity", o, "company") for o in orders["opportunities"]})
     accounts = {}
@@ -148,7 +158,7 @@ def case_accounts(opportunity):
                                      fields=["name", "account_currency"], limit_page_length=100)
     return {"cases": cases, "case_by_company": {frappe.db.get_value("Trade File", c, "company"): c for c in cases},
             "booked": booked, "cost_lines": cost_lines[:40], "expenses": expenses, "planned": planned,
-            "order_value": so_value, "purchase_value": po_value, "untagged": untagged,
+            "order_value": so_value, "purchase_value": po_value, "untagged": untagged, "draft_invoices": drafts,
             "cost_types": case_cost_types(), "pay_accounts": accounts, "today": nowdate()}
 
 

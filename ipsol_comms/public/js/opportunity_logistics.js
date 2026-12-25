@@ -266,10 +266,14 @@
             kpi2(b.company.split(" ")[0], __("Company"), deal ? __("Deal currency {0} · rate {1}", [b.deal_currency, flt(b.deal_rate, 4)]) : "");
             kpi2(fmt(b[P + "income"], cur), __("Income (sales)"), sub("income"));
             kpi2(fmt(b[P + "cost"], cur), __("All costs"), sub("cost"));
-            kpi2(fmt(b[P + "profit"], cur), __("Profit"), sub("profit"), b[P + "profit"] < 0 ? "#a12a2a" : "#1d6b35");
+            if (!b[P + "income"]) kpi2("—", __("Profit"), __("shows once the sales invoice is submitted"), "#6b7280");
+            else kpi2(fmt(b[P + "profit"], cur), __("Profit"), sub("profit"), b[P + "profit"] < 0 ? "#a12a2a" : "#1d6b35");
             kpi2(b[P + "margin_percent"] == null ? "—" : `${b[P + "margin_percent"]}%`, __("Margin on cost"),
                  b[P + "income"] ? "" : __("no sale invoiced yet"));
         }
+        if ((d.draft_invoices || []).length) $("<div class='warnbox'>").html(`<b>${__("Draft, not booked yet")}:</b> ` +
+            d.draft_invoices.map(u => `${link(u.doctype, u.name)} (${esc(fmt(u.grand_total, u.currency))})`).join(", ") +
+            ` — ${__("submit to book the income / cost in the accounts.")}`).appendTo(root);
         if (d.untagged.length) $("<div class='warnbox'>").html(`<b>${__("Not counted above")}:</b> ` +
             d.untagged.map(u => `${link(u.doctype, u.name)} (${esc(fmt(u.grand_total, u.currency))})`).join(", ") +
             ` — ${__("these submitted invoices have no case number (Trade File). Set it on the invoice so the profit is complete.")}`).appendTo(root);
