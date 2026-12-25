@@ -282,14 +282,38 @@ def doc_signatory(company):
             "company": frappe.db.get_value("Company", company, "company_name") if company else ""}
 
 
-@frappe.whitelist()
-def cipl_pdf(shipment_file):
-    """One PDF with the Commercial Invoice + Packing List (+ BL/AWB draft) of a shipment, attached to it -
-    print, sign and stamp for the customer's review or the bank (LC / CAD)."""
+def _attach(sf, fname, content):
+    for n in frappe.get_all("File", filters={"attached_to_doctype": "Shipment File", "attached_to_name": sf.name,
+                                             "file_name": fname}, pluck="name"):
+        frappe.delete_doc("File", n, ignore_permissions=True)
+    f = frappe.get_doc({"doctype": "File", "file_name": fname, "attached_to_doctype": "Shipment File",
+                        "attached_to_name": sf.name, "is_private": 1, "content": content})
+    f.save(ignore_permissions=True)
+    return f
+
+
+def _merge(chunks):
     import io
 
-    from frappe.utils.pdf import get_pdf
     from pypdf import PdfReader, PdfWriter
+    writer = PdfWriter()
+    for chunk in chunks:
+        for page in PdfReader(io.BytesIO(chunk)).pages:
+            writer.add_page(page)
+    buf = io.BytesIO()
+    writer.write(buf)
+    return buf.getvalue()
+
+
+@frappe.whitelist()
+def cipl_pdf(shipment_file):
+    """One click: the Commercial Invoice + Packing List + BL / AWB draft of a shipment in one PDF (review
+    set for the customer and the forwarder), and - when the order is paid by LC or CAD / D/A - the
+    bank's presentation form filled from the case, with a bank set (form + CI + PL) to print, sign and
+    stamp. Wire-transfer orders get no bank form: the Proforma Invoice at readiness is enough."""
+    from frappe.utils.pdf import get_pdf
+
+    from ipsol_comms.services.bank_forms import bank_form_for
 
     sf = frappe.get_doc("Shipment File", shipment_file)
     sf.check_permission("read")
@@ -300,17 +324,67 @@ def cipl_pdf(shipment_file):
     if sf.mode in ("Sea", "Air"):
         parts.append(("Shipment File", sf.name,
                       "IPSOL Draft AWB Instruction" if sf.mode == "Air" else "IPSOL Draft BL Instruction"))
-    writer = PdfWriter()
-    for dt, dn, fmt in parts:
-        for page in PdfReader(io.BytesIO(get_pdf(frappe.get_print(dt, dn, fmt)))).pages:
-            writer.add_page(page)
-    buf = io.BytesIO()
-    writer.write(buf)
-    fname = f"CIPL-{sf.name}.pdf"
-    for n in frappe.get_all("File", filters={"attached_to_doctype": "Shipment File", "attached_to_name": sf.name,
-                                             "file_name": fname}, pluck="name"):
-        frappe.delete_doc("File", n, ignore_permissions=True)
-    f = frappe.get_doc({"doctype": "File", "file_name": fname, "attached_to_doctype": "Shipment File",
-                        "attached_to_name": sf.name, "is_private": 1, "content": buf.getvalue()})
-    f.save(ignore_permissions=True)
-    return {"file_url": f.file_url, "documents": [p[2] for p in parts]}
+    rendered = {fmt: get_pdf(frappe.get_print(dt, dn, fmt)) for dt, dn, fmt in parts}
+    f = _attach(sf, f"CIPL-{sf.name}.pdf", _merge([rendered[p[2]] for p in parts]))
+    out = {"file_url": f.file_url, "file": f.name, "documents": [p[2] for p in parts], "bank_form": None}
+    form = bank_form_for(sf)
+    if form:
+        fname, content = form
+        bf = _attach(sf, fname, content)
+        cipl = [rendered[k] for k in ("IPSOL Commercial Invoice", "IPSOL Packing List") if k in rendered]
+        bs = _attach(sf, f"BANK-SET-{sf.name}.pdf", _merge([content] + cipl))
+        out.update({"bank_form": fname, "bank_form_url": bf.file_url, "bank_form_file": bf.name,
+                    "bank_set_url": bs.file_url, "bank_set_file": bs.name})
+    return out
+
+
+def _last_customer_email(opportunity):
+    rows = frappe.get_all("Communication", filters={"reference_doctype": "Opportunity",
+                          "reference_name": opportunity, "communication_type": "Communication",
+                          "sent_or_received": "Received"},
+                          fields=["name", "sender", "recipients", "cc", "subject", "email_account"],
+                          order_by="communication_date desc", limit=1)
+    return rows[0] if rows else None
+
+
+@frappe.whitelist()
+def review_pack(shipment_file):
+    """Builds the document set (cipl_pdf) and returns ready-to-edit drafts: one to the customer
+    (reply-all on the case's last customer email, from the mailbox the customer wrote to) and one to
+    the hired forwarder. Nothing is sent here - the user reviews both drafts and presses Send."""
+    sf = frappe.get_doc("Shipment File", shipment_file)
+    sf.check_permission("read")
+    opp = _opportunity(sf)
+    if not opp:
+        frappe.throw("No inquiry (Opportunity) found for this shipment - the drafts are sent from the case.")
+    pack = cipl_pdf(shipment_file)
+    transport = "AWB" if sf.mode == "Air" else "BL"
+    ref = sf.po_no or sf.sales_order or sf.name
+    last = _last_customer_email(opp)
+    sender = None
+    if last and last.email_account:
+        sender = frappe.db.get_value("Email Account", last.email_account, "email_id")
+    if not sender:
+        sender = frappe.db.get_value("Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "email_id")
+    to = (last.sender if last else "") or frappe.db.get_value("Opportunity", opp, "contact_email") or ""
+    cc = ", ".join(x for x in [(last.recipients if last else ""), (last.cc if last else "")] if x)
+    cc = ", ".join(e.strip() for e in cc.split(",") if e.strip() and e.strip().lower() != (sender or "").lower())
+    subject = (("Re: " + last.subject) if last and not (last.subject or "").lower().startswith("re:") else
+               (last.subject if last else f"Shipping documents for review - PO {ref}"))
+    body = (f"<p>Dear Sir,</p><p>Please find attached for your review the draft shipping documents for your "
+            f"PO {ref}: Commercial Invoice, Packing List and draft {transport}.</p>"
+            f"<p>Kindly check and confirm, or let us know any correction, so that we can finalise the "
+            f"documents{' and present them to the bank' if pack.get('bank_form') else ''}.</p>")
+    fwd_email = None
+    if sf.forwarder_supplier:
+        fwd_email = (frappe.db.get_value("Supplier", sf.forwarder_supplier, "email_id")
+                     or frappe.db.get_value("Supplier", sf.forwarder_supplier, "custom_ipsol_rfq_email"))
+    fwd_body = (f"<p>Dear Sir,</p><p>Please find attached the Commercial Invoice, Packing List and our draft "
+                f"{transport} instructions for shipment {sf.name} ({sf.port_of_loading or ''} to "
+                f"{sf.port_of_discharge or ''}).</p><p>Kindly prepare the draft {transport} accordingly and "
+                f"share it for our approval before issue.</p>")
+    return {"opportunity": opp, "files": [pack["file"]], "pack": pack,
+            "customer": {"sender": sender, "to": to, "cc": cc, "subject": subject, "body": body,
+                         "reply_to": last.name if last else None},
+            "forwarder": {"sender": sender, "to": fwd_email or "", "cc": "",
+                          "subject": f"Draft {transport} instructions - shipment {sf.name}", "body": fwd_body}}
