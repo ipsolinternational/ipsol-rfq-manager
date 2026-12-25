@@ -21,6 +21,8 @@ _case_filled = dict(_case_events, validate=f"{_CASE}.fill_trade_file")
 
 _PARTY_ACC = "ipsol_comms.services.accounting.set_party_account"
 doc_events = {
+    # case-history links never block deleting a cancelled document
+    "*": {"on_trash": "ipsol_comms.services.cases.drop_history_links"},
     "Communication": {
         "after_insert": ["ipsol_comms.services.matching.capture_creation_email",
                          "ipsol_comms.services.outreach.on_communication",

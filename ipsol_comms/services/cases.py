@@ -389,6 +389,14 @@ CASE_FIELDS = ("custom_case_no", "custom_case_status", "custom_case_status_since
                "custom_case_reason", "custom_case_exit", "custom_case_exit_rank")
 
 
+def drop_history_links(doc, method=None):
+    """on_trash (Sales Invoice, Delivery Note, Payment Entry ...): a case-history
+    row only records that the document once moved the case on; it must not stop
+    a cancelled document from being deleted. The status row stays, its link goes."""
+    frappe.db.sql("update `tab%s` set source_doctype=NULL, source_name=NULL "
+                  "where source_doctype=%%s and source_name=%%s" % LOG_DOCTYPE, (doc.doctype, doc.name))
+
+
 def protect_case_fields(doc, method=None):
     """before_validate: the server owns the case fields and history.
 
