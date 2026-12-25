@@ -364,8 +364,12 @@ def review_pack(shipment_file):
     sender = None
     if last and last.email_account:
         sender = frappe.db.get_value("Email Account", last.email_account, "email_id")
-    if not sender:
-        sender = frappe.db.get_value("Email Account", {"default_outgoing": 1, "enable_outgoing": 1}, "email_id")
+    if not sender:  # the company's sales mailbox, never the no-reply account
+        company = frappe.db.get_value("Opportunity", opp, "company") or sf.company
+        accounts = frappe.get_all("Email Account", filters={"enable_outgoing": 1, "company": company},
+                                  fields=["email_id"], limit_page_length=50)
+        ids = [a.email_id for a in accounts if a.email_id and not a.email_id.lower().startswith("noreply")]
+        sender = next((e for e in ids if e.lower().startswith("sales@")), ids[0] if ids else None)
     to = (last.sender if last else "") or frappe.db.get_value("Opportunity", opp, "contact_email") or ""
     cc = ", ".join(x for x in [(last.recipients if last else ""), (last.cc if last else "")] if x)
     cc = ", ".join(e.strip() for e in cc.split(",") if e.strip() and e.strip().lower() != (sender or "").lower())
