@@ -38,13 +38,27 @@ def case_scope(doc):
     return opps, cases
 
 
-def build(doc):
+def own_company_only(rows, company):
+    """A case is shown from its own company's side only. For an IPSOL case sourced through NIKEON,
+    NIKEON is simply the supplier: NIKEON's own sales order, purchase orders, invoices and accounts
+    stay in the NIKEON case (and the other way round). Pure."""
+    if not company:
+        return list(rows)
+    return [r for r in rows if (r.get("company") or company) == company]
+
+
+def build(doc, all_companies=False):
+    """Orders of the case. By default only the case's own company documents (see own_company_only);
+    the linked IPSOL / NIKEON inquiry is still used to find them. all_companies=True keeps both sides
+    (logistics: the supplier's shipment is tracked on the buyer's case too)."""
     opps, cases = case_scope(doc)
     today = getdate(nowdate())
+    own = None if all_companies else doc.get("company")
 
     quotations = _list("Quotation", {"opportunity": ["in", opps], "docstatus": ["<", 2]},
         ["name", "company", "customer_name", "transaction_date", "valid_till", "grand_total", "currency",
          "status", "docstatus", "custom_costing_sheet", "custom_payment_terms_text"])
+    quotations = own_company_only(quotations, own)
     qnames = [q.name for q in quotations]
 
     so_names = set(_parents("Sales Order Item", {"prevdoc_docname": ["in", qnames], "docstatus": ["<", 2]})) \
@@ -59,6 +73,7 @@ def build(doc):
          "custom_cad_collection", "custom_advance_payment", "custom_costing_sheet", "custom_customer_po_file",
          "custom_shipment_mode"]) \
         if so_names else []
+    sales_orders = own_company_only(sales_orders, own)
     sos = [s.name for s in sales_orders]
 
     sq_names = []
@@ -78,6 +93,7 @@ def build(doc):
         ["name", "company", "supplier", "supplier_name", "transaction_date", "schedule_date", "grand_total",
          "currency", "status", "docstatus", "per_received", "per_billed", "advance_paid", "incoterm", "custom_payment_method",
          "payment_terms_template"]) if po_names else []
+    purchase_orders = own_company_only(purchase_orders, own)
     pos = [p.name for p in purchase_orders]
     # the supplier's own payment terms come from its offer
     for po in purchase_orders:
@@ -154,15 +170,19 @@ def build(doc):
         ["name", "company", "customer_name", "posting_date", "docstatus", "status", "grand_total", "currency",
          "custom_delivery_by", "custom_courier_company", "custom_tracking_no", "transporter_name", "vehicle_no",
          "lr_no", "custom_received_on", "custom_received_by", "custom_received_copy", "per_billed"]) if dn_names else []
+    delivery_notes = own_company_only(delivery_notes, own)
     indents = _list("Indent Order", {"opportunity": ["in", opps], "docstatus": ["<", 2]},
         ["name", "company", "principal", "customer_name", "status", "currency", "order_value", "commission_percent",
          "commission_amount", "invoice_total", "est_sales_tax", "est_income_tax", "net_commission", "tax_template",
          "income_tax_basis", "sales_invoice", "payment_entry", "shipped_on", "expected_payment_date",
          "customer_paid_on", "customer_po_no", "customer_payment_method", "commission_payment_method"]) if frappe.db.exists("DocType", "Indent Order") else []
+    indents = own_company_only(indents, own)
     for ind in indents:
         if ind.get("sales_invoice"):
             ind["invoice_outstanding"] = flt(frappe.db.get_value("Sales Invoice", ind.sales_invoice, "outstanding_amount"))
-    return {"opportunities": opps, "cases": cases, "case_type": doc.get("custom_case_type") or "Trading",
+    if own:  # the case numbers (accounts, expenses) of this company only
+        cases = [c for c in cases if frappe.db.get_value("Trade File", c, "company") in (own, None)]
+    return {"opportunities": opps if not own else [doc.name], "linked_opportunities": opps, "cases": cases, "case_type": doc.get("custom_case_type") or "Trading",
             "indent_orders": indents, "delivery_notes": delivery_notes, "quotations": quotations, "sales_orders": sales_orders,
             "purchase_orders": purchase_orders, "sales_invoices": sales_invoices,
             "purchase_invoices": purchase_invoices, "payment_docs": pay_docs, "schedule": schedule,

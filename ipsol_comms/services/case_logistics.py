@@ -39,7 +39,7 @@ def _shipments(cases, sales_orders, indents=None):
 def case_logistics(opportunity):
     doc = safe_scope("Opportunity", opportunity)
     from ipsol_comms.services.case_orders import build as orders_build
-    orders = orders_build(doc)
+    orders = orders_build(doc, all_companies=True)
     cases = orders["cases"]
     so_rows = [s for s in orders["sales_orders"] if s.docstatus == 1]
     out = []

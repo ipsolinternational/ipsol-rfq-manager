@@ -73,3 +73,15 @@ def test_after_migrate_runs_every_step_independently():
     for step in ("ensure_fields", "order_rfq_conversation_tab", "ensure_phase3", "ensure_phase4", "ensure_phase5"):
         assert f'"{step}"' in s[s.index("AFTER_MIGRATE_STEPS"):s.index("def run_setup_steps")]
     assert 'frappe.only_for("System Manager")' in s
+
+
+
+def test_case_shows_own_company_only():
+    import ast
+    src = (ROOT / "services" / "case_orders.py").read_text()
+    fn = next(n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name == "own_company_only")
+    ns = {}
+    exec(compile(ast.Module([fn], []), "case_orders", "exec"), ns)
+    rows = [{"name": "SO-N", "company": "NIKEON"}, {"name": "SO-I", "company": "IPSOL"}]
+    assert [r["name"] for r in ns["own_company_only"](rows, "IPSOL")] == ["SO-I"]
+    assert len(ns["own_company_only"](rows, None)) == 2
