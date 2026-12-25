@@ -1,0 +1,108 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Conversation Link",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "is_submittable": 0,
+ "editable_grid": 1,
+ "istable": 0,
+ "issingle": 0,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "unique_key",
+   "label": "Unique Key",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "communication",
+   "label": "Communication",
+   "fieldtype": "Link",
+   "options": "Communication"
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "scope_doctype",
+   "label": "Scope DocType",
+   "fieldtype": "Link",
+   "options": "DocType"
+  },
+  {
+   "fieldname": "scope_name",
+   "label": "Scope Document",
+   "fieldtype": "Dynamic Link",
+   "options": "scope_doctype"
+  },
+  {
+   "fieldname": "supplier",
+   "label": "Supplier",
+   "fieldtype": "Link",
+   "options": "Supplier"
+  },
+  {
+   "fieldname": "state",
+   "label": "Link State",
+   "fieldtype": "Select",
+   "options": "Included\nReview\nExcluded"
+  },
+  {
+   "fieldname": "match_reason",
+   "label": "Match Reason",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "action_status",
+   "label": "Team Action Status",
+   "fieldtype": "Select",
+   "options": "Needs Reply\nReplied\nNo Action"
+  },
+  {
+   "fieldname": "is_internal",
+   "label": "Internal Email",
+   "fieldtype": "Check"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 0,
+   "create": 0
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "write": 0,
+   "create": 0
+  }
+ ],
+ "autoname": "field:unique_key"
+}

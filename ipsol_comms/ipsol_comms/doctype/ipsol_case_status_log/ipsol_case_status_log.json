@@ -1,0 +1,60 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Case Status Log",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "istable": 1,
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 19:00:00.000000",
+ "fields": [
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "read_only": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "changed_on",
+   "label": "Changed On",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "read_only": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "changed_by",
+   "label": "Changed By",
+   "fieldtype": "Link",
+   "options": "User",
+   "in_list_view": 1,
+   "read_only": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "source_doctype",
+   "label": "Document Type",
+   "fieldtype": "Link",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "source_name",
+   "label": "Document",
+   "fieldtype": "Dynamic Link",
+   "options": "source_doctype",
+   "in_list_view": 1,
+   "read_only": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "note",
+   "label": "Note",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  }
+ ],
+ "permissions": []
+}

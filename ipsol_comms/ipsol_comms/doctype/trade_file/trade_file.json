@@ -1,0 +1,126 @@
+{
+ "doctype": "DocType",
+ "name": "Trade File",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "istable": 0,
+ "issingle": 0,
+ "is_submittable": 0,
+ "engine": "InnoDB",
+ "naming_rule": "By script",
+ "autoname": "",
+ "title_field": "customer_name",
+ "show_title_field_in_link": 0,
+ "search_fields": "customer_name,opportunity,company",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "track_changes": 1,
+ "modified": "2026-12-08 19:30:00.000000",
+ "fields": [
+  {
+   "fieldname": "case_no",
+   "label": "Case No.",
+   "fieldtype": "Data",
+   "description": "Taken from the Opportunity number: CRM-OPP-2026-00120 gives 2026-00120.",
+   "set_only_once": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "opportunity",
+   "label": "Opportunity",
+   "fieldtype": "Link",
+   "options": "Opportunity",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "label": "Customer",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "case_status",
+   "label": "Case Status",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "owner_user",
+   "label": "Case Owner",
+   "fieldtype": "Link",
+   "options": "User",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opened_on",
+   "label": "Opened On",
+   "fieldtype": "Date",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Purchase Manager",
+   "read": 1,
+   "create": 1,
+   "report": 1
+  },
+  {
+   "role": "Purchase User",
+   "read": 1,
+   "report": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "report": 1,
+   "export": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "report": 1
+  }
+ ]
+}

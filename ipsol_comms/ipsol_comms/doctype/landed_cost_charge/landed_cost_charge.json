@@ -1,0 +1,66 @@
+{
+ "name": "Landed Cost Charge",
+ "istable": 1,
+ "editable_grid": 1,
+ "fields": [
+  {
+   "fieldname": "charge",
+   "label": "Charge",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "basis",
+   "label": "Basis",
+   "fieldtype": "Select",
+   "options": "Fixed\n% of CIF\n% of Assessable Value\nPer Container\nPer Kg",
+   "default": "Fixed",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "quantity",
+   "label": "Containers / Kg",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1,
+   "depends_on": "eval:['Per Container','Per Kg'].includes(doc.basis)"
+  },
+  {
+   "fieldname": "rate",
+   "label": "Rate (PKR or %)",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "allocate_by",
+   "label": "Spread by",
+   "fieldtype": "Select",
+   "options": "Value\nWeight\nQuantity",
+   "default": "Value",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount PKR",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Data"
+  }
+ ],
+ "permissions": [],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "modified": "2026-12-10 14:00:00.000000",
+ "engine": "InnoDB"
+}

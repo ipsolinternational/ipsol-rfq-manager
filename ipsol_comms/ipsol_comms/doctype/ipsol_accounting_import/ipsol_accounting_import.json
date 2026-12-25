@@ -1,0 +1,54 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Accounting Import",
+ "module": "IPSOL Comms",
+ "issingle": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-10 01:00:00.000000",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "import_file",
+   "label": "Case-wise records workbook (.xlsx)",
+   "fieldtype": "Attach",
+   "description": "Download the 'IPSOL / NIKEON Case-wise Financial Records' sheet as .xlsx and attach it here."
+  },
+  {
+   "fieldname": "submit_entries",
+   "label": "Submit the journal entries",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Off: entries are made as drafts to review first. Rows imported before are always skipped."
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_result",
+   "label": "Last check / import",
+   "fieldtype": "Long Text",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "field_order": [
+  "import_file",
+  "submit_entries",
+  "cb1",
+  "last_result"
+ ]
+}

@@ -1,0 +1,47 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Supplier Import",
+ "module": "IPSOL Comms",
+ "issingle": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-11 10:30:00.000000",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "import_file",
+   "label": "Supplier file (.csv or .csv.gz)",
+   "fieldtype": "Attach",
+   "description": "Columns: supplier_name, website, country, supplier_group, additional_groups (separated by ;). Suppliers that already exist are skipped, so the same file can be run again safely."
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_result",
+   "label": "Last check / import",
+   "fieldtype": "Long Text",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "field_order": [
+  "import_file",
+  "status",
+  "cb1",
+  "last_result"
+ ]
+}

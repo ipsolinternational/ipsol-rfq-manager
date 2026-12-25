@@ -1,0 +1,208 @@
+{%- set co = frappe.get_doc("Company", doc.company) -%}
+{%- set is_ngt = co.abbr == "NGT" -%}
+{%- set brand = "#1f3a5f" -%}
+{%- set accent = "#f28c28" if is_ngt else "#1f3a5f" -%}
+{%- set own_lh = co.default_letter_head or ("NIKEON" if is_ngt else "IPSOL") -%}
+{%- set lh_name = own_lh if frappe.db.exists("Letter Head", own_lh) else doc.get("letter_head") -%}
+{%- set lh = frappe.get_doc("Letter Head", lh_name) if lh_name and frappe.db.exists("Letter Head", lh_name) else None -%}
+{%- set use_lh = lh and not (no_letterhead is defined and no_letterhead) -%}
+{%- set sf = doc -%}
+{%- macro party(title, text, d) -%}
+{%- set ns = namespace(name="", addr=[], city="", zip="", country="", tel="", reg="") -%}
+{%- for raw in (text or "").split("\n") %}{% set l = raw.strip() %}{% set low = l.lower() %}
+{%- if not l %}
+{%- elif low.startswith("city") %}{% set ns.city = l.split(":", 1)[-1].strip() %}
+{%- elif low.startswith("zip") or low.startswith("postal") or low.startswith("po box:") %}{% set ns.zip = l.split(":", 1)[-1].strip() %}
+{%- elif low.startswith("country") %}{% set ns.country = l.split(":", 1)[-1].strip() %}
+{%- elif low.startswith("tel") or low.startswith("phone") or low.startswith("uan") or low.startswith("+") %}{% set ns.tel = l.split(":", 1)[-1].strip() if ":" in l else l %}
+{%- elif low.startswith("ntn") or low.startswith("trn") or low.startswith("vat") or low.startswith("gst") or low.startswith("strn") or low.startswith("business reg") or low.startswith("tax") %}{% set ns.reg = l %}
+{%- elif not ns.name %}{% set ns.name = l %}
+{%- else %}{% set _ = ns.addr.append(l) %}{% endif %}
+{%- endfor %}
+<table class="party">
+<tr><td class="ph" colspan="2">{{ title }}</td></tr>
+<tr><td class="pk">Full name</td><td class="pv b">{{ ns.name or d.name or "" }}</td></tr>
+<tr><td class="pk">Address</td><td class="pv">{{ ns.addr | join(", ") if ns.addr else (d.address or "") }}</td></tr>
+<tr><td class="pk">City</td><td class="pv">{{ ns.city or d.city or "" }}</td></tr>
+<tr><td class="pk">Zip code</td><td class="pv">{{ ns.zip or d.zip or "" }}</td></tr>
+<tr><td class="pk">Country</td><td class="pv">{{ ns.country or d.country or "" }}</td></tr>
+<tr><td class="pk">Telephone</td><td class="pv">{{ ns.tel or d.tel or "" }}</td></tr>
+<tr><td class="pk">Business reg. no.</td><td class="pv">{{ ns.reg or d.reg or "" }}</td></tr>
+<tr><td class="hint" colspan="2">Customs / Tax ID No. e.g. GST / NTN / VAT / TRN / EIN, or as locally required</td></tr>
+</table>
+{%- endmacro -%}
+{%- macro fmtd(d) -%}{{ frappe.utils.formatdate(d, "dd-MMM-yyyy") if d else "-" }}{%- endmacro -%}
+{%- set c_addr = frappe.get_all("Dynamic Link", filters={"link_doctype": "Company", "link_name": doc.company, "parenttype": "Address"}, fields=["parent"], limit=1) -%}
+{%- set ca = frappe.get_doc("Address", c_addr[0].parent) if c_addr else None -%}
+{%- set ship_d = {"name": co.company_name, "address": ((ca.address_line1 or "") ~ ((", " ~ ca.address_line2) if ca.address_line2 else "")) if ca else "",
+"city": ca.city if ca else "", "zip": ca.pincode if ca else "", "country": (ca.country if ca else co.country),
+"tel": (ca.phone if ca else "") or co.phone_no or "", "reg": ("TRN: " ~ co.tax_id) if co.tax_id else ""} -%}
+{%- set cu = frappe.get_doc("Customer", doc.customer) if doc.customer else None -%}
+{%- set cust_d = {"name": cu.customer_name if cu else "", "reg": ("NTN: " ~ cu.tax_id) if cu and cu.tax_id else ""} -%}
+{%- set none_d = {} -%}
+{%- set si = frappe.get_doc("Sales Invoice", doc.sales_invoice) if doc.sales_invoice and frappe.db.exists("Sales Invoice", doc.sales_invoice) else None -%}
+{%- set ci_no = (si.custom_ci_no or si.name) if si else "" -%}
+{%- set pol_country = ((doc.port_of_loading or "").split(",")[-1].strip()) -%}
+{%- set pod_country = ((doc.port_of_discharge or "").split(",")[-1].strip()) -%}
+{%- set contract = doc.letter_of_credit or doc.bank_contract_no -%}
+{%- set inco = ((doc.incoterm or "") ~ " " ~ (doc.named_place or "")).strip() -%}
+{%- set pk = doc.packages or [] -%}
+{%- set types = pk | map(attribute="packing_type") | select | unique | list -%}
+{%- set pkg_sets = [] -%}
+{%- for i in doc.items %}{% set _ = pkg_sets.append(i.package_nos or "") %}{% endfor %}
+{%- set merged = (pkg_sets | unique | list | length) <= 1 -%}
+{%- macro sel(nos) -%}{%- set ns2 = namespace(out=[]) -%}{%- for p in pk %}{% if not nos or (p.package_no|string) in (nos|string).replace(" ", "").split(",") %}{% set _ = ns2.out.append(p) %}{% endif %}{% endfor %}{%- for p in ns2.out %}{{ (p.packing_type or "PKG")|upper }} {{ p.package_no }}/{{ pk|length }}{% if not loop.last %}, {% endif %}{% endfor %}{%- endmacro -%}
+{%- macro dims(nos) -%}{%- for p in pk %}{% if not nos or (p.package_no|string) in (nos|string).replace(" ", "").split(",") %}<div>{{ "%g"|format(p.length_cm or 0) }} x {{ "%g"|format(p.width_cm or 0) }} x {{ "%g"|format(p.height_cm or 0) }}</div>{% endif %}{% endfor %}{%- endmacro -%}
+{%- macro cbm(nos) -%}{%- set ns3 = namespace(v=0) -%}{%- for p in pk %}{% if not nos or (p.package_no|string) in (nos|string).replace(" ", "").split(",") %}{% set ns3.v = ns3.v + (p.cbm or 0) %}{% endif %}{% endfor %}{{ "%.3f"|format(ns3.v) }}{%- endmacro -%}
+<style>
+.q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 8.5pt; color: #1d1d1f; }
+.q table { width: 100%; border-collapse: collapse; }
+.q .title { margin: 6px 0 8px; padding: 6px 0; text-align: center; font-size: 15pt; font-weight: 700;
+letter-spacing: 3px; color: #fff; background: {{ brand }}; }
+.q .head > tbody > tr > td { vertical-align: top; padding: 0; }
+.q .party { margin-bottom: 5px; }
+.q .party td { border: 1px solid #c9ced6; padding: 2px 6px; vertical-align: top; }
+.q .party .ph, .q .ref .rh { background: {{ brand }}; color: #fff; font-weight: 700; font-size: 7.5pt;
+text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color: {{ brand }}; }
+.q .party .pk { width: 30%; color: #5b6472; font-size: 7pt; text-transform: uppercase; white-space: nowrap; }
+.q .party .hint { color: #8a93a0; font-size: 6.5pt; font-style: italic; }
+.q .b { font-weight: 700; }
+.q .ref td { border: 1px solid #c9ced6; padding: 3px 6px; vertical-align: top; }
+.q .ref .rk { width: 44%; color: #5b6472; font-size: 7pt; text-transform: uppercase; background: #f4f6f9; }
+.q .ref .rv { font-weight: 600; }
+.q .grid { margin-top: 6px; }
+.q .grid th { background: {{ brand }}; color: #fff; font-size: 7pt; padding: 4px 3px; border: 1px solid {{ brand }}; text-transform: uppercase; }
+.q .grid td { border: 1px solid #c9ced6; padding: 3px 4px; vertical-align: top; }
+.q .grid td.m { vertical-align: top; text-align: center; background: #fbfcfe; }
+.q .grid thead { display: table-header-group; }
+.q .grid tr, .q .grid td, .q .grid th, .q .sum, .q .note, .q .party { page-break-inside: avoid !important; }
+.q .grid tr { page-break-inside: avoid; }
+.q .c { text-align: center; } .q .r { text-align: right; white-space: nowrap; }
+.q .sum td { border: 1px solid #c9ced6; padding: 3px 6px; font-weight: 700; text-align: center; }
+.q .sum .k { background: #f4f6f9; color: #5b6472; font-size: 7pt; text-transform: uppercase; }
+.q .note { margin-top: 6px; border: 1px solid #c9ced6; }
+.q .note .th { background: {{ accent }}; color: #fff; font-weight: 700; padding: 3px 8px; font-size: 7.5pt; text-transform: uppercase; }
+.q .note td { padding: 3px 8px; font-size: 8pt; vertical-align: top; }
+.q .pre { white-space: pre-line; }
+.lh img { max-width: 100%; height: auto !important; }
+#footer-html.visible-pdf { display: none !important; }
+.q .sig { margin-top: 8px; page-break-inside: avoid; }
+.q .sig td { border: 1px solid #c9ced6; padding: 5px 8px; vertical-align: top; width: 50%; }
+.q .sig .space { height: 55px; }
+.q .sig .line { border-top: 1px solid #1d1d1f; margin-top: 4px; padding-top: 3px; font-weight: 700; }
+</style>
+<div class="q">
+{%- if use_lh %}
+<div id="header-html" class="hidden-pdf"><div class="lh letter-head">{{ lh.content }}</div></div>
+{%- if lh.footer %}<div id="footer-html" class="visible-pdf"><div class="lh">{{ lh.footer }}</div></div>{% endif %}
+{%- else %}
+<div style="font-size:14pt;font-weight:700;color:{{ brand }}">{{ co.company_name }}</div>
+{%- endif %}
+<div class="title">PACKING LIST</div>
+<table class="head"><tr>
+<td style="width:56%;padding-right:6px">
+{{ party("Shipper / Exporter", doc.shipper, ship_d) }}
+{{ party("Consignee", doc.consignee, none_d if doc.consignee else cust_d) }}
+{{ party("Notify Party", doc.notify_party, cust_d) }}
+</td>
+<td style="width:44%">
+<table class="ref">
+<tr><td class="rh" colspan="2">Shipment &amp; Packing Details</td></tr>
+<tr><td class="rk">Packing List Number</td><td class="rv">{{ quotation_number(doc.pl_no or doc.name) }}</td></tr>
+<tr><td class="rk">Packing List Date</td><td class="rv">{{ fmtd(si.posting_date if si else (doc.shipped_on or doc.etd)) }}</td></tr>
+<tr><td class="rk">Commercial Invoice No.</td><td class="rv">{{ quotation_number(ci_no) if ci_no else "-" }}</td></tr>
+<tr><td class="rk">Proforma Invoice No.</td><td class="rv">{{ quotation_number(doc.pi_no) if doc.pi_no else "-" }}</td></tr>
+<tr><td class="rk">Customer PO Number</td><td class="rv">{{ doc.po_no or "-" }}{% if doc.po_date %} · {{ fmtd(doc.po_date) }}{% endif %}</td></tr>
+<tr><td class="rk">Date of Shipment</td><td class="rv">{{ fmtd(doc.shipped_on or doc.bl_awb_date or doc.etd) }}</td></tr>
+<tr><td class="rk">{{ "Bill of Lading No." if doc.mode == "Sea" else "Int'l Air Waybill / BL No." }}</td><td class="rv">{{ doc.bl_awb_no or "-" }}{% if doc.hawb_no %} / {{ doc.hawb_no }}{% endif %}</td></tr>
+<tr><td class="rk">Terms of Sale (Incoterms)</td><td class="rv">{{ inco | upper or "-" }}</td></tr>
+<tr><td class="rk">{{ "LC Number" if doc.letter_of_credit else "CAD / Bank Contract Ref." }}</td><td class="rv">{{ contract or "-" }}{% if doc.bank_contract_date and not doc.letter_of_credit %} DATED {{ fmtd(doc.bank_contract_date) | upper }}{% endif %}</td></tr>
+<tr><td class="rk">Country of Export</td><td class="rv">{{ (doc.dispatched_from or pol_country or "-") | upper }}</td></tr>
+<tr><td class="rk">Country of Destination</td><td class="rv">{{ (doc.country_of_destination or pod_country or "-") | upper }}</td></tr>
+<tr><td class="rk">Country of Origin</td><td class="rv">{{ (doc.country_of_origin or "-") | upper }}</td></tr>
+<tr><td class="rk">Port of Loading</td><td class="rv">{{ doc.port_of_loading or "-" }}</td></tr>
+<tr><td class="rk">Port of Discharge</td><td class="rv">{{ doc.port_of_discharge or "-" }}</td></tr>
+<tr><td class="rk">Place of Delivery</td><td class="rv">{{ doc.place_of_delivery or doc.named_place or "-" }}</td></tr>
+<tr><td class="rk">Mode of Transport</td><td class="rv">{{ (doc.mode or "-") | upper }}{% if doc.containers %} · {{ doc.containers }}{% endif %}</td></tr>
+<tr><td class="rk">Vessel / Flight No.</td><td class="rv">{{ doc.vessel_flight or "-" }}{% if doc.voyage_no %} / {{ doc.voyage_no }}{% endif %}</td></tr>
+<tr><td class="rk">ETD / ETA</td><td class="rv">{{ fmtd(doc.etd) }} / {{ fmtd(doc.eta) }}</td></tr>
+<tr><td class="rk">Booking No.</td><td class="rv">{{ doc.booking_no or "-" }}</td></tr>
+<tr><td class="rk">Freight Terms</td><td class="rv">{{ (doc.freight_terms or "Prepaid") | upper }}</td></tr>
+<tr><td class="rk">Packages / Volume</td><td class="rv">{{ (pk|length) or doc.total_packages or 0 }} PKG · {{ "%.3f"|format(doc.total_cbm or 0) }} M³</td></tr>
+<tr><td class="rk">Net / Gross Weight</td><td class="rv">{{ "%.2f"|format(doc.total_net_weight or 0) }} / {{ "%.2f"|format(doc.total_gross_weight or 0) }} KG</td></tr>
+{%- if doc.partial_shipment == "Allowed" %}<tr><td class="rk">Shipment</td><td class="rv">Part {{ doc.shipment_part }}{% if doc.dispatched_from %} · from {{ doc.dispatched_from }}{% endif %}</td></tr>{% endif %}
+</table>
+</td>
+</tr></table>
+<table class="grid">
+<thead><tr><th style="width:9%">Dim (L x W x H) cm</th><th style="width:6%">m³</th><th style="width:8%">Marks / No's</th><th style="width:5%">No. of Pkgs</th><th style="width:6%">Type of Pkging</th>
+<th>Full Description of Goods</th><th style="width:5%">Qty</th><th style="width:8%">HS Code</th><th style="width:5%">UOM</th><th style="width:7%">Net Wt (kg)</th><th style="width:7%">Gross Wt (kg)</th></tr></thead>
+<tbody>
+{%- for i in doc.items %}
+<tr>
+{%- if merged %}{% set mc = "m" %}
+<td class="{{ mc }}">{{ dims(pkg_sets[0]) }}</td>
+<td class="{{ mc }}">{{ cbm(pkg_sets[0]) }}</td>
+<td class="{{ mc }}">{{ sel(pkg_sets[0]) }}</td>
+<td class="{{ mc }}">{{ (pk|length) or doc.total_packages or "" }}</td>
+<td class="{{ mc }}">{{ types | join(", ") | upper }}</td>
+{%- else %}
+<td class="c">{{ dims(i.package_nos) if i.package_nos else "" }}</td>
+<td class="c">{{ cbm(i.package_nos) if i.package_nos else "" }}</td>
+<td class="c">{{ sel(i.package_nos) if i.package_nos else "" }}</td>
+<td class="c">{{ (i.package_nos.split(",") | select | list | length) if i.package_nos else "" }}</td>
+<td class="c">{{ types | join(", ") | upper }}</td>
+{%- endif %}
+<td>{{ i.description or i.item_code }}{% if i.customer_item_code %}<div><b>MAT. CODE: {{ i.customer_item_code }}</b></div>{% endif %}{% if i.heat_no %}<div><small>Heat No. {{ i.heat_no }}</small></div>{% endif %}{% if i.country_of_origin %}<div><small>Origin: {{ i.country_of_origin }}</small></div>{% endif %}</td>
+<td class="c">{{ "%g"|format(i.qty) }}</td>
+<td class="c">{{ i.hs_code or "" }}</td>
+<td class="c">{{ i.uom or "" }}</td>
+<td class="r">{{ "%.2f"|format(i.net_weight or 0) }}</td>
+<td class="r">{{ "%.2f"|format(i.gross_weight or 0) }}</td>
+</tr>
+{%- endfor %}
+</tbody>
+</table>
+<table class="sum" style="margin-top:6px">
+<tr><td class="k">Total m³</td><td class="k">Total Pkgs</td><td class="k">Total Qty</td><td class="k">Total Net Weight</td><td class="k">Total Gross Weight</td>{% if doc.chargeable_weight %}<td class="k">Chargeable Weight</td>{% endif %}</tr>
+<tr><td>{{ "%.3f"|format(doc.total_cbm or 0) }}</td><td>{{ (pk|length) or doc.total_packages or 0 }}</td><td>{{ "%g"|format(doc.total_qty or 0) }}</td>
+<td>{{ "%.2f"|format(doc.total_net_weight or 0) }} kg</td><td>{{ "%.2f"|format(doc.total_gross_weight or 0) }} kg</td>{% if doc.chargeable_weight %}<td>{{ "%.2f"|format(doc.chargeable_weight) }} kg</td>{% endif %}</tr>
+</table>
+{%- if pk|length > 1 %}
+<table class="grid">
+<thead><tr><th>Pkg No.</th><th>Type</th><th>Dimensions (cm)</th><th>m³</th><th>Contents</th><th>Net (kg)</th><th>Gross (kg)</th></tr></thead>
+<tbody>
+{%- for p in pk %}
+<tr><td class="c">{{ p.package_no }}</td><td class="c">{{ p.packing_type or "" }}</td>
+<td class="c">{{ "%g"|format(p.length_cm or 0) }} x {{ "%g"|format(p.width_cm or 0) }} x {{ "%g"|format(p.height_cm or 0) }}</td>
+<td class="r">{{ "%.3f"|format(p.cbm or 0) }}</td><td>{{ p.contents or "" }}</td>
+<td class="r">{{ "%.2f"|format(p.net_weight or 0) }}</td><td class="r">{{ "%.2f"|format(p.gross_weight or 0) }}</td></tr>
+{%- endfor %}
+</tbody>
+</table>
+{%- endif %}
+{%- set hs = doc.items | map(attribute="hs_code") | select | unique | list -%}
+<table class="note">
+<tr><td class="th">Remarks / Instructions</td></tr>
+<tr><td>
+{%- if doc.cipl_remarks %}<div class="pre"><b>{{ doc.cipl_remarks }}</b></div>{% else %}
+{%- if doc.po_no %}<div><b>CUSTOMER PO NO. {{ doc.po_no }}{% if doc.po_date %} DATED {{ fmtd(doc.po_date) | upper }}{% endif %}</b></div>{% endif %}
+{%- if contract %}<div><b>{{ "LC NO." if doc.letter_of_credit else "BANK CONTRACT REF." }} {{ contract }}{% if doc.bank_contract_date and not doc.letter_of_credit %} DATED {{ fmtd(doc.bank_contract_date) | upper }}{% endif %}</b></div>{% endif %}
+{%- if inco %}<div><b>{{ inco | upper }}{% if doc.mode %} BY {{ doc.mode | upper }}{% endif %}</b></div>{% endif %}
+{%- if hs and ("pakistan" in (doc.country_of_destination or pod_country or "").lower()) %}<div><b>GOODS ARE IMPORTABLE INTO PAKISTAN UNDER CUSTOM TARIFF / H.S. CODE: {{ hs | join(", ") }}</b></div>{% endif %}
+{%- if doc.marks %}<div class="pre"><b>REQUIRED MARKS:</b> {{ doc.marks }}</div>{% endif %}
+{%- if doc.special_clauses %}<div class="pre">{{ doc.special_clauses }}</div>{% endif %}
+{%- endif %}
+</td></tr>
+</table>
+{%- set sg = doc_signatory(doc.company) %}
+<table class="sig"><tr>
+<td><b>Declaration</b><br>I hereby certify that this packing list contains true and correct particulars of the goods described, including weights and dimensions, and that the packaging is suitable for international transit.
+<div style="margin-top:10px"><b>Date:</b> {{ fmtd(si.posting_date if si else (doc.shipped_on or doc.etd)) | upper }}</div></td>
+<td><span style="color:#5b6472;font-size:7pt;text-transform:uppercase">Shipper / Exporter: {{ sg.company }}</span>
+<div><b>Name:</b> {{ sg.name }} ({{ sg.designation }})</div>
+<div class="space"></div>
+<div class="line">Signature &amp; company stamp</div></td>
+</tr></table>
+{%- if use_lh and lh.footer %}<div class="hidden-pdf lh" style="margin-top:12px">{{ lh.footer }}</div>{% endif %}
+</div>

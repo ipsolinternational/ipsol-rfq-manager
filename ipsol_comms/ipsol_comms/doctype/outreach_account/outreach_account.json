@@ -1,0 +1,367 @@
+{
+ "doctype": "DocType",
+ "name": "Outreach Account",
+ "module": "IPSOL Comms",
+ "naming_rule": "By fieldname",
+ "autoname": "field:organization",
+ "title_field": "organization",
+ "engine": "InnoDB",
+ "modified": "2026-12-09 15:30:00.000000",
+ "track_changes": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "search_fields": "status,caller,territory",
+ "show_title_field_in_link": 0,
+ "email_append_to": 0,
+ "fields": [
+  {
+   "fieldname": "organization",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "CRM Organization",
+   "reqd": 1,
+   "unique": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Not Contacted\nIntro Email Sent\nVisit Email Sent\nCalled\nVisit Scheduled\nProfile & Data Shared\nPrequalified\nInquiry Received\nOpportunity Created\nReplied\nCall Back Later\nNot Interested\nBounced\nUnsubscribed\nNot a Fit",
+   "default": "Not Contacted",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "caller",
+   "label": "Caller",
+   "fieldtype": "Link",
+   "options": "User",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "next_call_on",
+   "label": "Next Call",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "territory",
+   "label": "Region",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "no_of_employees",
+   "label": "Size",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "industry",
+   "label": "Industry",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "website",
+   "label": "Website",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "priority",
+   "label": "Queue Priority",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "description": "1 = 1000+ employees … 6 = size unknown"
+  },
+  {
+   "fieldname": "company",
+   "label": "Our Company",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "contact_section",
+   "fieldtype": "Section Break",
+   "label": "Decision maker"
+  },
+  {
+   "fieldname": "decision_maker",
+   "label": "Decision Maker",
+   "fieldtype": "Link",
+   "options": "Contact"
+  },
+  {
+   "fieldname": "email",
+   "label": "Email",
+   "fieldtype": "Data",
+   "options": "Email",
+   "fetch_from": "decision_maker.email_id",
+   "fetch_if_empty": 1
+  },
+  {
+   "fieldname": "mobile",
+   "label": "Mobile",
+   "fieldtype": "Data",
+   "fetch_from": "decision_maker.mobile_no",
+   "fetch_if_empty": 1
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "stop_emails",
+   "label": "Stop automatic emails",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "replied_on",
+   "label": "Replied On",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "email_section",
+   "fieldtype": "Section Break",
+   "label": "Emails"
+  },
+  {
+   "fieldname": "intro_sent_on",
+   "label": "Introduction Sent",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "visit_sent_on",
+   "label": "Visit Email Sent",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "profile_shared_on",
+   "label": "Profile Shared",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_email_error",
+   "label": "Last Email Error",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "calls_section",
+   "fieldtype": "Section Break",
+   "label": "Calls"
+  },
+  {
+   "fieldname": "last_call_on",
+   "label": "Last Call",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_call_outcome",
+   "label": "Last Outcome",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "call_back_on",
+   "label": "Call Back On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "calls",
+   "label": "Call Log",
+   "fieldtype": "Table",
+   "options": "IPSOL Outreach Call"
+  },
+  {
+   "fieldname": "visit_section",
+   "fieldtype": "Section Break",
+   "label": "Visit / meeting"
+  },
+  {
+   "fieldname": "visit_on",
+   "label": "Visit Date",
+   "fieldtype": "Datetime"
+  },
+  {
+   "fieldname": "visit_place",
+   "label": "Place",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "cb5",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "visit_attendees",
+   "label": "Attendees (procurement / technical)",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "visit_report",
+   "label": "Visit Report",
+   "fieldtype": "Text Editor"
+  },
+  {
+   "fieldname": "prequal_section",
+   "fieldtype": "Section Break",
+   "label": "Prequalification and inquiry"
+  },
+  {
+   "fieldname": "vendor_code",
+   "label": "Vendor Code",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "prequalified_on",
+   "label": "Prequalified On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "prequal_notes",
+   "label": "Registration Notes",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "cb6",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "inquiry_on",
+   "label": "Inquiry Received",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opportunity",
+   "label": "Opportunity",
+   "fieldtype": "Link",
+   "options": "Opportunity",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notes_section",
+   "fieldtype": "Section Break",
+   "label": "Notes"
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Text"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  }
+ ],
+ "field_order": [
+  "organization",
+  "status",
+  "caller",
+  "next_call_on",
+  "cb1",
+  "territory",
+  "no_of_employees",
+  "industry",
+  "website",
+  "priority",
+  "company",
+  "contact_section",
+  "decision_maker",
+  "email",
+  "mobile",
+  "cb2",
+  "stop_emails",
+  "replied_on",
+  "email_section",
+  "intro_sent_on",
+  "visit_sent_on",
+  "cb3",
+  "profile_shared_on",
+  "last_email_error",
+  "calls_section",
+  "last_call_on",
+  "last_call_outcome",
+  "cb4",
+  "call_back_on",
+  "calls",
+  "visit_section",
+  "visit_on",
+  "visit_place",
+  "cb5",
+  "visit_attendees",
+  "visit_report",
+  "prequal_section",
+  "vendor_code",
+  "prequalified_on",
+  "prequal_notes",
+  "cb6",
+  "inquiry_on",
+  "customer",
+  "opportunity",
+  "notes_section",
+  "notes"
+ ]
+}

@@ -1,0 +1,58 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Shipment Document",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-23 02:00:00.000000",
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "document",
+   "label": "Document",
+   "fieldtype": "Select",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 3,
+   "options": "Commercial Invoice\nPacking List\nBill of Lading / AWB\nBill of Lading (BL)\nAir Waybill (AWB)\nTruck Consignment Note (CMR)\nCourier Receipt / CN\nCertificate of Origin\nMill Test Certificates\nInspection / Test Certificate\nInsurance Certificate\nFumigation Certificate\nLegalised Documents\nOriginal Documents Courier\nOther"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "columns": 2,
+   "default": "Pending",
+   "options": "Pending\nReceived\nSent to Customer\nNot Required"
+  },
+  {
+   "fieldname": "file",
+   "label": "File",
+   "fieldtype": "Attach",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "doc_date",
+   "label": "Date",
+   "fieldtype": "Date",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "sent_via",
+   "label": "Sent Via (courier & CN No.)",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "description": "e.g. DHL 1234567890 to the customer's bank"
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ]
+}

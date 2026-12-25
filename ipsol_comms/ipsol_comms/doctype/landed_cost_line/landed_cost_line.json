@@ -1,0 +1,239 @@
+{
+ "name": "Landed Cost Line",
+ "istable": 1,
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "label": "Item",
+   "fieldtype": "Link",
+   "options": "Item",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "qty",
+   "label": "Qty",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "uom",
+   "label": "UOM",
+   "fieldtype": "Link",
+   "options": "UOM"
+  },
+  {
+   "fieldname": "weight_kg",
+   "label": "Weight kg (line)",
+   "fieldtype": "Float"
+  },
+  {
+   "fieldname": "rate_foreign",
+   "label": "Unit price (foreign)",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "pct_code",
+   "label": "PCT Code",
+   "fieldtype": "Link",
+   "options": "PCT Code",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "cb_rates",
+   "label": "Rates",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "customs_duty",
+   "label": "CD %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "acd_from_slab",
+   "label": "ACD by slab",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "additional_customs_duty",
+   "label": "ACD %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "regulatory_duty",
+   "label": "RD %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "federal_excise_duty",
+   "label": "FED %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "sales_tax",
+   "label": "Sales tax %",
+   "fieldtype": "Percent",
+   "default": "18"
+  },
+  {
+   "fieldname": "income_tax_part",
+   "label": "IT part",
+   "fieldtype": "Select",
+   "options": "III\nII\nI",
+   "default": "III"
+  },
+  {
+   "fieldname": "rate_note",
+   "label": "Why rates were changed",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "cb_cost",
+   "label": "Cost (PKR)",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "amount_foreign",
+   "label": "Amount (foreign)",
+   "fieldtype": "Float",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cif_pkr",
+   "label": "CIF PKR",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "assessable_value",
+   "label": "Assessable value",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "customs_duty_amount",
+   "label": "CD",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "acd_amount",
+   "label": "ACD",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "rd_amount",
+   "label": "RD",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "fed_amount",
+   "label": "FED",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_tax_amount",
+   "label": "Sales tax",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "vat_amount",
+   "label": "Additional sales tax 3%",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "income_tax_amount",
+   "label": "Income tax",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "charges",
+   "label": "Local charges",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "contingency",
+   "label": "Contingency",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "landed_cost",
+   "label": "Landed cost",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cb_sell",
+   "label": "Selling",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "unit_landed",
+   "label": "Unit landed",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "margin_percent",
+   "label": "Margin % (blank = default)",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "applied_margin",
+   "label": "Applied margin %",
+   "fieldtype": "Percent",
+   "read_only": 1
+  },
+  {
+   "fieldname": "floor_rate",
+   "label": "Lowest allowed unit price",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "selling_rate",
+   "label": "Unit price excl. GST",
+   "fieldtype": "Currency",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "selling_amount",
+   "label": "Amount excl. GST",
+   "fieldtype": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "below_floor",
+   "label": "Below floor",
+   "fieldtype": "Check",
+   "read_only": 1
+  }
+ ],
+ "permissions": [],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "modified": "2026-12-10 16:00:00.000000",
+ "engine": "InnoDB"
+}

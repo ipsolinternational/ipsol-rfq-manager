@@ -1,0 +1,218 @@
+{
+ "name": "Marketing Bulletin",
+ "autoname": "format:BUL-{YYYY}-{###}",
+ "naming_rule": "Expression",
+ "title_field": "title",
+ "show_title_field_in_link": 1,
+ "track_changes": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  }
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "label": "Title",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "e.g. IPSOL Update - December 2026"
+  },
+  {
+   "fieldname": "subject",
+   "label": "Email Subject",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "company",
+   "label": "From Company (brand)",
+   "fieldtype": "Link",
+   "options": "Company"
+  },
+  {
+   "fieldname": "campaign",
+   "label": "Campaign",
+   "fieldtype": "Link",
+   "options": "Marketing Campaign"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "audience",
+   "label": "Send To",
+   "fieldtype": "Select",
+   "options": "All Customer Contacts\nEnd Users\nEPCs\nCampaign Contacts\nSelected Customers",
+   "default": "All Customer Contacts",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "customers",
+   "label": "Selected Customers",
+   "fieldtype": "Table MultiSelect",
+   "options": "Marketing Bulletin Customer",
+   "depends_on": "eval:doc.audience=='Selected Customers'"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Draft\nSending\nSent",
+   "default": "Draft",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "recipient_count",
+   "label": "Recipients",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sent_count",
+   "label": "Sent",
+   "fieldtype": "Int",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "sent_on",
+   "label": "Sending Started",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "content_section",
+   "label": "Content",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "intro",
+   "label": "Opening Message",
+   "fieldtype": "Text Editor"
+  },
+  {
+   "fieldname": "stock_items",
+   "label": "Ready Stock / Fast Delivery Items",
+   "fieldtype": "Table",
+   "options": "Marketing Bulletin Item"
+  },
+  {
+   "fieldname": "principal_news",
+   "label": "News from our Principals",
+   "fieldtype": "Text Editor"
+  },
+  {
+   "fieldname": "success_story",
+   "label": "Recent Supply / Success Story",
+   "fieldtype": "Text Editor"
+  },
+  {
+   "fieldname": "tech_tip",
+   "label": "Technical Tip",
+   "fieldtype": "Text Editor"
+  },
+  {
+   "fieldname": "cta_text",
+   "label": "Button Text",
+   "fieldtype": "Data",
+   "default": "Send us your RFQ - quotation within 48 hours"
+  },
+  {
+   "fieldname": "cta_email",
+   "label": "RFQ Email Address",
+   "fieldtype": "Data",
+   "options": "Email",
+   "default": "sales@ipsol-intl.com"
+  },
+  {
+   "fieldname": "preview_section",
+   "label": "Preview",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "preview_html",
+   "label": "Preview",
+   "fieldtype": "HTML"
+  },
+  {
+   "fieldname": "recipients_section",
+   "label": "Recipients",
+   "fieldtype": "Section Break",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "recipients",
+   "label": "Recipients",
+   "fieldtype": "Table",
+   "options": "Marketing Bulletin Recipient",
+   "read_only": 1
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "engine": "InnoDB",
+ "modified": "2026-12-15 00:30:00.000000",
+ "field_order": [
+  "title",
+  "subject",
+  "company",
+  "campaign",
+  "cb1",
+  "audience",
+  "customers",
+  "status",
+  "recipient_count",
+  "sent_count",
+  "sent_on",
+  "content_section",
+  "intro",
+  "stock_items",
+  "principal_news",
+  "success_story",
+  "tech_tip",
+  "cta_text",
+  "cta_email",
+  "preview_section",
+  "preview_html",
+  "recipients_section",
+  "recipients"
+ ]
+}
