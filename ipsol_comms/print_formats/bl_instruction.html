@@ -61,38 +61,38 @@
 <tr><td rowspan="2" style="width:55%"><span class="k">Shipper / Exporter (complete name and address)</span><div class="pre v big">{{ doc.shipper or "" }}</div></td>
 <td style="width:22%"><span class="k">Booking No.</span><span class="v">{{ doc.booking_no or "" }}</span></td>
 <td><span class="k">Bill of Lading No.</span><span class="v">{{ doc.bl_awb_no or "" }}</span></td></tr>
-<tr><td colspan="2"><span class="k">Export references</span><span class="v">{% if doc.po_no %}PO {{ doc.po_no }}{% endif %}{% if si_ci %} · CI {{ quotation_number(si_ci) }}{% endif %}{% if doc.pl_no %} · PL {{ quotation_number(doc.pl_no) }}{% endif %}</span></td></tr>
+<tr><td colspan="2"><span class="k">Export references</span>{% if doc.export_references %}<span class="pre v">{{ doc.export_references }}</span>{% else %}<span class="v">{% if doc.po_no %}PO {{ doc.po_no }}{% endif %}{% if si_ci %} · CI {{ quotation_number(si_ci) }}{% endif %}{% if doc.pl_no %} · PL {{ quotation_number(doc.pl_no) }}{% endif %}</span>{% endif %}</td></tr>
 <tr><td rowspan="2"><span class="k">Consignee (complete name and address)</span><div class="pre v big">{{ doc.consignee or "" }}</div></td>
-<td colspan="2"><span class="k">Forwarding agent - references</span><span class="v">{{ doc.forwarder or "" }}</span></td></tr>
+<td colspan="2"><span class="k">Forwarding agent - references</span><span class="v">{{ doc.forwarding_agent_ref or doc.forwarder or "" }}</span></td></tr>
 <tr><td colspan="2"><span class="k">Point and country of origin of goods</span><span class="v">{{ (doc.country_of_origin or "") | upper }}</span></td></tr>
 <tr><td><span class="k">Notify party (complete name and address)</span><div class="pre v big">{{ doc.notify_party or "SAME AS CONSIGNEE" }}</div></td>
-<td colspan="2"><span class="k">Also notify party - routing &amp; instructions</span><div class="pre">{{ doc.place_of_delivery or "" }}</div></td></tr>
+<td colspan="2"><span class="k">Also notify party - routing &amp; instructions</span><div class="pre">{{ doc.also_notify or doc.place_of_delivery or "" }}</div></td></tr>
 </table>
 <table class="f" style="margin-top:-1px">
-<tr><td style="width:27%"><span class="k">Pre-carriage by</span><span class="v">{{ "TRUCK" if doc.dispatched_from else "" }}</span></td>
-<td style="width:28%"><span class="k">Place of receipt by pre-carrier</span><span class="v">{{ doc.dispatched_from or "" }}</span></td>
+<tr><td style="width:27%"><span class="k">Pre-carriage by</span><span class="v">{{ doc.pre_carriage_by or ("TRUCK" if doc.dispatched_from else "") }}</span></td>
+<td style="width:28%"><span class="k">Place of receipt by pre-carrier</span><span class="v">{{ doc.place_of_receipt or doc.dispatched_from or "" }}</span></td>
 <td style="width:22%"><span class="k">ETD at loading port</span><span class="v">{{ fmtd(doc.etd) }}</span></td>
-<td><span class="k">Originals to be released at</span><span class="v">{{ (doc.port_of_loading or "").split(",")[0] }}</span></td></tr>
+<td><span class="k">Originals to be released at</span><span class="v">{{ doc.originals_released_at or (doc.port_of_loading or "").split(",")[0] }}</span></td></tr>
 <tr><td><span class="k">Vessel / Voyage / Flag</span><span class="v">{{ doc.vessel_flight or "" }}{% if doc.voyage_no %} / {{ doc.voyage_no }}{% endif %}</span></td>
 <td><span class="k">Port of loading</span><span class="v">{{ doc.port_of_loading or "" }}</span></td>
 <td><span class="k">Port of discharge</span><span class="v">{{ doc.port_of_discharge or "" }}</span></td>
 <td><span class="k">Place of delivery by on-carrier</span><span class="v">{{ doc.place_of_delivery or doc.named_place or "" }}</span></td></tr>
 <tr><td colspan="2"><span class="k">Type of movement</span><span class="v">{{ doc.movement or "" }}{% if doc.containers %} · {{ doc.containers }}{% endif %}</span></td>
 <td><span class="k">Freight</span><span class="v">{{ (doc.freight_terms or "Prepaid") | upper }}</span></td>
-<td><span class="k">No. of original B/L</span><span class="v">THREE (3/3)</span></td></tr>
+<td><span class="k">No. of original B/L</span><span class="v">{{ doc.no_of_originals or "THREE (3/3)" }}</span></td></tr>
 </table>
 <table class="grid" style="margin-top:6px">
 <thead><tr><th colspan="5">Particulars furnished by shipper</th></tr>
 <tr><th style="width:18%">Container nos. with seal nos. / Marks and numbers</th><th style="width:11%">Quantity / Packages</th><th>Description of packages and goods</th><th style="width:11%">Gross weight (kg)</th><th style="width:11%">Measurement (m³)</th></tr></thead>
 <tbody><tr>
-<td class="pre">{{ doc.containers or "" }}
-{{ doc.marks or "AS ACTUAL" }}</td>
-<td class="c"><b>{{ npk or "AS ACTUAL" }}</b><br>{{ ptype }}{% if npk != 1 %}S{% endif %}</td>
-<td><div class="v">{{ (doc.goods_description or "") | upper }}</div><div class="pre" style="margin-top:4px">{{ clauses() }}</div></td>
-<td class="r">{{ "%.2f"|format(doc.total_gross_weight) if doc.total_gross_weight else "AS ACTUAL" }}</td>
-<td class="r">{{ "%.3f"|format(doc.total_cbm) if doc.total_cbm else "AS ACTUAL" }}</td>
+<td class="pre">{% if doc.bl_marks %}{{ doc.bl_marks }}{% else %}{{ doc.containers or "" }}
+{{ doc.marks or "AS ACTUAL" }}{% endif %}</td>
+<td class="c">{% if doc.bl_packages %}<b class="pre">{{ doc.bl_packages }}</b>{% else %}<b>{{ npk or "AS ACTUAL" }}</b><br>{{ ptype }}{% if npk != 1 %}S{% endif %}{% endif %}</td>
+<td>{% if doc.bl_description %}<div class="pre v">{{ doc.bl_description }}</div>{% else %}<div class="v">{{ (doc.goods_description or "") | upper }}</div><div class="pre" style="margin-top:4px">{{ clauses() }}</div>{% endif %}</td>
+<td class="r">{{ doc.bl_gross_weight or ("%.2f"|format(doc.total_gross_weight) if doc.total_gross_weight else "AS ACTUAL") }}</td>
+<td class="r">{{ doc.bl_measurement or ("%.3f"|format(doc.total_cbm) if doc.total_cbm else "AS ACTUAL") }}</td>
 </tr></tbody></table>
-<table class="note" style="margin-top:6px"><tr><td class="th">Basic instructions</td></tr><tr><td><b>FREIGHT {{ (doc.freight_terms or "Prepaid") | upper }}</b>{% if doc.incoterm %} · {{ doc.incoterm }} {{ doc.named_place or "" }} (INCOTERMS 2020){% endif %}</td></tr>
+<table class="note" style="margin-top:6px"><tr><td class="th">Basic instructions</td></tr><tr><td>{% if doc.basic_instructions %}<span class="pre"><b>{{ doc.basic_instructions }}</b></span>{% else %}<b>FREIGHT {{ (doc.freight_terms or "Prepaid") | upper }}</b>{% if doc.incoterm %} · {{ doc.incoterm }} {{ doc.named_place or "" }} (INCOTERMS 2020){% endif %}{% endif %}</td></tr>
 <tr><td class="th">Other instructions</td></tr><tr><td class="pre">{{ doc.special_clauses or "Please send the draft BL for our approval before issuing the original." }}</td></tr></table>
 {%- set sg = doc_signatory(doc.company) %}
 <table class="sig"><tr>

@@ -64,42 +64,42 @@
 </table>
 <table class="f" style="margin-top:-1px">
 <tr><td style="width:40%"><span class="k">Shipper's name and address</span><div class="pre v big">{{ doc.shipper or "" }}</div></td>
-<td style="width:15%"><span class="k">Shipper's account no.</span></td>
+<td style="width:15%"><span class="k">Shipper's account no.</span><span class="v">{{ doc.shipper_account_no or "" }}</span></td>
 <td rowspan="2"><span class="k">Not negotiable</span>Copies 1, 2 and 3 of this Air Waybill are originals and have the same validity. It is agreed that the goods described herein are accepted in apparent good order and condition (except as noted) for carriage subject to the conditions of contract.</td></tr>
 <tr><td><span class="k">Consignee's name and address</span><div class="pre v big">{{ doc.consignee or "" }}</div></td>
-<td><span class="k">Consignee's account no.</span></td></tr>
+<td><span class="k">Consignee's account no.</span><span class="v">{{ doc.consignee_account_no or "" }}</span></td></tr>
 <tr><td colspan="2"><span class="k">Notify party</span><div class="pre v big">{{ doc.notify_party or "SAME AS CONSIGNEE" }}</div></td>
-<td><span class="k">Handling agent</span><span class="v">{{ doc.forwarder or "" }}</span></td></tr>
-<tr><td colspan="2"><span class="k">Issuing carrier's agent name and city</span><span class="v">{{ doc.forwarder or "" }}</span></td>
-<td><span class="k">Accounting information</span><span class="v">FREIGHT {{ (doc.freight_terms or "Prepaid") | upper }}</span></td></tr>
+<td><span class="k">Handling agent</span><span class="v">{{ doc.handling_agent or doc.forwarder or "" }}</span></td></tr>
+<tr><td colspan="2"><span class="k">Issuing carrier's agent name and city</span><span class="v">{{ doc.issuing_agent or doc.forwarder or "" }}</span>{% if doc.agent_iata_code %} · <span class="k" style="display:inline">IATA</span> <span class="v">{{ doc.agent_iata_code }}</span>{% endif %}</td>
+<td><span class="k">Accounting information</span><span class="v pre">{{ doc.accounting_information or ("FREIGHT " ~ (doc.freight_terms or "Prepaid") | upper) }}</span></td></tr>
 </table>
 <table class="f" style="margin-top:-1px">
-<tr><td colspan="3" style="width:45%"><span class="k">Airport of departure (addr. of first carrier) and requested routing</span><span class="v">{{ (doc.port_of_loading or "") | upper }}</span></td>
+<tr><td colspan="3" style="width:45%"><span class="k">Airport of departure (addr. of first carrier) and requested routing</span><span class="v">{{ (doc.port_of_loading or "") | upper }}</span>{% if doc.routing %}<div class="v">{{ doc.routing }}</div>{% endif %}</td>
 <td><span class="k">Currency</span><span class="v">{{ doc.currency or "" }}</span></td>
 <td><span class="k">WT/VAL · Other</span><span class="v">{{ "PPD" if (doc.freight_terms or "Prepaid") == "Prepaid" else "COLL" }}</span></td>
-<td><span class="k">Declared value for carriage</span><span class="v">NVD</span></td>
-<td><span class="k">Declared value for customs</span><span class="v">NCV</span></td></tr>
+<td><span class="k">Declared value for carriage</span><span class="v">{{ doc.declared_value_carriage or "NVD" }}</span></td>
+<td><span class="k">Declared value for customs</span><span class="v">{{ doc.declared_value_customs or "NCV" }}</span></td></tr>
 <tr><td colspan="3"><span class="k">Airport of destination</span><span class="v">{{ (doc.port_of_discharge or "") | upper }}</span></td>
 <td colspan="2"><span class="k">Requested flight / date</span><span class="v">{{ doc.vessel_flight or "" }}{% if doc.etd %} / {{ fmtd(doc.etd) | upper }}{% endif %}</span></td>
-<td colspan="2"><span class="k">Amount of insurance</span><span class="v">NIL</span></td></tr>
-<tr><td colspan="7"><span class="k">Handling information</span><span class="v">{{ doc.special_clauses or ("DOCUMENTS ATTACHED: COMMERCIAL INVOICE AND PACKING LIST" ) }}</span></td></tr>
+<td colspan="2"><span class="k">Amount of insurance</span><span class="v">{{ doc.insurance_amount or "NIL" }}</span></td></tr>
+<tr><td colspan="7"><span class="k">Handling information</span><span class="v pre">{{ doc.handling_information or doc.special_clauses or "DOCUMENTS ATTACHED: COMMERCIAL INVOICE AND PACKING LIST" }}</span></td></tr>
 </table>
 <table class="grid" style="margin-top:6px">
 <thead><tr><th style="width:7%">No. of pieces RCP</th><th style="width:9%">Gross weight</th><th style="width:4%">kg</th><th style="width:7%">Rate class</th><th style="width:9%">Chargeable weight</th><th style="width:8%">Rate / charge</th><th style="width:8%">Total</th><th>Nature and quantity of goods (incl. dimensions or volume)</th></tr></thead>
 <tbody><tr>
-<td class="c"><b>{{ npk }}</b></td>
-<td class="r">{{ "%.2f"|format(doc.total_gross_weight or 0) }}</td><td class="c">K</td><td class="c"></td>
+<td class="c"><b>{{ doc.bl_packages or npk }}</b></td>
+<td class="r">{{ doc.bl_gross_weight or "%.2f"|format(doc.total_gross_weight or 0) }}</td><td class="c">K</td><td class="c">{{ doc.rate_class or "" }}</td>
 <td class="r">{{ "%.2f"|format(doc.chargeable_weight or doc.total_gross_weight or 0) }}</td>
-<td class="c">AS AGREED</td><td class="c">AS AGREED</td>
-<td><div class="v">{{ (doc.goods_description or "") | upper }}</div>
+<td class="c">{{ doc.rate_charge or "AS AGREED" }}</td><td class="c">{{ doc.rate_charge or "AS AGREED" }}</td>
+<td>{% if doc.bl_description %}<div class="pre v">{{ doc.bl_description }}</div>{% else %}<div class="v">{{ (doc.goods_description or "") | upper }}</div>
 {%- for p in pkgs %}<div>{{ ptype if not p.packing_type else p.packing_type|upper }} {{ p.package_no }}: {{ "%g"|format(p.length_cm or 0) }} x {{ "%g"|format(p.width_cm or 0) }} x {{ "%g"|format(p.height_cm or 0) }} cm{% if p.gross_weight %} · {{ "%.2f"|format(p.gross_weight) }} kg{% endif %}</div>{% endfor %}
 {%- if doc.total_cbm %}<div>VOLUME: {{ "%.3f"|format(doc.total_cbm) }} m³</div>{% endif %}
-<div class="pre" style="margin-top:4px">{{ clauses() }}</div>
-{%- if doc.marks %}<div class="pre"><b>MARKS:</b> {{ doc.marks }}</div>{% endif %}</td>
+<div class="pre" style="margin-top:4px">{{ clauses() }}</div>{% endif %}
+{%- if doc.bl_marks or doc.marks %}<div class="pre"><b>MARKS:</b> {{ doc.bl_marks or doc.marks }}</div>{% endif %}</td>
 </tr></tbody></table>
 <table class="f" style="margin-top:-1px">
 <tr><td style="width:25%"><span class="k">Weight charge · Prepaid</span><span class="v">AS AGREED</span></td><td style="width:25%"><span class="k">Other charges</span><span class="v">AS AGREED</span></td>
-<td><span class="k">Executed on (date) at (place)</span><span class="v">{{ fmtd(doc.etd) | upper }} {{ ((doc.port_of_loading or "").split(",")[0]) | upper }}</span></td></tr>
+<td><span class="k">Executed on (date) at (place)</span><span class="v">{{ fmtd(doc.etd) | upper }} {{ (doc.executed_at or (doc.port_of_loading or "").split(",")[0]) | upper }}</span></td></tr>
 </table>
 {%- set sg = doc_signatory(doc.company) %}
 <table class="sig"><tr>
