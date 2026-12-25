@@ -144,6 +144,7 @@ def fill_pdf(path, values, checks):
     from pypdf.generic import NameObject, NumberObject
 
     writer = PdfWriter(clone_from=PdfReader(path))
+    _strip_scripts(writer)
     for page in writer.pages:
         # comb / length-limited boxes: a longer value (IBAN, our CI number) is printed in full
         for annot in page.get("/Annots") or []:
@@ -169,6 +170,41 @@ def fill_pdf(path, values, checks):
     buf = io.BytesIO()
     writer.write(buf)
     return buf.getvalue()
+
+
+def _strip_scripts(writer):
+    """The bank's forms carry field-format JavaScript; ERPNext refuses PDFs with scripts, and the
+    filled copy needs none."""
+    from pypdf.generic import NameObject
+    root = writer._root_object
+    for key in ("/OpenAction", "/AA"):
+        if key in root:
+            del root[NameObject(key)]
+    names = root.get("/Names")
+    if names is not None and "/JavaScript" in names.get_object():
+        del names.get_object()[NameObject("/JavaScript")]
+    acro = root.get("/AcroForm")
+    fields = list(acro.get_object().get("/Fields") or []) if acro is not None else []
+    seen = set()
+    stack = fields + [a for page in writer.pages for a in (page.get("/Annots") or [])]
+    while stack:
+        obj = stack.pop().get_object()
+        if id(obj) in seen:
+            continue
+        seen.add(id(obj))
+        for key in ("/AA", "/A"):
+            if key in obj and (key == "/AA" or obj[key].get_object().get("/S") == "/JavaScript"):
+                del obj[NameObject(key)]
+        stack += list(obj.get("/Kids") or [])
+    for page in writer.pages:
+        if "/AA" in page:
+            del page[NameObject("/AA")]
+    # objects left behind by the removed actions are still written: empty them
+    from pypdf.generic import DictionaryObject
+    for obj in writer._objects:
+        if isinstance(obj, DictionaryObject) and ("/JS" in obj or obj.get("/S") == "/JavaScript"):
+            for key in list(obj.keys()):
+                del obj[key]
 
 
 def form_path(name):
