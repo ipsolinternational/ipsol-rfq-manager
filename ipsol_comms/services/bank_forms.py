@@ -239,7 +239,8 @@ def bank_form_for(sf):
         bank = frappe.get_doc("Bank Account", bank_name)
     account = (bank.bank_account_no or bank.iban) if bank else ""
     sg = doc_signatory(sf.company)
-    inv_no = (si.get("custom_ci_no") or si.name) if si else ""
+    from ipsol_comms.services.quotation import quotation_number
+    inv_no = quotation_number(si.get("custom_ci_no") or si.name) if si else ""
     inv_cur = si.currency if si else (so.currency if so else "")
     inv_amt = si.grand_total if si else (so.grand_total if so else 0)
     today = _fmt(frappe.utils.nowdate())
