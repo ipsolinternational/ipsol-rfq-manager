@@ -85,3 +85,15 @@ def test_case_shows_own_company_only():
     rows = [{"name": "SO-N", "company": "NIKEON"}, {"name": "SO-I", "company": "IPSOL"}]
     assert [r["name"] for r in ns["own_company_only"](rows, "IPSOL")] == ["SO-I"]
     assert len(ns["own_company_only"](rows, None)) == 2
+
+
+def test_case_profit_in_deal_currency():
+    import ast
+    src = (ROOT / "services" / "case_accounts.py").read_text()
+    fns = [n for n in ast.parse(src).body if isinstance(n, ast.FunctionDef) and n.name in ("deal_currency", "to_deal")]
+    ns = {"flt": lambda v, p=None: round(float(v or 0), p) if p is not None else float(v or 0)}
+    exec(compile(ast.Module(fns, []), "case_accounts", "exec"), ns)
+    sos = [{"company": "NIKEON", "currency": "USD", "conversion_rate": 3.6725, "docstatus": 1}]
+    assert ns["deal_currency"]("NIKEON", sos) == ("USD", 3.6725)
+    assert ns["to_deal"]({"transaction_currency": "USD", "net_tx": 100, "net": 367.25}, "USD", 3.6725) == 100
+    assert round(ns["to_deal"]({"transaction_currency": "AED", "net_tx": 367.25, "net": 367.25}, "USD", 3.6725), 2) == 100

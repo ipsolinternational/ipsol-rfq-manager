@@ -257,11 +257,18 @@
             const k = $("<div class='ipsol-kpis'>").appendTo(root);
             const kpi = (v, l, color) => $("<div class='ipsol-kpi'>").append($("<strong>").text(v).css("color", color || ""))
                 .append($("<div class='ipsol-muted'>").text(l)).appendTo(k);
-            kpi(b.company.split(" ")[0], __("Company"));
-            kpi(fmt(b.income, b.currency), __("Income (sales)"));
-            kpi(fmt(b.cost, b.currency), __("All costs"));
-            kpi(fmt(b.profit, b.currency), __("Profit"), b.profit < 0 ? "#a12a2a" : "#1d6b35");
-            kpi(`${b.margin_percent}%`, __("Margin on cost"));
+            // shown in the currency the case was sold in; the books stay in the company currency (AED / PKR)
+            const deal = b.deal_ok && b.deal_currency && b.deal_currency !== b.currency;
+            const P = deal ? "deal_" : "", cur = deal ? b.deal_currency : b.currency;
+            const sub = (field) => deal ? `${__("Books")}: ${fmt(b[field], b.currency)}` : "";
+            const kpi2 = (v, l, s, color) => $("<div class='ipsol-kpi'>").append($("<strong>").text(v).css("color", color || ""))
+                .append($("<div class='ipsol-muted'>").text(l)).append(s ? $("<div class='ipsol-muted'>").css("font-size", "11px").text(s) : null).appendTo(k);
+            kpi2(b.company.split(" ")[0], __("Company"), deal ? __("Deal currency {0} · rate {1}", [b.deal_currency, flt(b.deal_rate, 4)]) : "");
+            kpi2(fmt(b[P + "income"], cur), __("Income (sales)"), sub("income"));
+            kpi2(fmt(b[P + "cost"], cur), __("All costs"), sub("cost"));
+            kpi2(fmt(b[P + "profit"], cur), __("Profit"), sub("profit"), b[P + "profit"] < 0 ? "#a12a2a" : "#1d6b35");
+            kpi2(b[P + "margin_percent"] == null ? "—" : `${b[P + "margin_percent"]}%`, __("Margin on cost"),
+                 b[P + "income"] ? "" : __("no sale invoiced yet"));
         }
         if (d.untagged.length) $("<div class='warnbox'>").html(`<b>${__("Not counted above")}:</b> ` +
             d.untagged.map(u => `${link(u.doctype, u.name)} (${esc(fmt(u.grand_total, u.currency))})`).join(", ") +
@@ -297,7 +304,7 @@
         if (d.cost_lines.length) {
             $("<h5>").text(__("Costs by account (from the ledger)")).appendTo(root);
             const t3 = table(root, ["Company", "Account", "Amount"]);
-            for (const c of d.cost_lines) $("<tr>").html(`<td>${esc(c.company.split(" ")[0])}</td><td>${esc(c.account)}</td><td class="num">${esc(fmt(c.amount, c.currency))}</td>`).appendTo(t3);
+            for (const c of d.cost_lines) $("<tr>").html(`<td>${esc(c.company.split(" ")[0])}</td><td>${esc(c.account)}</td><td class="num">${esc(fmt(c.amount, c.currency))}${c.deal_currency && c.deal_currency !== c.currency ? ` <span class="ipsol-muted">(${esc(fmt(c.deal_amount, c.deal_currency))})</span>` : ""}</td>`).appendTo(t3);
         }
     }
 

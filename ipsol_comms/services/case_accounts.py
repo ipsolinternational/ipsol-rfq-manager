@@ -20,31 +20,72 @@ def case_cost_types():
                         "SWIFT / Correspondent Charges", "Foreign Exchange Loss / Gain") if t in EXPENSE_TYPES]
 
 
-def _gl(cases):
-    """Income / cost per company and cost per account, from the ledger, for these case numbers."""
+def deal_currency(company, sales_orders, opportunity_currency=None):
+    """(currency, rate) the case is traded in: its own company's Sales Order currency (else the inquiry's),
+    and the rate to the company currency (1 deal unit = rate company units). Pure."""
+    own = [s for s in sales_orders if s.get("company") == company and s.get("docstatus") == 1] or \
+          [s for s in sales_orders if s.get("company") == company]
+    if own:
+        return own[0].get("currency"), flt(own[0].get("conversion_rate")) or 0
+    return opportunity_currency, 0
+
+
+def to_deal(row, deal, rate):
+    """One ledger amount (debit - credit) in the deal currency: the entry's own transaction amount when it was
+    booked in that currency, else the company amount converted at the order rate. Pure."""
+    if deal and row.get("transaction_currency") == deal and row.get("net_tx") is not None:
+        return flt(row.get("net_tx"))
+    return flt(row.get("net")) / rate if rate else None
+
+
+def _gl(cases, deals=None):
+    """Income / cost per company and cost per account, from the ledger, for these case numbers.
+    The ledger stays in the company currency (AED for NIKEON - UAE books); every figure is also given
+    in the currency the case was sold in (deals: {company: (currency, rate)})."""
     if not cases or not frappe.db.has_column("GL Entry", "trade_file"):
         return [], []
-    rows = frappe.db.sql("""
+    deals = deals or {}
+    tx = frappe.db.has_column("GL Entry", "transaction_currency")
+    tx_cols = (", gle.transaction_currency, sum(gle.debit_in_transaction_currency - gle.credit_in_transaction_currency)"
+               " as net_tx") if tx else ""
+    rows = frappe.db.sql(f"""
         select gle.company, acc.root_type, gle.account,
-               sum(gle.debit - gle.credit) as net
+               sum(gle.debit - gle.credit) as net{tx_cols}
         from `tabGL Entry` gle join `tabAccount` acc on acc.name = gle.account
         where gle.is_cancelled = 0 and gle.trade_file in %(cases)s and acc.root_type in ('Income', 'Expense')
-        group by gle.company, acc.root_type, gle.account""", {"cases": tuple(cases)}, as_dict=True)
-    by_company, lines = {}, []
+        group by gle.company, acc.root_type, gle.account{", gle.transaction_currency" if tx else ""}""",
+        {"cases": tuple(cases)}, as_dict=True)
+    by_company, lines = {}, {}
     for r in rows:
+        deal, rate = deals.get(r.company, (None, 0))
         c = by_company.setdefault(r.company, {"company": r.company, "income": 0.0, "cost": 0.0,
-                                              "currency": frappe.get_cached_value("Company", r.company, "default_currency")})
+                                              "currency": frappe.get_cached_value("Company", r.company, "default_currency"),
+                                              "deal_currency": deal, "deal_rate": rate,
+                                              "deal_income": 0.0, "deal_cost": 0.0, "deal_ok": bool(deal)})
+        d = to_deal(r, deal, rate)
+        if d is None:
+            c["deal_ok"] = False
+            d = 0
         if r.root_type == "Income":
             c["income"] += -flt(r.net)
+            c["deal_income"] += -d
         else:
             c["cost"] += flt(r.net)
-            lines.append({"company": r.company, "account": r.account, "amount": flt(r.net, 2),
-                          "currency": c["currency"]})
+            c["deal_cost"] += d
+            ln = lines.setdefault((r.company, r.account), {"company": r.company, "account": r.account, "amount": 0.0,
+                                                           "currency": c["currency"], "deal_amount": 0.0,
+                                                           "deal_currency": deal})
+            ln["amount"] += flt(r.net)
+            ln["deal_amount"] += d
     for c in by_company.values():
-        c["profit"] = flt(c["income"] - c["cost"], 2)
-        c["margin_percent"] = flt(c["profit"] / c["cost"] * 100, 2) if c["cost"] else 0
-        c["income"], c["cost"] = flt(c["income"], 2), flt(c["cost"], 2)
-    return list(by_company.values()), sorted(lines, key=lambda x: -x["amount"])
+        for pre in ("", "deal_"):
+            inc, cost = c[pre + "income"], c[pre + "cost"]
+            c[pre + "profit"] = flt(inc - cost, 2)
+            # no sale booked yet: a margin would read -100%; show none
+            c[pre + "margin_percent"] = flt((inc - cost) / cost * 100, 2) if cost and inc else None
+            c[pre + "income"], c[pre + "cost"] = flt(inc, 2), flt(cost, 2)
+    out_lines = [dict(v, amount=flt(v["amount"], 2), deal_amount=flt(v["deal_amount"], 2)) for v in lines.values()]
+    return list(by_company.values()), sorted(out_lines, key=lambda x: -x["amount"])
 
 
 @frappe.whitelist()
@@ -56,7 +97,15 @@ def case_accounts(opportunity):
     from ipsol_comms.services.case_orders import build as orders_build
     orders = orders_build(doc)
     cases = orders["cases"]
-    booked, cost_lines = _gl(cases)
+    opp_cur = doc.get("currency")
+    companies_ = {frappe.db.get_value("Trade File", c, "company") for c in cases} | {doc.get("company")}
+    deals = {c: deal_currency(c, orders["sales_orders"], opp_cur) for c in companies_ if c}
+    for c, (cur, rate) in list(deals.items()):
+        if cur and not rate:  # no order yet: today's rate
+            from erpnext.setup.utils import get_exchange_rate
+            company_cur = frappe.get_cached_value("Company", c, "default_currency")
+            deals[c] = (cur, 1.0 if cur == company_cur else flt(get_exchange_rate(cur, company_cur)))
+    booked, cost_lines = _gl(cases, deals)
     expenses = frappe.get_list("Expense Entry", filters={"trade_file": ["in", cases], "docstatus": ["<", 2]},
                                fields=["name", "company", "posting_date", "expense_type", "amount", "account_currency",
                                        "base_amount", "payee", "reference_no", "description", "docstatus",

@@ -68,7 +68,7 @@ def build(doc, all_companies=False):
                                        pluck="name"))
     sales_orders = _list("Sales Order", {"name": ["in", sorted(so_names)]},
         ["name", "company", "customer", "customer_name", "po_no", "po_date", "custom_pi_no", "transaction_date",
-         "delivery_date", "grand_total", "currency", "status", "docstatus", "per_delivered", "per_billed",
+         "delivery_date", "grand_total", "currency", "conversion_rate", "status", "docstatus", "per_delivered", "per_billed",
          "advance_paid", "custom_payment_method", "custom_payment_terms_text", "custom_letter_of_credit",
          "custom_cad_collection", "custom_advance_payment", "custom_costing_sheet", "custom_customer_po_file",
          "custom_shipment_mode"]) \
