@@ -237,6 +237,10 @@ def si_before_submit(doc, method=None):
         frappe.get_cached_value("Company", doc.company, "abbr") == "NGT"
     if not export:
         return
+    # commission / service invoices are not export invoices: no CI number
+    if not doc.get("custom_shipment_file") and all(
+            not frappe.get_cached_value("Item", i.item_code, "is_stock_item") for i in doc.items if i.item_code):
+        return
     case_no = doc.get("trade_file")
     if not case_no:
         opp = _opportunity(doc)
