@@ -58,6 +58,10 @@
   .q .items td.d { padding-top: 1px; padding-bottom: 1px; }
   .q .items tr.cont td { padding-top: 0; }
   .q .items tr.open td { padding-bottom: 1px; }
+  .q .items td.d p { margin: 0 0 2px 0; }
+  .q .items td.d ul { margin: 0 0 3px 0; padding-left: 16px; }
+  .q .items td.d li { margin: 0; }
+  .q .items td.d .nm { margin: 2px 0 2px 0; }
   .q .sec { display: block; margin-top: 4px; color: {{ brand }}; letter-spacing: .3px; }
   .q .sub { text-align: center; font-size: 9.5pt; font-weight: 700; letter-spacing: 2px; margin: -4px 0 8px; color: {{ brand }}; }
 </style>
@@ -120,25 +124,18 @@
       {%- if not unpriced %}<th style="width:11%">Unit Price</th><th style="width:12%">Total Price</th>{% endif %}
     </tr></thead>
     <tbody>
-    {%- macro fmt(line) -%}
-      {%- set p = line.find(": ") -%}
-      {%- if line.startswith("▸") -%}<b class="sec">{{ line | e }}</b>
-      {%- elif p > 0 and p < 45 -%}<b>{{ line[:p] | e }}:</b> {{ line[p+2:] | e }}
-      {%- else -%}{{ line | e }}{%- endif -%}
-    {%- endmacro -%}
     {%- for row in doc.items %}
       {%- set show_name = row.item_name and row.item_name != row.item_code %}
-      {%- set lines = [] %}
-      {%- for part in description_chunks(row.description, row.item_name) %}{% for l in part %}{% set _x = lines.append(l) %}{% endfor %}{% endfor %}
+      {%- set blocks = readable_chunks(row.description, row.item_name if show_name else None) %}
       {%- set alt = "alt" if loop.index is even else "" %}
-      {%- set n = [lines | length, 1] | max %}
+      {%- set n = [blocks | length, 1] | max %}
       {%- for i in range(n) %}
       {%- set cls = alt ~ (" cont" if i > 0 else "") ~ (" open" if i < n - 1 else "") %}
       <tr class="{{ cls }}">
         {%- if i == 0 %}
         <td class="c">{{ row.idx }}</td>
         <td class="c">{{ row.customer_item_code or "" }}</td>
-        <td class="d">{% if show_name %}<b>{{ row.item_name }}</b>{% if lines %}<br>{% endif %}{% endif %}{% if lines %}{{ fmt(lines[0]) }}{% endif %}</td>
+        <td class="d">{% if show_name %}<div class="nm"><b>{{ row.item_name }}</b></div>{% endif %}{{ blocks[0] }}</td>
         <td class="c">{{ row.uom }}</td>
         <td class="c">{{ "%g"|format(row.qty) }}</td>
         <td class="c"><b>{{ row.custom_delivery or "" }}</b></td>
@@ -147,7 +144,7 @@
         <td class="r">{{ frappe.utils.fmt_money(row.amount, currency=doc.currency) }}</td>
         {%- endif %}
         {%- else %}
-        <td></td><td></td><td class="d">{{ fmt(lines[i]) }}</td><td></td><td></td><td></td>{% if not unpriced %}<td></td><td></td>{% endif %}
+        <td></td><td></td><td class="d">{{ blocks[i] }}</td><td></td><td></td><td></td>{% if not unpriced %}<td></td><td></td>{% endif %}
         {%- endif %}
       </tr>
       {%- endfor %}

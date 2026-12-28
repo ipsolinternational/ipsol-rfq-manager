@@ -56,6 +56,7 @@
 {%- set inco = ((doc.incoterm or (sf.incoterm if sf else "") or "") ~ " " ~ (doc.named_place or (sf.named_place if sf else "") or "")).strip() -%}
 {%- macro fmtd(d) -%}{{ frappe.utils.formatdate(d, "dd-MMM-yyyy") if d else "-" }}{%- endmacro -%}
 <style>
+  td.desc p { margin: 0 0 2px 0; } td.desc ul { margin: 0 0 3px 0; padding-left: 16px; } td.desc li { margin: 0; }
 .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 8.5pt; color: #1d1d1f; }
 .q table { width: 100%; border-collapse: collapse; }
 .q .title { margin: 6px 0 8px; padding: 6px 0; text-align: center; font-size: 15pt; font-weight: 700;
@@ -166,7 +167,7 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <td class="c">{{ ((line.package_nos or "").split(",") | select | list | length) if line and line.package_nos else "" }}</td>
 <td class="c">{{ types | join(", ") | upper }}</td>
 {%- endif %}
-<td>{{ row.description }}{% if row.customer_item_code %}<div><b>MAT. CODE: {{ row.customer_item_code }}</b></div>{% endif %}{% if line and line.heat_no %}<div><small>Heat No. {{ line.heat_no }}</small></div>{% endif %}</td>
+<td class="desc">{{ item_description(row.description, row.item_name, row.item_code) }}{% if row.customer_item_code %}<div><b>MAT. CODE: {{ row.customer_item_code }}</b></div>{% endif %}{% if line and line.heat_no %}<div><small>Heat No. {{ line.heat_no }}</small></div>{% endif %}</td>
 <td class="c">{{ "%g"|format(row.qty) }}</td>
 <td class="c">{{ (line.hs_code if line else "") or "" }}</td>
 <td class="c">{{ row.uom }}</td>

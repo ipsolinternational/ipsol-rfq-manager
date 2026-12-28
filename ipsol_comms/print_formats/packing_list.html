@@ -55,6 +55,7 @@
 {%- macro dims(nos) -%}{%- for p in pk %}{% if not nos or (p.package_no|string) in (nos|string).replace(" ", "").split(",") %}<div>{{ "%g"|format(p.length_cm or 0) }} x {{ "%g"|format(p.width_cm or 0) }} x {{ "%g"|format(p.height_cm or 0) }}</div>{% endif %}{% endfor %}{%- endmacro -%}
 {%- macro cbm(nos) -%}{%- set ns3 = namespace(v=0) -%}{%- for p in pk %}{% if not nos or (p.package_no|string) in (nos|string).replace(" ", "").split(",") %}{% set ns3.v = ns3.v + (p.cbm or 0) %}{% endif %}{% endfor %}{{ "%.3f"|format(ns3.v) }}{%- endmacro -%}
 <style>
+  td.desc p { margin: 0 0 2px 0; } td.desc ul { margin: 0 0 3px 0; padding-left: 16px; } td.desc li { margin: 0; }
 .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 8.5pt; color: #1d1d1f; }
 .q table { width: 100%; border-collapse: collapse; }
 .q .title { margin: 6px 0 8px; padding: 6px 0; text-align: center; font-size: 15pt; font-weight: 700;
@@ -153,7 +154,7 @@ text-transform: uppercase; letter-spacing: .5px; padding: 3px 6px; border-color:
 <td class="c">{{ (i.package_nos.split(",") | select | list | length) if i.package_nos else "" }}</td>
 <td class="c">{{ types | join(", ") | upper }}</td>
 {%- endif %}
-<td>{{ i.description or i.item_code }}{% if i.customer_item_code %}<div><b>MAT. CODE: {{ i.customer_item_code }}</b></div>{% endif %}{% if i.heat_no %}<div><small>Heat No. {{ i.heat_no }}</small></div>{% endif %}{% if i.country_of_origin %}<div><small>Origin: {{ i.country_of_origin }}</small></div>{% endif %}</td>
+<td class="desc">{{ item_description(i.description, i.get("item_name"), i.item_code) if i.description else (i.get("item_name") or i.item_code) }}{% if i.customer_item_code %}<div><b>MAT. CODE: {{ i.customer_item_code }}</b></div>{% endif %}{% if i.heat_no %}<div><small>Heat No. {{ i.heat_no }}</small></div>{% endif %}{% if i.country_of_origin %}<div><small>Origin: {{ i.country_of_origin }}</small></div>{% endif %}</td>
 <td class="c">{{ "%g"|format(i.qty) }}</td>
 <td class="c">{{ i.hs_code or "" }}</td>
 <td class="c">{{ i.uom or "" }}</td>

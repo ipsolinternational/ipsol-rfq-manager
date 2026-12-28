@@ -7,6 +7,7 @@
 {%- set lh = frappe.get_doc("Letter Head", lh_name) if lh_name and frappe.db.exists("Letter Head", lh_name) else None -%}
 {%- set use_lh = lh and not (no_letterhead is defined and no_letterhead) -%}
 <style>
+  td.desc p { margin: 0 0 2px 0; } td.desc ul { margin: 0 0 3px 0; padding-left: 16px; } td.desc li { margin: 0; }
   .q { font-family: "Inter", "Helvetica Neue", Arial, sans-serif; font-size: 9pt; color: #1d1d1f; }
   .q table { width: 100%; border-collapse: collapse; }
   .q .title { margin: 8px 0; padding: 6px 0; text-align: center; font-size: 15pt; font-weight: 700;
@@ -58,7 +59,7 @@
     <tbody>
     {%- for row in doc.items %}
       <tr><td class="c">{{ row.idx }}</td><td class="c">{{ row.get("customer_item_code") or "" }}</td>
-        <td>{{ row.description or row.item_name }}{% if row.batch_no %}<br><small>Batch {{ row.batch_no }}</small>{% endif %}</td>
+        <td class="desc">{{ item_description(row.description, row.item_name, row.item_code) }}{% if row.batch_no %}<br><small>Batch {{ row.batch_no }}</small>{% endif %}</td>
         <td class="c">{{ "%g"|format(row.qty) }}</td><td class="c">{{ row.uom }}</td><td></td></tr>
     {%- endfor %}
     </tbody>

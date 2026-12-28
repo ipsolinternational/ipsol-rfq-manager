@@ -349,3 +349,15 @@ def description_chunks(description, item_name=None):
     if item_name and (description or "").strip() == item_name.strip():
         return [[]]
     return chunks(description)
+
+
+def readable_chunks(description, item_name=None):
+    """Jinja: the description in the readable style, in printable blocks."""
+    from ipsol_comms.services.print_utils import readable_chunks as chunks
+    return chunks(description, item_name)
+
+
+def item_description(description, item_name=None, item_code=None):
+    """Jinja: item name in bold + the readable description."""
+    from ipsol_comms.services.print_utils import named_description
+    return named_description(description, item_name, item_code)
