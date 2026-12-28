@@ -1,0 +1,82 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Costing Offer",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 22:30:00.000000",
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "supplier",
+   "label": "Supplier Name",
+   "fieldtype": "Link",
+   "options": "Supplier",
+   "in_list_view": 1,
+   "columns": 3
+  },
+  {
+   "fieldname": "supplier_quotation",
+   "label": "Supplier Quotation",
+   "fieldtype": "Link",
+   "options": "Supplier Quotation",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "incoterm",
+   "label": "Supplier Quoted Incoterm",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "total_price",
+   "label": "Total Price",
+   "fieldtype": "Float",
+   "precision": "2",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "total_in_quote_currency",
+   "label": "Total in Quotation Currency",
+   "fieldtype": "Float",
+   "precision": "2",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "lead_time",
+   "label": "Lead Time",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "items_quoted",
+   "label": "Items Quoted",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "valid_till",
+   "label": "Valid Till",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "used",
+   "label": "Used in Costing",
+   "fieldtype": "Check",
+   "read_only": 1
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL LC Document",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 23:10:00.000000",
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "document",
+   "label": "Document",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 4
+  },
+  {
+   "fieldname": "originals",
+   "label": "Originals",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "copies",
+   "label": "Copies",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "notes",
+   "label": "Notes",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 4
+  }
+ ]
+}

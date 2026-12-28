@@ -1,0 +1,75 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Email Backfill",
+ "module": "IPSOL Comms",
+ "engine": "InnoDB",
+ "autoname": "field:run_name",
+ "field_order": [
+  "run_name",
+  "status",
+  "snapshot_time",
+  "pass_number",
+  "cursor_name",
+  "scanned",
+  "links_added",
+  "error_message"
+ ],
+ "fields": [
+  {
+   "fieldname": "run_name",
+   "label": "Run",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "snapshot_time",
+   "label": "Emails created through",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "pass_number",
+   "label": "Pass",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cursor_name",
+   "label": "Last Communication scanned",
+   "fieldtype": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "scanned",
+   "label": "Emails scanned this pass",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "links_added",
+   "label": "New associations this pass",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error_message",
+   "label": "Last error",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1
+  }
+ ]
+}

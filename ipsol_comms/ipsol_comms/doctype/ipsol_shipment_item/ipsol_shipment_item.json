@@ -1,0 +1,110 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Shipment Item",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 23:45:00.000000",
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "label": "Item",
+   "fieldtype": "Link",
+   "options": "Item",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "customer_item_code",
+   "label": "Mat. Code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "qty",
+   "label": "Qty",
+   "fieldtype": "Float",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "uom",
+   "label": "UOM",
+   "fieldtype": "Link",
+   "options": "UOM",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "hs_code",
+   "label": "HS Code",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "country_of_origin",
+   "label": "Origin",
+   "fieldtype": "Link",
+   "options": "Country",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "heat_no",
+   "label": "Heat No.",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "package_nos",
+   "label": "Package No(s).",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "net_weight",
+   "label": "Net Weight (kg)",
+   "fieldtype": "Float",
+   "precision": "2"
+  },
+  {
+   "fieldname": "gross_weight",
+   "label": "Gross Weight (kg)",
+   "fieldtype": "Float",
+   "precision": "2"
+  },
+  {
+   "fieldname": "rate",
+   "label": "Unit Price",
+   "fieldtype": "Float",
+   "precision": "2"
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount",
+   "fieldtype": "Float",
+   "precision": "2",
+   "read_only": 1
+  },
+  {
+   "fieldname": "sales_order_item",
+   "label": "Sales Order Item",
+   "fieldtype": "Data",
+   "hidden": 1,
+   "read_only": 1
+  }
+ ]
+}

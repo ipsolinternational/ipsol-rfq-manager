@@ -1,0 +1,183 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Costing Line",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-09 01:30:00.000000",
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "item_code",
+   "label": "Item",
+   "fieldtype": "Link",
+   "options": "Item",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "description",
+   "label": "Description",
+   "fieldtype": "Small Text",
+   "fetch_from": "item_code.description",
+   "fetch_if_empty": 1
+  },
+  {
+   "fieldname": "customer_item_code",
+   "label": "Customer Mat. Code",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "qty",
+   "label": "Qty",
+   "fieldtype": "Float",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1,
+   "default": "1"
+  },
+  {
+   "fieldname": "uom",
+   "label": "UOM",
+   "fieldtype": "Link",
+   "options": "UOM",
+   "fetch_from": "item_code.stock_uom",
+   "fetch_if_empty": 1
+  },
+  {
+   "fieldname": "delivery",
+   "label": "Delivery",
+   "fieldtype": "Data",
+   "description": "e.g. 8 weeks"
+  },
+  {
+   "fieldname": "col_1",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "supplier",
+   "label": "Supplier",
+   "fieldtype": "Link",
+   "options": "Supplier",
+   "in_list_view": 1,
+   "columns": 2
+  },
+  {
+   "fieldname": "supplier_quotation",
+   "label": "Supplier Quotation",
+   "fieldtype": "Link",
+   "options": "Supplier Quotation"
+  },
+  {
+   "fieldname": "supplier_incoterm",
+   "label": "Supplier Incoterm",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "supplier_currency",
+   "label": "Supplier Currency",
+   "fieldtype": "Link",
+   "options": "Currency"
+  },
+  {
+   "fieldname": "supplier_rate",
+   "label": "Supplier Unit Price",
+   "fieldtype": "Float",
+   "precision": "4"
+  },
+  {
+   "fieldname": "supplier_amount",
+   "label": "Supplier Total",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "exchange_rate",
+   "label": "Exchange Rate",
+   "fieldtype": "Float",
+   "precision": "6",
+   "description": "1 supplier currency = ? quotation currency"
+  },
+  {
+   "fieldname": "col_2",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "cost_amount",
+   "label": "Cost",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "extra_cost",
+   "label": "Extra Costs Share",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "landed_cost",
+   "label": "Landed Cost",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "margin_percent",
+   "label": "Own Margin %",
+   "fieldtype": "Percent",
+   "in_list_view": 0,
+   "columns": 1,
+   "description": "Leave 0 to use the sheet's Margin % on Cost."
+  },
+  {
+   "fieldname": "applied_margin",
+   "label": "Margin %",
+   "fieldtype": "Percent",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "selling_rate",
+   "label": "Selling Unit Price",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "selling_amount",
+   "label": "Selling Total",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "margin_amount",
+   "label": "Margin",
+   "fieldtype": "Float",
+   "read_only": 1,
+   "precision": "2"
+  },
+  {
+   "fieldname": "margin_flag",
+   "label": "Margin Check",
+   "fieldtype": "Data",
+   "read_only": 1
+  }
+ ]
+}

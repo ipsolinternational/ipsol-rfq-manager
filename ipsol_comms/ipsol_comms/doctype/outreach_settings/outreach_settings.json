@@ -1,0 +1,200 @@
+{
+ "doctype": "DocType",
+ "name": "Outreach Settings",
+ "module": "IPSOL Comms",
+ "issingle": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-09 15:30:00.000000",
+ "track_changes": 1,
+ "fields": [
+  {
+   "fieldname": "sending_section",
+   "fieldtype": "Section Break",
+   "label": "Automatic emails"
+  },
+  {
+   "fieldname": "enabled",
+   "label": "Send automatic emails",
+   "fieldtype": "Check",
+   "default": "0",
+   "description": "Leave off until the contacts and email templates are ready. When on, the queue sends introduction and visit emails within the limits below."
+  },
+  {
+   "fieldname": "email_account",
+   "label": "Marketing email address",
+   "fieldtype": "Link",
+   "options": "Email Account",
+   "reqd": 1,
+   "default": "Ahmad Ali Khan",
+   "description": "All outreach emails go from this mailbox; its signature is added to every email."
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1,
+   "default": "IPSOL INTERNATIONAL (PRIVATE) LIMITED"
+  },
+  {
+   "fieldname": "daily_limit",
+   "label": "Emails per day",
+   "fieldtype": "Int",
+   "default": "100",
+   "reqd": 1,
+   "description": "Introduction and visit emails together. Spread evenly through the sending hours."
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "visit_after_days",
+   "label": "Visit email after (days)",
+   "fieldtype": "Int",
+   "default": "3",
+   "reqd": 1
+  },
+  {
+   "fieldname": "call_after_days",
+   "label": "Call after visit email (days)",
+   "fieldtype": "Int",
+   "default": "2",
+   "reqd": 1
+  },
+  {
+   "fieldname": "start_hour",
+   "label": "Send from (hour, 24h)",
+   "fieldtype": "Int",
+   "default": "9"
+  },
+  {
+   "fieldname": "end_hour",
+   "label": "Send until (hour, 24h)",
+   "fieldtype": "Int",
+   "default": "17"
+  },
+  {
+   "fieldname": "send_on_saturday",
+   "label": "Send on Saturday",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "templates_section",
+   "fieldtype": "Section Break",
+   "label": "Email templates"
+  },
+  {
+   "fieldname": "intro_template",
+   "label": "Introduction email",
+   "fieldtype": "Link",
+   "options": "Email Template",
+   "reqd": 1,
+   "default": "IPSOL Outreach - Introduction"
+  },
+  {
+   "fieldname": "visit_template",
+   "label": "Visit request email",
+   "fieldtype": "Link",
+   "options": "Email Template",
+   "reqd": 1,
+   "default": "IPSOL Outreach - Visit Request"
+  },
+  {
+   "fieldname": "profile_template",
+   "label": "Company profile email",
+   "fieldtype": "Link",
+   "options": "Email Template",
+   "reqd": 1,
+   "default": "IPSOL Outreach - Company Profile"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "profile_file",
+   "label": "Company profile (PDF)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "line_card_file",
+   "label": "Line card / brands (PDF)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "authorization_file",
+   "label": "Authorization letters (PDF)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "callers_section",
+   "fieldtype": "Section Break",
+   "label": "Callers"
+  },
+  {
+   "fieldname": "caller_rules",
+   "label": "Who calls whom (first matching row wins)",
+   "fieldtype": "Table",
+   "options": "IPSOL Outreach Caller Rule"
+  },
+  {
+   "fieldname": "import_section",
+   "fieldtype": "Section Break",
+   "label": "Import contacts"
+  },
+  {
+   "fieldname": "import_file",
+   "label": "Contact list (Excel or CSV)",
+   "fieldtype": "Attach",
+   "description": "Columns: Company, Contact name, Designation, Role (Decision maker / Procurement / Technical), Email, Mobile, City."
+  },
+  {
+   "fieldname": "last_import_result",
+   "label": "Last import",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "field_order": [
+  "sending_section",
+  "enabled",
+  "email_account",
+  "company",
+  "daily_limit",
+  "cb1",
+  "visit_after_days",
+  "call_after_days",
+  "start_hour",
+  "end_hour",
+  "send_on_saturday",
+  "templates_section",
+  "intro_template",
+  "visit_template",
+  "profile_template",
+  "cb2",
+  "profile_file",
+  "line_card_file",
+  "authorization_file",
+  "callers_section",
+  "caller_rules",
+  "import_section",
+  "import_file",
+  "last_import_result"
+ ]
+}

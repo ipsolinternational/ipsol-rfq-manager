@@ -1,0 +1,213 @@
+{
+ "doctype": "DocType",
+ "name": "Quick Payment",
+ "module": "IPSOL Comms",
+ "is_submittable": 1,
+ "naming_rule": "Expression",
+ "autoname": "format:QP-{YYYY}-{#####}",
+ "title_field": "party",
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-09 01:00:00.000000",
+ "sort_field": "posting_date",
+ "sort_order": "DESC",
+ "search_fields": "party,against_name,reference_no",
+ "fields": [
+  {
+   "fieldname": "payment_type",
+   "label": "Payment",
+   "fieldtype": "Select",
+   "options": "Receive from Customer\nPay Supplier",
+   "reqd": 1,
+   "default": "Receive from Customer",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "posting_date",
+   "label": "Date",
+   "fieldtype": "Date",
+   "reqd": 1,
+   "default": "Today",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "against_doctype",
+   "label": "Against",
+   "fieldtype": "Select",
+   "options": "Sales Order\nSales Invoice\nPurchase Order\nPurchase Invoice",
+   "reqd": 1,
+   "default": "Sales Invoice"
+  },
+  {
+   "fieldname": "against_name",
+   "label": "Order / Invoice No.",
+   "fieldtype": "Dynamic Link",
+   "options": "against_doctype",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "col1",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "party",
+   "label": "Customer / Supplier",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "read_only": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "trade_file",
+   "label": "Case No.",
+   "fieldtype": "Link",
+   "options": "Trade File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "outstanding",
+   "label": "Outstanding",
+   "fieldtype": "Currency",
+   "options": "party_currency",
+   "read_only": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "party_currency",
+   "label": "Order Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "money_section",
+   "label": "Money",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "bank_account",
+   "label": "Received In / Paid From (Bank or Cash)",
+   "fieldtype": "Link",
+   "options": "Account",
+   "reqd": 1
+  },
+  {
+   "fieldname": "account_currency",
+   "label": "Bank Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "amount",
+   "label": "Amount",
+   "fieldtype": "Currency",
+   "options": "account_currency",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "As it arrived in / left the bank."
+  },
+  {
+   "fieldname": "bank_charges",
+   "label": "Bank Charges Deducted",
+   "fieldtype": "Currency",
+   "options": "account_currency",
+   "depends_on": "eval:doc.payment_type=='Receive from Customer'",
+   "description": "Only if the bank deducted charges from this receipt."
+  },
+  {
+   "fieldname": "col2",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reference_no",
+   "label": "TT / MT103 / Cheque No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "reference_date",
+   "label": "Reference Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "proof",
+   "label": "Bank Advice (file)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "payment_entry",
+   "label": "Payment Entry",
+   "fieldtype": "Link",
+   "options": "Payment Entry",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "label": "Amended From",
+   "fieldtype": "Link",
+   "options": "Quick Payment",
+   "read_only": 1,
+   "no_copy": 1,
+   "print_hide": 1
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "delete": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 1,
+   "amend": 1,
+   "delete": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "submit": 1,
+   "cancel": 0,
+   "amend": 1,
+   "delete": 0,
+   "report": 1,
+   "print": 1,
+   "export": 1
+  }
+ ]
+}

@@ -1,0 +1,23 @@
+{
+ "name": "Marketing Bulletin Customer",
+ "istable": 1,
+ "editable_grid": 1,
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "reqd": 1,
+   "in_list_view": 1
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "engine": "InnoDB",
+ "modified": "2026-12-15 00:30:00.000000",
+ "field_order": [
+  "customer"
+ ]
+}

@@ -1,0 +1,18 @@
+{
+ "doctype": "Report",
+ "name": "Outreach Progress",
+ "report_name": "Outreach Progress",
+ "ref_doctype": "Outreach Account",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "module": "IPSOL Comms",
+ "disabled": 0,
+ "prepared_report": 0,
+ "add_total_row": 1,
+ "modified": "2026-12-09 15:30:00.000000",
+ "roles": [
+  {"role": "System Manager"},
+  {"role": "Sales Manager"},
+  {"role": "Sales User"}
+ ]
+}

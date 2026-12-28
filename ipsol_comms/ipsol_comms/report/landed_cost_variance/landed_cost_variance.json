@@ -1,0 +1,18 @@
+{
+ "doctype": "Report",
+ "name": "Landed Cost Variance",
+ "report_name": "Landed Cost Variance",
+ "ref_doctype": "Landed Cost Sheet",
+ "report_type": "Script Report",
+ "is_standard": "Yes",
+ "module": "IPSOL Comms",
+ "disabled": 0,
+ "prepared_report": 0,
+ "add_total_row": 1,
+ "modified": "2026-12-10 15:00:00.000000",
+ "roles": [
+  {"role": "System Manager"},
+  {"role": "Accounts Manager"},
+  {"role": "Sales Manager"}
+ ]
+}

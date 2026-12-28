@@ -1,0 +1,81 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Shipment Package",
+ "module": "IPSOL Comms",
+ "istable": 1,
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-08 23:45:00.000000",
+ "permissions": [],
+ "fields": [
+  {
+   "fieldname": "package_no",
+   "label": "Package No.",
+   "fieldtype": "Data",
+   "reqd": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "packing_type",
+   "label": "Type",
+   "fieldtype": "Select",
+   "options": "Wooden Box\nWooden Pallet\nCarton\nCrate\nBundle\nDrum\nBag\nLoose",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "length_cm",
+   "label": "L (cm)",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "width_cm",
+   "label": "W (cm)",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "height_cm",
+   "label": "H (cm)",
+   "fieldtype": "Float",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "cbm",
+   "label": "m\u00b3",
+   "fieldtype": "Float",
+   "precision": "3",
+   "read_only": 1,
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "net_weight",
+   "label": "Net (kg)",
+   "fieldtype": "Float",
+   "precision": "2",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "gross_weight",
+   "label": "Gross (kg)",
+   "fieldtype": "Float",
+   "precision": "2",
+   "in_list_view": 1,
+   "columns": 1
+  },
+  {
+   "fieldname": "contents",
+   "label": "Contents",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "columns": 2
+  }
+ ]
+}

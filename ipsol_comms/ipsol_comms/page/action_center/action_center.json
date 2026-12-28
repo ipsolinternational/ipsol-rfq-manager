@@ -1,0 +1,36 @@
+{
+ "doctype": "Page",
+ "name": "action-center",
+ "page_name": "action-center",
+ "title": "Action Center",
+ "module": "IPSOL Comms",
+ "standard": "Yes",
+ "system_page": 0,
+ "modified": "2026-12-09 01:10:00.000000",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Sales Manager"
+  },
+  {
+   "role": "Sales User"
+  },
+  {
+   "role": "Purchase Manager"
+  },
+  {
+   "role": "Purchase User"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Quotation Approver"
+  }
+ ]
+}

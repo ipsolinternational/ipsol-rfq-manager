@@ -1,0 +1,369 @@
+{
+ "doctype": "DocType",
+ "name": "Indent Order",
+ "module": "IPSOL Comms",
+ "naming_rule": "By script",
+ "autoname": "",
+ "title_field": "customer_name",
+ "track_changes": 1,
+ "engine": "InnoDB",
+ "modified": "2026-12-23 01:40:00.000000",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "search_fields": "customer,principal,customer_po_no",
+ "fields": [
+  {
+   "fieldname": "opportunity",
+   "label": "Opportunity",
+   "fieldtype": "Link",
+   "options": "Opportunity",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "trade_file",
+   "label": "Case No.",
+   "fieldtype": "Link",
+   "options": "Trade File",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company",
+   "label": "Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Order Placed with Principal\nShipped by Principal\nCustomer Paid Principal\nCommission Invoiced\nCommission Received\nCancelled",
+   "default": "Order Placed with Principal",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "col1",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "customer",
+   "label": "Customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "reqd": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "label": "Customer Name",
+   "fieldtype": "Data",
+   "fetch_from": "customer.customer_name",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "principal",
+   "label": "Principal (Supplier)",
+   "fieldtype": "Link",
+   "options": "Supplier",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "order_section",
+   "label": "Order",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "customer_po_no",
+   "label": "Customer PO No.",
+   "fieldtype": "Data",
+   "reqd": 1
+  },
+  {
+   "fieldname": "customer_po_date",
+   "label": "Customer PO Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "customer_po_file",
+   "label": "Customer PO (file)",
+   "fieldtype": "Attach"
+  },
+  {
+   "fieldname": "principal_order_ref",
+   "label": "Principal's Order Confirmation No.",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "col2",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "currency",
+   "label": "Currency",
+   "fieldtype": "Link",
+   "options": "Currency",
+   "reqd": 1,
+   "default": "USD"
+  },
+  {
+   "fieldname": "order_value",
+   "label": "Order Value",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "commission_basis",
+   "label": "Commission Basis",
+   "fieldtype": "Select",
+   "options": "Percentage\nFixed Amount",
+   "default": "Percentage"
+  },
+  {
+   "fieldname": "commission_percent",
+   "label": "Commission %",
+   "fieldtype": "Percent",
+   "depends_on": "eval:doc.commission_basis=='Percentage'"
+  },
+  {
+   "fieldname": "commission_amount",
+   "label": "Commission Amount",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "in_list_view": 1,
+   "read_only_depends_on": "eval:doc.commission_basis=='Percentage'"
+  },
+  {
+   "fieldname": "payment_section",
+   "label": "Payment Terms",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "customer_payment_method",
+   "label": "Customer pays Principal by",
+   "fieldtype": "Select",
+   "options": "\n100% Advance (TT)\n100% Advance at Material Readiness\nAdvance + Balance before Shipment\nCAD (D/P at Sight)\nLC at Sight\nLC Usance\n30 Days Net\nOpen Account\nPartial Advance + Balance against Copy Documents\nTT against Copy Documents\nD/A (Documents against Acceptance)\nAdvance + LC\n60 Days Net\n90 Days Net\nBank Guarantee / SBLC\nCheque / Pay Order\nCash\nOther (see terms)"
+  },
+  {
+   "fieldname": "customer_payment_ref",
+   "label": "LC / Bank / TT Reference",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "col_pay",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "commission_payment_method",
+   "label": "Principal pays Commission by",
+   "fieldtype": "Select",
+   "options": "\nTT to our account\nDeducted from principal's invoice (net)\nAfter customer payment (TT)\nCheque / Pay Order\nCredit Note / Offset\nOther"
+  },
+  {
+   "fieldname": "commission_due_days",
+   "label": "Commission due (days after customer payment)",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "tax_section",
+   "label": "Commission Taxes",
+   "fieldtype": "Section Break",
+   "collapsible": 0
+  },
+  {
+   "fieldname": "tax_template",
+   "label": "Sales Tax / VAT Template",
+   "fieldtype": "Link",
+   "options": "Sales Taxes and Charges Template",
+   "description": "Filled from the company and the principal's country; change it if your accountant advises otherwise."
+  },
+  {
+   "fieldname": "sales_tax_rate",
+   "label": "Sales Tax / VAT %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "tax_inclusive",
+   "label": "Commission already includes the tax",
+   "fieldtype": "Check",
+   "description": "Tick when the principal pays the agreed amount only (no tax on top)."
+  },
+  {
+   "fieldname": "col_tax",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "income_tax_basis",
+   "label": "Income Tax on Receipt",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "income_tax_rate",
+   "label": "Income Tax %",
+   "fieldtype": "Percent"
+  },
+  {
+   "fieldname": "col_tax2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "invoice_total",
+   "label": "Commission Invoice Total",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "est_sales_tax",
+   "label": "Sales Tax / VAT",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "est_income_tax",
+   "label": "Income Tax Withheld",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "net_commission",
+   "label": "Net Commission (after taxes)",
+   "fieldtype": "Currency",
+   "options": "currency",
+   "read_only": 1
+  },
+  {
+   "fieldname": "payment_entry",
+   "label": "Commission Receipt",
+   "fieldtype": "Link",
+   "options": "Payment Entry",
+   "read_only": 1
+  },
+  {
+   "fieldname": "progress_section",
+   "label": "Progress",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "shipped_on",
+   "label": "Shipped by Principal On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "expected_payment_date",
+   "label": "Customer Payment Expected",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "col3",
+   "label": "",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "customer_paid_on",
+   "label": "Customer Paid Principal On",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "customer_paid_amount",
+   "label": "Amount Paid by Customer",
+   "fieldtype": "Currency",
+   "options": "currency"
+  },
+  {
+   "fieldname": "sales_invoice",
+   "label": "Commission Invoice",
+   "fieldtype": "Link",
+   "options": "Sales Invoice",
+   "read_only": 1,
+   "no_copy": 1
+  },
+  {
+   "fieldname": "remarks",
+   "label": "Remarks",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "custom_customer_conversation",
+   "label": "Customer Conversation",
+   "fieldtype": "Tab Break"
+  },
+  {
+   "fieldname": "custom_customer_email_threads",
+   "label": "Customer Email Threads",
+   "fieldtype": "HTML"
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Accounts User",
+   "read": 1,
+   "write": 0,
+   "create": 0,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  },
+  {
+   "role": "Quotation Approver",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1
+  }
+ ]
+}

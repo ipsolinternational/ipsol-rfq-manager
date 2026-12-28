@@ -1,0 +1,68 @@
+{
+ "doctype": "DocType",
+ "name": "IPSOL Comms Settings",
+ "module": "IPSOL Comms",
+ "custom": 0,
+ "is_submittable": 0,
+ "editable_grid": 1,
+ "istable": 0,
+ "issingle": 1,
+ "engine": "InnoDB",
+ "fields": [
+  {
+   "fieldname": "dispatch_enabled",
+   "label": "Enable Controlled Sending",
+   "fieldtype": "Check",
+   "description": "Master switch: when off, emails written in the app wait in the queue and nothing is sent."
+  },
+  {
+   "fieldname": "rfq_hourly_limit",
+   "label": "RFQ Emails Per Domain Per Hour",
+   "fieldtype": "Int",
+   "description": "RFQ invitations and reminders, counted per recipient, separately for each sending domain (ipsol-intl.com, ngt-fzco.ae). Default 120."
+  },
+  {
+   "fieldname": "domain_hourly_limit",
+   "label": "Normal Emails Per Domain Per Hour",
+   "fieldtype": "Int",
+   "description": "Replies, forwards and new emails to customers and suppliers, counted per recipient, separately for each sending domain. Default 60."
+  },
+  {
+   "fieldname": "reminders_enabled",
+   "label": "Enable Zero-Reply Reminders",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "first_reminder_days",
+   "label": "First Reminder Days From Initial SMTP Send",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "second_reminder_days",
+   "label": "Second Reminder Days From Initial SMTP Send",
+   "fieldtype": "Int"
+  },
+  {
+   "fieldname": "internal_email_domains",
+   "label": "Extra Internal Email Domains or Addresses",
+   "fieldtype": "Small Text",
+   "description": "One per line, for example sister-company.com or a staff member's other address. ipsol-intl.com, ngt-fzco.ae and every active ERPNext staff user are always internal."
+  },
+  {
+   "fieldname": "share_conversations_across_companies",
+   "label": "Share Email Conversations Between Companies",
+   "fieldtype": "Check",
+   "default": "1",
+   "description": "On: emails from any company's mailboxes (for example IPSOL and its trading arm Nikeon) can be linked, opened and answered on either company's Opportunities and RFQs. Off: each mailbox only serves its own company."
+  }
+ ],
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1
+  }
+ ],
+ "modified": "2026-12-08 19:30:00.000000"
+}

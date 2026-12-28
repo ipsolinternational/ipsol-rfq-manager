@@ -1,0 +1,386 @@
+{
+ "name": "Customer Visit",
+ "autoname": "format:VIS-{YYYY}-{#####}",
+ "naming_rule": "Expression",
+ "title_field": "organization_name",
+ "show_title_field_in_link": 1,
+ "track_changes": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "email_append_to": 0,
+ "search_fields": "organization_name,status,visit_date",
+ "permissions": [
+  {
+   "role": "System Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales Manager",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1
+  },
+  {
+   "role": "Sales User",
+   "read": 1,
+   "write": 1,
+   "create": 1,
+   "delete": 0,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1
+  }
+ ],
+ "fields": [
+  {
+   "fieldname": "campaign",
+   "label": "Campaign",
+   "fieldtype": "Link",
+   "options": "Marketing Campaign",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "visit_date",
+   "label": "Visit Date",
+   "fieldtype": "Date",
+   "default": "Today",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "meeting_type",
+   "label": "Meeting",
+   "fieldtype": "Select",
+   "options": "Office Visit\nPlant / Site Visit\nCall\nVideo Call",
+   "default": "Office Visit"
+  },
+  {
+   "fieldname": "company",
+   "label": "Our Company",
+   "fieldtype": "Link",
+   "options": "Company",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "customer",
+   "label": "Existing Customer",
+   "fieldtype": "Link",
+   "options": "Customer",
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "prospect_name",
+   "label": "New Prospect (company name)",
+   "fieldtype": "Data",
+   "depends_on": "eval:!doc.customer",
+   "description": "Leave Existing Customer empty for a new company"
+  },
+  {
+   "fieldname": "organization_name",
+   "label": "Company Visited",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "in_list_view": 1,
+   "bold": 1
+  },
+  {
+   "fieldname": "customer_type",
+   "label": "Customer Type",
+   "fieldtype": "Select",
+   "options": "End User\nEPC\nTrader\nOther",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "From the customer group; set it yourself for a new prospect"
+  },
+  {
+   "fieldname": "location",
+   "label": "Location / City",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "status",
+   "label": "Status",
+   "fieldtype": "Select",
+   "options": "Draft Report\nEmail Ready\nFollowing Up\nReplied\nInquiry Received\nFollow-ups Done\nStopped",
+   "default": "Draft Report",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "profile_book_given",
+   "label": "Company Profile Book Handed Over",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "next_action",
+   "label": "Next Action",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "next_action_on",
+   "label": "Next Action Date",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "persons_section",
+   "label": "Key Persons Met",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "persons",
+   "label": "Key Persons",
+   "fieldtype": "Table",
+   "options": "Customer Visit Person",
+   "reqd": 1
+  },
+  {
+   "fieldname": "discussion_section",
+   "label": "Today's Discussion",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "discussion",
+   "label": "Discussion Points",
+   "fieldtype": "Text Editor",
+   "reqd": 1
+  },
+  {
+   "fieldname": "cb3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "interests",
+   "label": "Products / Equipment of Interest",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "requirements",
+   "label": "Requirements Mentioned (to quote)",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "epc_section",
+   "label": "EPC - Upcoming Projects",
+   "fieldtype": "Section Break",
+   "depends_on": "eval:doc.customer_type=='EPC'",
+   "description": "Projects they are bidding or executing where we can supply"
+  },
+  {
+   "fieldname": "projects",
+   "label": "Projects",
+   "fieldtype": "Table",
+   "options": "Customer Visit Project"
+  },
+  {
+   "fieldname": "vendor_enlistment",
+   "label": "Vendor Enlistment / AVL Status",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "end_user_section",
+   "label": "End User - Plant Operations",
+   "fieldtype": "Section Break",
+   "depends_on": "eval:doc.customer_type!='EPC'"
+  },
+  {
+   "fieldname": "next_shutdown",
+   "label": "Next Shutdown / Turnaround",
+   "fieldtype": "Date"
+  },
+  {
+   "fieldname": "critical_spares",
+   "label": "Critical Spares / Consumables Discussed",
+   "fieldtype": "Small Text"
+  },
+  {
+   "fieldname": "cb4",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "rate_contract",
+   "label": "Rate Contract / Annual Agreement Possible",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "vendor_registered",
+   "label": "We Are a Registered Vendor",
+   "fieldtype": "Check"
+  },
+  {
+   "fieldname": "email_section",
+   "label": "Thank-you Email (sent from your mailbox after you approve)",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "email_subject",
+   "label": "Subject",
+   "fieldtype": "Data"
+  },
+  {
+   "fieldname": "email_body",
+   "label": "Email",
+   "fieldtype": "Text Editor"
+  },
+  {
+   "fieldname": "attach_profile",
+   "label": "Attach Company Profile & Line Card",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "cb5",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "email_sent_on",
+   "label": "Sent On",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "email_to",
+   "label": "Sent To",
+   "fieldtype": "Small Text",
+   "read_only": 1
+  },
+  {
+   "fieldname": "email_communication",
+   "label": "Email (Communication)",
+   "fieldtype": "Data",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "follow_up_section",
+   "label": "Automatic Follow-ups",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "follow_ups_enabled",
+   "label": "Send Automatic Follow-ups",
+   "fieldtype": "Check",
+   "default": "1"
+  },
+  {
+   "fieldname": "follow_ups_sent",
+   "label": "Follow-ups Sent",
+   "fieldtype": "Int",
+   "read_only": 1
+  },
+  {
+   "fieldname": "next_follow_up_on",
+   "label": "Next Follow-up",
+   "fieldtype": "Date",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "cb6",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "last_follow_up_on",
+   "label": "Last Follow-up",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "response_on",
+   "label": "Response Received On",
+   "fieldtype": "Datetime",
+   "read_only": 1
+  },
+  {
+   "fieldname": "opportunity",
+   "label": "Inquiry (Opportunity)",
+   "fieldtype": "Link",
+   "options": "Opportunity"
+  },
+  {
+   "fieldname": "stop_reason",
+   "label": "Follow-ups Stopped Because",
+   "fieldtype": "Data",
+   "read_only": 1
+  }
+ ],
+ "doctype": "DocType",
+ "module": "IPSOL Comms",
+ "engine": "InnoDB",
+ "modified": "2026-12-15 00:30:00.000000",
+ "field_order": [
+  "campaign",
+  "visit_date",
+  "meeting_type",
+  "company",
+  "cb1",
+  "customer",
+  "prospect_name",
+  "organization_name",
+  "customer_type",
+  "location",
+  "cb2",
+  "status",
+  "profile_book_given",
+  "next_action",
+  "next_action_on",
+  "persons_section",
+  "persons",
+  "discussion_section",
+  "discussion",
+  "cb3",
+  "interests",
+  "requirements",
+  "epc_section",
+  "projects",
+  "vendor_enlistment",
+  "end_user_section",
+  "next_shutdown",
+  "critical_spares",
+  "cb4",
+  "rate_contract",
+  "vendor_registered",
+  "email_section",
+  "email_subject",
+  "email_body",
+  "attach_profile",
+  "cb5",
+  "email_sent_on",
+  "email_to",
+  "email_communication",
+  "follow_up_section",
+  "follow_ups_enabled",
+  "follow_ups_sent",
+  "next_follow_up_on",
+  "cb6",
+  "last_follow_up_on",
+  "response_on",
+  "opportunity",
+  "stop_reason"
+ ]
+}
