@@ -585,13 +585,16 @@ def dispatch_summary(rfq):
 def complete_email(body_html, sender, reply_to=None):
     """Add the sending mailbox's signature when the body has none, and quote the email
     being answered (which itself holds the earlier thread) when the reply has no quote."""
-    from ipsol_comms.services.policy import has_quoted_thread, has_signature
+    from ipsol_comms.services.policy import add_signature, carries_signature, has_quoted_thread
 
     body = body_html or ""
-    if not has_signature(body):
-        signature = frappe.db.get_value("Email Account", {"email_id": (sender or "").strip()}, "signature")
-        if signature:
-            body += "<p><br></p>" + signature
+    # The saved mailbox signature is added exactly as saved (HTML, design, colours) unless
+    # the new text already carries it - or the sender's own saved user signature, picked in
+    # the reply window. A plain "Best regards," is not a signature and no longer blocks it.
+    signature = frappe.db.get_value("Email Account", {"email_id": (sender or "").strip()}, "signature")
+    user_signature = frappe.db.get_value("User", frappe.session.user, "email_signature") or ""
+    if signature and not (user_signature and carries_signature(body, user_signature)):
+        body = add_signature(body, signature)
     if reply_to and not has_quoted_thread(body) and frappe.db.exists("Communication", reply_to):
         c = frappe.db.get_value("Communication", reply_to,
             ["sender", "sender_full_name", "recipients", "cc", "subject", "communication_date", "content"], as_dict=True)

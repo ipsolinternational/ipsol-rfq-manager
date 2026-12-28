@@ -90,6 +90,71 @@ def has_signature(html):
                                    "thanks and regards"))
 
 
+_SIGNOFF = r"(?:best|kind|warm|warmest)?\s*regards|thanks\s*(?:&amp;|&|and)\s*regards|sincerely|yours\s+(?:sincerely|faithfully|truly)"
+
+
+def _norm_text(html):
+    import html as _html
+    import re as _re
+    text = _re.sub(r"<(script|style)\b.*?</\1>", " ", html or "", flags=_re.S | _re.I)
+    text = _html.unescape(_re.sub(r"<[^>]+>", " ", text))
+    text = text.replace("\u2013", "-").replace("\u2014", "-").replace("\xa0", " ")
+    return _re.sub(r"\s+", " ", text).strip().lower()
+
+
+def split_quoted(html):
+    """Pure: (new part, quoted earlier thread) of an email body. The thread starts at the
+    first quote marker; earlier signatures inside it must never count as this email's."""
+    import re as _re
+    body = html or ""
+    low = body.lower()
+    marks = [low.find(m) for m in ('class="ipsol-quoted-thread"', "class='ipsol-quoted-thread'", "<blockquote",
+                                   'class="gmail_quote', "-----original message")]
+    marks = [m for m in marks if m >= 0]
+    if not marks:
+        return body, ""
+    i = min(marks)
+    if low[i] != "<" and not low.startswith("-----", i):
+        i = low.rfind("<", 0, i)
+        i = max(i, 0)
+    return body[:i], body[i:]
+
+
+def signature_fingerprint(signature_html):
+    """Pure: the distinctive text of a saved signature (its opening sign-off removed)."""
+    import re as _re
+    text = _norm_text(signature_html)
+    text = _re.sub(r"^(?:" + _SIGNOFF + r")\s*[,.!]?\s*", "", text)
+    return text[:60].strip()
+
+
+def carries_signature(html, signature_html):
+    """Pure: does the new (unquoted) part of the body already hold this saved signature?"""
+    fp = signature_fingerprint(signature_html)
+    if not fp:
+        return False
+    new, _ = split_quoted(html)
+    return fp in _norm_text(new)
+
+
+def strip_trailing_signoff(html):
+    """Pure: drop a bare closing line such as <p>Best regards,</p> left at the end of the
+    new text, so the saved signature (which opens with its own sign-off) is not doubled."""
+    import re as _re
+    pattern = (r"(?:(?<=>)|^)\s*(?:<(?:p|div)[^>]*>\s*)?(?:<(?:b|strong|span)[^>]*>\s*)?(?:" + _SIGNOFF + r")\s*[,.!]?\s*"
+               r"(?:</(?:b|strong|span)>\s*)?(?:</(?:p|div)>|<br\s*/?>)?(?:\s|<p>\s*<br\s*/?>\s*</p>|<br\s*/?>)*$")
+    return _re.sub(pattern, "", html or "", flags=_re.I)
+
+
+def add_signature(html, signature_html):
+    """Pure: put the saved signature, exactly as saved (its HTML, design and colours
+    untouched), under the new text and above any quoted thread, unless it is already there."""
+    if not signature_html or carries_signature(html, signature_html):
+        return html or ""
+    new, quoted = split_quoted(html)
+    return strip_trailing_signoff(new) + "<p><br></p>" + signature_html + quoted
+
+
 def has_quoted_thread(html):
     """Pure: does a reply already include the earlier email (quoted thread)?"""
     low = (html or "").lower()
