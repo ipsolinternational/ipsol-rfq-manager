@@ -25,6 +25,7 @@ doc_events = {
     "*": {"on_trash": "ipsol_comms.services.cases.drop_history_links"},
     "Communication": {
         "after_insert": ["ipsol_comms.services.matching.capture_creation_email",
+                         "ipsol_comms.services.project_conversations.on_communication",
                          "ipsol_comms.services.outreach.on_communication",
                          "ipsol_comms.services.marketing.on_communication"],
         "on_update": "ipsol_comms.services.matching.on_communication_change"
@@ -78,6 +79,7 @@ doc_events = {
     "Payment Entry": {"on_submit": [f"{_CASE}.on_document_event", "ipsol_comms.services.payments.payment_entry_changed"],
                       "on_cancel": [f"{_CASE}.on_document_event", "ipsol_comms.services.payments.payment_entry_changed"]},
     "ToDo": {"after_insert": f"{_CASE}.on_todo_insert"},
+    "Task": {"on_update": "ipsol_comms.services.project_conversations.on_task_update"},
     "IPSOL Conversation Link": {"after_insert": f"{_CASE}.on_conversation_link"},
     "Supplier": {
         "validate": "ipsol_comms.services.suppliers.validate_supplier",
@@ -118,6 +120,8 @@ doctype_js = {
     "Delivery Note": "public/js/case_conversation.js",
     "Sales Invoice": ["public/js/case_conversation.js", "public/js/sales_invoice.js"],
     "Request for Quotation": "public/js/rfq.js",
+    "Project": "public/js/project.js",
+    "Task": "public/js/task.js",
     "Outreach Account": "public/js/outreach_account.js",
     "Outreach Settings": "public/js/outreach_settings.js",
     "IPSOL Accounting Import": "public/js/accounting_import.js",

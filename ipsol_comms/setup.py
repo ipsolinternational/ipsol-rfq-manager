@@ -83,6 +83,15 @@ FIELD_SPECS = {
         ("custom_ipsol_responded_suppliers", "Suppliers Responded", "Int", "", "custom_ipsol_supplier_total"),
         ("custom_ipsol_reply_emails", "Supplier Reply Emails", "Int", "", "custom_ipsol_responded_suppliers"),
     ],
+    "Task": [
+        ("custom_ipsol_email", "Company Email(s)", "Small Text", "", "subject"),
+        ("custom_ipsol_conv_status", "Conversation Status", "Select",
+         "Not Contacted\nAwaiting Reply\nReplied\nDocuments Requested\nRegistered\nRejected", "custom_ipsol_email"),
+    ],
+    "Project": [
+        ("custom_ipsol_conv_tab", "Company Conversations", "Tab Break", "", ""),
+        ("custom_ipsol_company_threads", "Company Conversation Tiles", "HTML", "", "custom_ipsol_conv_tab"),
+    ],
     "Communication": [
         ("company", "Company", "Link", "Company", "reference_name"),
         ("custom_deal_opportunity", "Deal Opportunity", "Link", "Opportunity", "reference_name"),
@@ -182,6 +191,8 @@ def ensure_fields():
                 data["default"] = "Unverified"
             if name == "custom_ipsol_email_health":
                 data["default"] = "Unknown"
+            if name == "custom_ipsol_conv_status":
+                data.update(default="Not Contacted", in_list_view=1, in_standard_filter=1)
             frappe.get_doc(data).insert(ignore_permissions=True)
             meta = frappe.get_meta(doctype, cached=False)
         frappe.clear_cache(doctype=doctype)

@@ -224,7 +224,8 @@
         const internalMode = section === "internal" ||
             (scope === "Opportunity" && original?.is_internal && !original?.forwarded_copy);
         const ref = scope === "Opportunity" ? frm.doc.custom_customer_rfq_number : frm.doc.custom_internal_rfq_no;
-        let to = "", cc = "", subject = original?.subject || (ref ? `RFQ # ${ref}` : `${scope} ${frm.doc.name}`);
+        let to = "", cc = "", subject = original?.subject || (scope === "Task" ? (frm.doc.subject || "")
+            : ref ? `RFQ # ${ref}` : `${scope} ${frm.doc.name}`);
         if (mode !== "new" && original) {
             const from = splitEmails(original.sender);
             const recipients = splitEmails(original.recipients);
@@ -247,7 +248,8 @@
         }
         if (mode === "new") {
             const row = (frm.doc.suppliers || []).find(r => r.supplier === supplier);
-            to = internalMode ? "" : scope === "Opportunity" ? (frm.doc.contact_email || "") : (row?.email_id || "");
+            to = internalMode ? "" : scope === "Opportunity" ? (frm.doc.contact_email || "")
+                : scope === "Task" ? (frm.doc.custom_ipsol_email || "") : (row?.email_id || "");
         }
         if (preset?.subject) subject = preset.subject;
         if (preset?.to) to = preset.to;
@@ -257,7 +259,7 @@
         const attachments = (preset?.attachments || []).map(a => a.name);
         const docName = frm.doc.name;
         const historySection = scope === "Opportunity" ? (internalMode ? "internal" : "customer")
-            : supplier ? null : "internal";
+            : scope === "Task" || supplier ? null : "internal";
 
         async function quoteMessage(row, latestOnly) {
             const source = await call("conversations.message", {doctype:scope, name:docName,
@@ -740,7 +742,8 @@
         holder.empty();
         const view = $("<div class='ipsol-split'>").appendTo(holder);
         const toolbar = $("<div class='ipsol-split-toolbar'>").appendTo(view);
-        btn(section === "internal" ? "New internal email" : supplier ? "New email to supplier" : "New email to customer",
+        btn(section === "internal" ? "New internal email" : supplier ? "New email to supplier"
+            : scope === "Task" ? "New email to company" : "New email to customer",
             () => compose(frm, scope, supplier, null, "new", section), "btn-primary btn-sm").appendTo(toolbar);
         const search = $("<input type='search' class='form-control input-sm'>")
             .attr("placeholder", __("Search sender or subject")).attr("aria-label", __("Search emails"))
@@ -812,7 +815,7 @@
         const kindOf = (m) => m.is_intake ? "intake" : m.forwarded_copy ? "extracted"
             : section === "internal" ? "internal" : (m.from_us || m.sent_or_received === "Sent") ? "sent" : "customer";
         const KIND_LABEL = {intake: "Original inquiry from sales", extracted: "Customer's original RFQ",
-            internal: "Internal", sent: "Sent by us", customer: supplier ? "From supplier" : "From customer"};
+            internal: "Internal", sent: "Sent by us", customer: supplier ? "From supplier" : scope === "Task" ? "From company" : "From customer"};
         // Today: "Today 14:20"; other days: "03-12-2026 14:20" (system date format).
         const shortDate = (v) => {
             if (!v) return "";
@@ -1673,7 +1676,7 @@
         } catch (e) { /* badge is optional */ }
     }
 
-    window.ipsolComms={actionBadge,renderOpportunityRFQs,rfqTabBadge,renderCaseConversation,sendDocument,renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
+    window.ipsolComms={splitView,shell,btn,kpi,userTime,workspaceHeading,actionBadge,renderOpportunityRFQs,rfqTabBadge,renderCaseConversation,sendDocument,renderQuotationConversation,sendOffer,sendProforma,renderCustomer,renderRFQ,dispatchMonitor,compose,dashboard,assign,changeSupplierStatus,
         classifySupplier,searchAndLink,restoreUnlinked,manualReminder,alert,call,esc,attachmentBar};
 })();
 

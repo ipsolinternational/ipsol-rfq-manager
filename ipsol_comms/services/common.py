@@ -87,7 +87,7 @@ def can_see_pricing(user=None):
 
 
 def safe_scope(doctype, name, permission="read"):
-    if doctype not in ("Opportunity", "Request for Quotation"):
+    if doctype not in ("Opportunity", "Request for Quotation", "Task"):
         frappe.throw("Unsupported conversation document", frappe.PermissionError)
     doc = frappe.get_doc(doctype, name)
     doc.check_permission(permission)

@@ -375,6 +375,11 @@ def _send_one(delivery, conf):
     elif delivery.reference_doctype == "Opportunity":
         ensure_link(name, "Opportunity", delivery.reference_name, delivery.company,
                     reason="app customer reply", state="Included", internal=False, received=False)
+    elif delivery.reference_doctype == "Task":
+        ensure_link(name, "Task", delivery.reference_name, delivery.company,
+                    reason="sent from the project", state="Included", internal=False, received=False)
+        from ipsol_comms.services.project_conversations import update_status
+        update_status(delivery.reference_name)
 
 
 def process_queue():
