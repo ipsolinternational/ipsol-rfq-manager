@@ -885,6 +885,7 @@
             if (!shown.length) $("<p class='ipsol-muted ipsol-split-empty'>").text(q ? __("No emails match your search.")
                 : section === "internal" ? __("No internal team emails yet.")
                 : supplier ? __("No emails with this supplier yet.")
+                : scope === "Purchase Order" ? __("No supplier emails on this PO yet.")
                 : __("No customer emails yet. Matching runs in the background after the Customer RFQ Number is saved."))
                 .appendTo(list);
             if (next != null && !q) list.append(more);

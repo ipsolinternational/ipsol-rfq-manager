@@ -732,6 +732,19 @@ def _chain(doctype, start_after, specs):
     return rows
 
 
+# A conversation tab goes right after the main "Details" tab: a Tab Break placed
+# first on a form would take over every detail field.
+FIRST_TAB = "__after_details__"
+
+
+def _after_details(meta, own):
+    fields = [f for f in meta.fields if f.fieldname not in own]
+    for i, f in enumerate(fields):
+        if f.fieldtype == "Tab Break" and i:
+            return fields[i - 1].fieldname
+    return fields[-1].fieldname if fields else ""
+
+
 PHASE3_FIELDS = [
     ("Sales Order", "custom_pi_no", "Proforma Invoice No.", "Data", "", "po_date",
      {"read_only": 1, "no_copy": 1, "in_standard_filter": 1, "bold": 1,
@@ -798,7 +811,7 @@ PHASE3_FIELDS = [
     ("Purchase Order", "custom_special_instructions", "Special Instructions (page 2)", "Text Editor", "",
      "custom_mode_of_shipment", {"allow_on_submit": 1}),
     # Supplier Conversation tab
-    ("Purchase Order", "custom_ipsol_po_conv_tab", "Supplier Conversation", "Tab Break", "", "", {}),
+    ("Purchase Order", "custom_ipsol_po_conv_tab", "Supplier Conversation", "Tab Break", "", FIRST_TAB, {}),
     ("Purchase Order", "custom_ipsol_po_threads", "Supplier Conversation", "HTML", "", "custom_ipsol_po_conv_tab", {}),
 ]
 
@@ -806,7 +819,7 @@ PHASE3_FIELDS = [
 CASE_CONVERSATION_DOCTYPES = ("Sales Order", "Delivery Note", "Sales Invoice")  # Letter of Credit: in its JSON
 for _dt in CASE_CONVERSATION_DOCTYPES:
     PHASE3_FIELDS += [
-        (_dt, "custom_customer_conversation", "Customer Conversation", "Tab Break", "", "", {}),
+        (_dt, "custom_customer_conversation", "Customer Conversation", "Tab Break", "", FIRST_TAB, {}),
         (_dt, "custom_customer_email_threads", "Customer Email Threads", "HTML", "", "custom_customer_conversation", {}),
     ]
 
@@ -825,6 +838,8 @@ def ensure_phase3_fields():
                 if custom:   # our own choice lists (e.g. a new payment method) stay up to date
                     frappe.db.set_value("Custom Field", custom, "options", options)
             continue
+        if after == FIRST_TAB:
+            after = _after_details(meta, {name})
         data = {"doctype": "Custom Field", "dt": doctype, "fieldname": name, "label": label,
                 "fieldtype": kind, "insert_after": after if meta.get_field(after) else ""}
         if options:
