@@ -1713,3 +1713,32 @@
     }
     $(document).on("form-refresh", (e, frm) => ipsolBulkEdit(frm));
 })();
+
+// Activity timeline off on every form: the conversation tabs already show the
+// emails, so the long Activity list under each document is hidden. The comment
+// box stays; "Show activity" opens it again (remembered per browser).
+(function () {
+    const KEY = "ipsol-show-activity";
+    const shown = () => { try { return localStorage.getItem(KEY) === "1"; } catch (e) { return false; } };
+    if (!document.getElementById("ipsol-activity-css")) {
+        $("<style id='ipsol-activity-css'>").text(
+            "body:not(.ipsol-show-activity) .form-footer .new-timeline { display: none !important; }" +
+            ".ipsol-activity-toggle { margin: 8px 0 4px; }").appendTo(document.head);
+    }
+    function apply() {
+        document.body.classList.toggle("ipsol-show-activity", shown());
+        $(".form-footer .new-timeline").each(function () {
+            const tl = $(this);
+            let b = tl.prev(".ipsol-activity-toggle");
+            if (!b.length) b = $("<button type='button' class='btn btn-default btn-xs ipsol-activity-toggle'>")
+                .insertBefore(tl).on("click", () => {
+                    try { localStorage.setItem(KEY, shown() ? "0" : "1"); } catch (e) { /* private */ }
+                    apply();
+                });
+            b.text(shown() ? __("Hide activity") : __("Show activity"));
+        });
+    }
+    $(document).on("form-refresh", () => setTimeout(apply, 300));
+    if (window.frappe?.router?.on) frappe.router.on("change", () => setTimeout(apply, 800));
+    apply();
+})();
