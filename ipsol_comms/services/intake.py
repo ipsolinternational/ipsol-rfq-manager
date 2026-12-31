@@ -22,14 +22,20 @@ def company_for_mailbox(email_account):
     return frappe.db.get_value("Email Account", email_account, "company") or None
 
 
+# Ahmad, 1-Jan-2027: local sales are very limited, so every emailed inquiry,
+# whichever mailbox it reached (IPSOL or NIKEON), is quoted by NIKEON in USD.
+INQUIRY_COMPANY = "NIKEON GENERAL TRADING - FZCO"
+INQUIRY_CURRENCY = ("USD", 3.6725)
+
+
 def set_company_from_mailbox(doc, method=None):
-    """before_insert: an emailed inquiry belongs to the company of its mailbox."""
-    company = company_for_mailbox(doc.get(RECEIVED_VIA))
-    if not company or company == doc.get("company"):
+    """before_insert: an emailed inquiry is a NIKEON case (USD)."""
+    if not doc.get(RECEIVED_VIA):
         return
-    doc.company = company
-    # The blank document also took the default company's currency (PKR).
-    currency = frappe.get_cached_value("Company", company, "default_currency")
-    if currency:
-        doc.currency = currency
-        doc.conversion_rate = 1
+    if not frappe.db.exists("Company", INQUIRY_COMPANY):
+        company = company_for_mailbox(doc.get(RECEIVED_VIA))
+        if company and company != doc.get("company"):
+            doc.company = company
+        return
+    doc.company = INQUIRY_COMPANY
+    doc.currency, doc.conversion_rate = INQUIRY_CURRENCY
