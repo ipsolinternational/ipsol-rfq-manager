@@ -44,7 +44,7 @@ def stage(hours_left):
 def countdown():
     now = now_datetime()
     cases = frappe.get_all("Opportunity", filters={"status": "Open", "custom_customer_quotation_deadline": ["is", "set"],
-                                                    "custom_customer_quotation_deadline": ["<", add_days(now, 4)]},
+                                                    "custom_customer_quotation_deadline": ["between", [add_days(now, -2), add_days(now, 4)]]},
                            fields=["name", "customer_name", "title", "custom_customer_quotation_deadline",
                                    "custom_case_status"], limit_page_length=500)
     for o in cases:
