@@ -419,11 +419,11 @@ def protect_case_fields(doc, method=None):
 # Customer documents that show their case's customer conversation. Add a
 # doctype here (and its tab in setup.CASE_CONVERSATION_DOCTYPES) to extend it.
 SEND_PRINT_FORMATS = {"Quotation": "IPSOL Quotation", "Sales Order": "IPSOL Proforma Invoice",
-                      "Shipment File": "IPSOL Packing List"}
+                      "Shipment File": "IPSOL Packing List", "Purchase Order": "IPSOL NIKEON Purchase Order"}
 SEND_TITLES = {"Quotation": "Quotation", "Sales Order": "Proforma Invoice", "Delivery Note": "Delivery Note",
                "Sales Invoice": "Invoice", "Letter of Credit": "Letter of Credit",
                "CAD Collection": "CAD Collection", "Advance Payment": "Advance Payment",
-               "Shipment File": "Packing List"}
+               "Shipment File": "Packing List", "Purchase Order": "Purchase Order"}
 
 
 @frappe.whitelist()

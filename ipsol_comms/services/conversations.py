@@ -17,8 +17,8 @@ def context(doctype, name):
     doc = safe_scope(doctype, name)
     company = doc.get("company")
     accounts = outgoing_accounts(company)
-    preferred = required_company_rfq_sender(company) if doctype == "Request for Quotation" else None
-    if preferred:
+    preferred = required_company_rfq_sender(company) if doctype in ("Request for Quotation", "Purchase Order") else None
+    if preferred and doctype == "Request for Quotation":
         # Only the mapped procurement account is offered for company RFQs.
         accounts = [account for account in accounts
                     if account.email_id and account.email_id.lower() == preferred]

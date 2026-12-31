@@ -224,7 +224,9 @@
         const internalMode = section === "internal" ||
             (scope === "Opportunity" && original?.is_internal && !original?.forwarded_copy);
         const ref = scope === "Opportunity" ? frm.doc.custom_customer_rfq_number : frm.doc.custom_internal_rfq_no;
+        const isPO = scope === "Purchase Order";
         let to = "", cc = "", subject = original?.subject || (scope === "Task" ? (frm.doc.subject || "")
+            : isPO ? `PO No. ${frm.doc.name} - M/s ${frm.doc.supplier_name || frm.doc.supplier || ""}`
             : ref ? `RFQ # ${ref}` : `${scope} ${frm.doc.name}`);
         if (mode !== "new" && original) {
             const from = splitEmails(original.sender);
@@ -249,17 +251,20 @@
         if (mode === "new") {
             const row = (frm.doc.suppliers || []).find(r => r.supplier === supplier);
             to = internalMode ? "" : scope === "Opportunity" ? (frm.doc.contact_email || "")
-                : scope === "Task" ? (frm.doc.custom_ipsol_email || "") : (row?.email_id || "");
+                : scope === "Task" ? (frm.doc.custom_ipsol_email || "")
+                : isPO ? (frm.doc.contact_email || "") : (row?.email_id || "");
         }
         if (preset?.subject) subject = preset.subject;
         if (preset?.to) to = preset.to;
         // Keep the Opportunity number in the subject so replies link back.
         if (scope === "Opportunity" && !subject.includes(frm.doc.name)) subject += ` [${frm.doc.name}]`;
+        // Keep the PO number in the subject so the supplier's replies link back.
+        if (isPO && !subject.includes(frm.doc.name)) subject += ` - PO No. ${frm.doc.name}`;
         const subjectBase = subject;
         const attachments = (preset?.attachments || []).map(a => a.name);
         const docName = frm.doc.name;
         const historySection = scope === "Opportunity" ? (internalMode ? "internal" : "customer")
-            : scope === "Task" || supplier ? null : "internal";
+            : scope === "Task" || isPO || supplier ? null : "internal";
 
         async function quoteMessage(row, latestOnly) {
             const source = await call("conversations.message", {doctype:scope, name:docName,
@@ -463,6 +468,8 @@
         }
 
         dlg.show();
+        const defaultSender = preset?.sender || ctx.preferred_sender;
+        if (defaultSender && accounts.some(a => a.email === defaultSender)) dlg.set_value("sender", defaultSender);
         refreshSignature();
         renderHistory();
 
@@ -742,7 +749,7 @@
         holder.empty();
         const view = $("<div class='ipsol-split'>").appendTo(holder);
         const toolbar = $("<div class='ipsol-split-toolbar'>").appendTo(view);
-        btn(section === "internal" ? "New internal email" : supplier ? "New email to supplier"
+        btn(section === "internal" ? "New internal email" : supplier || scope === "Purchase Order" ? "New email to supplier"
             : scope === "Task" ? "New email to company" : "New email to customer",
             () => compose(frm, scope, supplier, null, "new", section), "btn-primary btn-sm").appendTo(toolbar);
         const search = $("<input type='search' class='form-control input-sm'>")
@@ -815,7 +822,7 @@
         const kindOf = (m) => m.is_intake ? "intake" : m.forwarded_copy ? "extracted"
             : section === "internal" ? "internal" : (m.from_us || m.sent_or_received === "Sent") ? "sent" : "customer";
         const KIND_LABEL = {intake: "Original inquiry from sales", extracted: "Customer's original RFQ",
-            internal: "Internal", sent: "Sent by us", customer: supplier ? "From supplier" : scope === "Task" ? "From company" : "From customer"};
+            internal: "Internal", sent: "Sent by us", customer: supplier || scope === "Purchase Order" ? "From supplier" : scope === "Task" ? "From company" : "From customer"};
         // Today: "Today 14:20"; other days: "03-12-2026 14:20" (system date format).
         const shortDate = (v) => {
             if (!v) return "";
@@ -1422,7 +1429,7 @@
     }
 
     function searchAndLink(frm,scope) {
-        frappe.prompt([{fieldtype:"Data",fieldname:"term",label:__("RFQ reference or keyword"),default:scope === "Request for Quotation" ? frm.doc.name : frm.doc.custom_customer_rfq_number,reqd:1}],async(v)=>{
+        frappe.prompt([{fieldtype:"Data",fieldname:"term",label:__("RFQ reference or keyword"),default:scope === "Request for Quotation" || scope === "Purchase Order" ? frm.doc.name : frm.doc.custom_customer_rfq_number,reqd:1}],async(v)=>{
             const found=await call("conversations.candidates",{doctype:scope,name:frm.doc.name,term:v.term});
             const d=new frappe.ui.Dialog({title:__("Review Email Matching Candidates"),size:"large",
                 fields:[{fieldname:"results",fieldtype:"HTML"}]}); d.show();
@@ -1450,6 +1457,7 @@
     function reload(frm,scope){
         if(frm.is_dirty())return;
         if(scope==="Opportunity")renderCustomer(frm);
+        else if(scope==="Purchase Order"){ if(frm.__ipsolPoRender) frm.__ipsolPoRender(); }
         else if(frm.__ipsolRfq?.ticket===frm.doc.name && frm.__ipsolRfq.reloadOpen) frm.__ipsolRfq.reloadOpen();
         else renderRFQ(frm);
     }

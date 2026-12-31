@@ -780,6 +780,26 @@ PHASE3_FIELDS = [
      "payment_terms_template", {"description": "How we pay this supplier - any method, not only LC."}),
     ("Purchase Order", "custom_payment_terms_text", "Supplier Payment Terms (printed)", "Data", "",
      "custom_payment_method", {}),
+    # PO print details (IPSOL NIKEON Purchase Order print format)
+    ("Purchase Order", "custom_po_print_section", "Supplier PO Print Details", "Section Break", "",
+     "custom_payment_terms_text", {"collapsible": 1}),
+    ("Purchase Order", "custom_attention", "Attention", "Data", "", "custom_po_print_section", {"allow_on_submit": 1}),
+    ("Purchase Order", "custom_attention_designation", "Attention Designation", "Data", "", "custom_attention",
+     {"allow_on_submit": 1}),
+    ("Purchase Order", "custom_po_subject", "PO Subject", "Data", "", "custom_attention_designation",
+     {"allow_on_submit": 1}),
+    ("Purchase Order", "custom_po_print_col", "", "Column Break", "", "custom_po_subject", {}),
+    ("Purchase Order", "custom_supplier_reference", "Supplier Reference", "Data", "", "custom_po_print_col",
+     {"allow_on_submit": 1}),
+    ("Purchase Order", "custom_our_reference", "Our Reference", "Data", "", "custom_supplier_reference",
+     {"allow_on_submit": 1}),
+    ("Purchase Order", "custom_mode_of_shipment", "Mode of Shipment", "Data", "", "custom_our_reference",
+     {"allow_on_submit": 1}),
+    ("Purchase Order", "custom_special_instructions", "Special Instructions (page 2)", "Text Editor", "",
+     "custom_mode_of_shipment", {"allow_on_submit": 1}),
+    # Supplier Conversation tab
+    ("Purchase Order", "custom_ipsol_po_conv_tab", "Supplier Conversation", "Tab Break", "", "", {}),
+    ("Purchase Order", "custom_ipsol_po_threads", "Supplier Conversation", "HTML", "", "custom_ipsol_po_conv_tab", {}),
 ]
 
 # Customer documents showing their case's customer conversation (add future ones here).

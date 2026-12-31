@@ -26,6 +26,7 @@ doc_events = {
     "Communication": {
         "after_insert": ["ipsol_comms.services.matching.capture_creation_email",
                          "ipsol_comms.services.project_conversations.on_communication",
+                         "ipsol_comms.services.po_conversations.on_communication",
                          "ipsol_comms.services.outreach.on_communication",
                          "ipsol_comms.services.marketing.on_communication"],
         "on_update": "ipsol_comms.services.matching.on_communication_change"
@@ -68,7 +69,10 @@ doc_events = {
                         before_submit=f"{_ORD}.so_before_submit",
                         on_submit=[f"{_CASE}.on_document_event",
                                    "ipsol_comms.services.payment_docs.create_for_order"]),
-    "Purchase Order": dict(_case_filled, before_validate=[_PARTY_ACC, "ipsol_comms.services.item_units.fix_units", "ipsol_comms.services.payment_terms.fill_order_text", f"{_ORD}.po_before_validate", "ipsol_comms.services.descriptions.tidy_descriptions"], on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event"]),
+    "Purchase Order": dict(_case_filled, before_validate=[_PARTY_ACC, "ipsol_comms.services.item_units.fix_units", "ipsol_comms.services.payment_terms.fill_order_text", f"{_ORD}.po_before_validate", "ipsol_comms.services.descriptions.tidy_descriptions"], on_submit=[f"{_ORD}.po_on_submit", f"{_CASE}.on_document_event",
+                                      "ipsol_comms.services.po_conversations.on_po_change"],
+                           after_insert="ipsol_comms.services.po_conversations.on_po_change",
+                           on_update_after_submit="ipsol_comms.services.po_conversations.on_po_change"),
     "Material Request": {"before_validate": "ipsol_comms.services.descriptions.tidy_descriptions"},
     "Delivery Note": _case_filled,
     "Sales Invoice": dict(_case_filled, before_validate=["ipsol_comms.services.shipping.si_before_validate", _PARTY_ACC],
@@ -120,6 +124,7 @@ doctype_js = {
     "Delivery Note": "public/js/case_conversation.js",
     "Sales Invoice": ["public/js/case_conversation.js", "public/js/sales_invoice.js"],
     "Request for Quotation": "public/js/rfq.js",
+    "Purchase Order": "public/js/purchase_order.js",
     "Project": "public/js/project.js",
     "Task": "public/js/task.js",
     "Outreach Account": "public/js/outreach_account.js",

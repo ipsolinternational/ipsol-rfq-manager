@@ -375,6 +375,9 @@ def _send_one(delivery, conf):
     elif delivery.reference_doctype == "Opportunity":
         ensure_link(name, "Opportunity", delivery.reference_name, delivery.company,
                     reason="app customer reply", state="Included", internal=False, received=False)
+    elif delivery.reference_doctype == "Purchase Order":
+        ensure_link(name, "Purchase Order", delivery.reference_name, delivery.company,
+                    reason="sent from the purchase order", state="Included", internal=False, received=False)
     elif delivery.reference_doctype == "Task":
         ensure_link(name, "Task", delivery.reference_name, delivery.company,
                     reason="sent from the project", state="Included", internal=False, received=False)
