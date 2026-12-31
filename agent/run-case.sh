@@ -12,7 +12,7 @@ TASK: process ONE case now: $CASE. CHECK_MODE=$CHECK. Follow CLAUDE.md and every
 1. Read the Opportunity $CASE, its comments, and every Communication linked to it (content AND attachments: PDF, Excel, Word, images). This is the customer's inquiry.
 2. Complete the case like the intake job (prompts/intake.md): the real customer (find the existing Customer; never create a duplicate; if unsure, ask Ahmad with an Agent Question and continue), company (IPSOL or NIKEON as set), the customer's RFQ / reference number, the customer deadline and the internal due date (customer deadline minus 2 days; customer gave none -> today + 5 days) with a 'CLAUDE-DEADLINE' comment, the required origin (comment 'CLAUDE-ORIGIN') and one Opportunity Item per line with qty/uom and a readable description (prompts/intake.md item rules). Specs exactly as the customer wrote them, never invented.
 2b. Then the ACKNOWLEDGEMENT AND ORIGIN steps of prompts/intake.md (A-E).
-3. Then source suppliers and create the RFQ exactly as prompts/rfq.md says for a new case (CHECK_MODE=$CHECK: 1 = DRAFT + an Approval question for Ahmad).
+3. Then, only if the ORIGIN GATE in prompts/rfq.md is passed, source suppliers and create the RFQ exactly as prompts/rfq.md says for a new case (CHECK_MODE=$CHECK: 1 = DRAFT + an Approval question for Ahmad).
 4. Anything unclear: ONE Agent Question, then carry on with what is clear.
 End with a short report: customer, items added, deadline, RFQ (draft/sent) and number of suppliers, questions raised.
 P
