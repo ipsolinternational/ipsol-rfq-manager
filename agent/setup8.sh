@@ -13,5 +13,8 @@ grep -q "ORIGIN EVERY CASE" CLAUDE.md || cat >> CLAUDE.md <<'EOF'
 ## ORIGIN EVERY CASE (Ahmad, 1-Jan-2027)
 Customer requirements change from inquiry to inquiry: the supplier countries / origin are decided per case only, from the customer's documents or the answer of the customer or Ahmad for that case. Never take the origin from learned rules, earlier cases or the customer's history, and never write a learned rule about origin.
 EOF
-echo "gate: $(grep -c 'ORIGIN GATE' prompts/rfq.md)  learned-rule refs left: $(grep -c 'learned rule' prompts/rfq.md prompts/intake.md | awk -F: '{s+=$2} END {print s}')  every-case: $(grep -c 'ORIGIN EVERY CASE' CLAUDE.md)"
+grep -q "NO SUBMIT WITHOUT ORIGIN" CLAUDE.md || cat >> CLAUDE.md <<'EOF'
+- NO SUBMIT WITHOUT ORIGIN: never submit (send) any RFQ, draft or approved, while its case has no 'CLAUDE-ORIGIN: <countries>' from the customer or Ahmad for that case. A draft RFQ made before the origin was known is kept on hold (comment CLAUDE-HOLD); once the origin is confirmed, remove from it every supplier not located in the confirmed countries, add suppliers from those countries if needed, and raise a new Approval question before submitting.
+EOF
+echo "gate: $(grep -c 'ORIGIN GATE' prompts/rfq.md)  learned-rule refs left: $(grep -c 'learned rule' prompts/rfq.md prompts/intake.md | awk -F: '{s+=$2} END {print s}')  every-case: $(grep -c 'ORIGIN EVERY CASE' CLAUDE.md)  no-submit: $(grep -c 'NO SUBMIT WITHOUT ORIGIN' CLAUDE.md)"
 echo SETUP8 OK
