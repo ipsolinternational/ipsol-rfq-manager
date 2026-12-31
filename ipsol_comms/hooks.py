@@ -155,7 +155,8 @@ scheduler_events = {
               "ipsol_comms.services.accounting.daily_indent_refresh",
               "ipsol_comms.services.actions.close_paid_cases",
               "ipsol_comms.services.landed_cost.daily_actuals",
-              "ipsol_comms.services.maintenance.daily"],
+              "ipsol_comms.services.maintenance.daily",
+              "ipsol_comms.services.deadlines.validity"],
     "cron": {
         "0 8 * * *": ["ipsol_comms.services.actions.daily_digest"],
         # CBUAE publishes about 6 pm UAE = 7 pm Karachi (site time); 11 pm catches late updates.
@@ -170,6 +171,7 @@ scheduler_events = {
             "ipsol_comms.services.history.schedule_pending",
         ],
         "0 * * * *": [
+            "ipsol_comms.services.deadlines.countdown",
             "ipsol_comms.services.dispatch.schedule_reminders",
             "ipsol_comms.services.marketing.send_follow_ups",
         ],

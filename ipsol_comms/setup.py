@@ -661,6 +661,7 @@ def _dedupe_workflow_actions():
 
 
 PRINT_FORMAT = "IPSOL Quotation"
+UNPRICED_FORMAT = "IPSOL Quotation (Unpriced)"
 
 
 def ensure_quotation_print_format():
@@ -675,6 +676,14 @@ def ensure_quotation_print_format():
         frappe.get_doc({"doctype": "Print Format", "name": PRINT_FORMAT, "doc_type": "Quotation",
                         "module": "IPSOL Comms", "standard": "No", "custom_format": 1,
                         "print_format_type": "Jinja", "html": html, "disabled": 0}).insert(ignore_permissions=True)
+    unpriced = html.replace("{%- set unpriced = false -%}", "{%- set unpriced = true -%}", 1)
+    if frappe.db.exists("Print Format", UNPRICED_FORMAT):
+        if frappe.db.get_value("Print Format", UNPRICED_FORMAT, "html") != unpriced:
+            frappe.db.set_value("Print Format", UNPRICED_FORMAT, "html", unpriced)
+    else:
+        frappe.get_doc({"doctype": "Print Format", "name": UNPRICED_FORMAT, "doc_type": "Quotation",
+                        "module": "IPSOL Comms", "standard": "No", "custom_format": 1,
+                        "print_format_type": "Jinja", "html": unpriced, "disabled": 0}).insert(ignore_permissions=True)
     from frappe.custom.doctype.property_setter.property_setter import make_property_setter
     make_property_setter("Quotation", None, "default_print_format", PRINT_FORMAT, "Data", for_doctype=True)
 
@@ -810,6 +819,9 @@ PHASE3_FIELDS = [
      {"allow_on_submit": 1}),
     ("Purchase Order", "custom_special_instructions", "Special Instructions (page 2)", "Text Editor", "",
      "custom_mode_of_shipment", {"allow_on_submit": 1}),
+    # How the customer wants our offer: one priced PDF, or priced + unpriced (technical) PDF (e.g. FFC)
+    ("Customer", "custom_ipsol_offer_format", "Offer Format", "Select", "Priced PDF\nPriced + Unpriced", "customer_group",
+     {"default": "Priced PDF"}),
     # Supplier Conversation tab
     ("Purchase Order", "custom_ipsol_po_conv_tab", "Supplier Conversation", "Tab Break", "", FIRST_TAB, {}),
     ("Purchase Order", "custom_ipsol_po_threads", "Supplier Conversation", "HTML", "", "custom_ipsol_po_conv_tab", {}),

@@ -257,6 +257,8 @@ def daily_follow_ups():
             doc = frappe._dict(name=q.name)
             _todo(owner, doc, f"Follow up quotation {q.name} with {q.customer_name}: "
                               f"no order {due[-1]} days after it was sent.")
+            if due[-1] in (7, 14):
+                _follow_up_draft(q, due[-1])
             if due[-1] >= 14:
                 for user in _approvers():
                     _todo(user, doc, f"Quotation {q.name} to {q.customer_name} has no order after 14 days.")
@@ -264,6 +266,26 @@ def daily_follow_ups():
         except Exception:
             frappe.log_error(title="IPSOL quotation follow-up failed")
     frappe.db.commit()
+
+
+def _follow_up_draft(q, days):
+    """Day 7 and 14: a ready follow-up email for Ahmad's approval (sent in the customer's thread)."""
+    from ipsol_comms.services.agent import ask
+    last = None
+    for dt, dn in (("Quotation", q.name), ("Opportunity", q.opportunity)):
+        if dn:
+            last = frappe.db.get_value("Communication", {"reference_doctype": dt, "reference_name": dn,
+                                                         "communication_medium": "Email", "sent_or_received": "Sent"},
+                                       "name", order_by="creation desc")
+        if last:
+            break
+    number = quotation_number(q.name)
+    text = (f"Dear Sir/Madam,\n\nWe refer to our quotation {number} submitted {days} days ago and would be glad to know "
+            f"its status. Should you need any technical or commercial clarification, or a revised offer, please let us "
+            f"know and we will respond promptly.\n\nWe look forward to your valued order.")
+    ask(f"Follow-up {days} days - {number}", f"{q.customer_name}: no order {days} days after our quotation {number}. "
+        f"Reply 'send' to send this follow-up in the customer's thread, or edit the text.", "Approval",
+        q.opportunity, "Communication" if last else "Quotation", last or q.name, text)
 
 
 def quotation_number(name):
@@ -341,6 +363,30 @@ def offer_pdf(quotation):
                            "attached_to_name": doc.name, "is_private": 1, "content": pdf})
     file.insert(ignore_permissions=True)
     return {"name": file.name, "file_name": file_name, "number": number}
+
+
+@frappe.whitelist()
+def offer_files(quotation):
+    """The offer PDFs in the customer's format: priced, plus unpriced when the customer wants both."""
+    files = [offer_pdf(quotation)]
+    doc = frappe.get_doc("Quotation", quotation)
+    fmt = frappe.db.get_value("Customer", doc.party_name, "custom_ipsol_offer_format") \
+        if doc.quotation_to == "Customer" and frappe.get_meta("Customer").has_field("custom_ipsol_offer_format") else None
+    if fmt == "Priced + Unpriced" and frappe.db.exists("Print Format", "IPSOL Quotation (Unpriced)"):
+        number = quotation_number(doc.name)
+        name = f"{number} - Unpriced.pdf"
+        existing = frappe.get_all("File", filters={"attached_to_doctype": "Quotation", "attached_to_name": doc.name,
+                                                   "file_name": name}, pluck="name", limit=1)
+        if existing:
+            files.append({"name": existing[0], "file_name": name, "number": number})
+        else:
+            pdf = frappe.get_print("Quotation", doc.name, print_format="IPSOL Quotation (Unpriced)", doc=doc,
+                                   as_pdf=True, letterhead=company_letter_head(doc.company))
+            f = frappe.get_doc({"doctype": "File", "file_name": name, "attached_to_doctype": "Quotation",
+                                "attached_to_name": doc.name, "is_private": 1, "content": pdf})
+            f.insert(ignore_permissions=True)
+            files.append({"name": f.name, "file_name": name, "number": number})
+    return files
 
 
 def description_chunks(description, item_name=None):
