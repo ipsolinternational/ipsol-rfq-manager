@@ -66,6 +66,8 @@ def collect(today=None):
              f"No progress since {getdate(o.custom_case_status_since)}", "Opportunity", o.name,
              add_days(getdate(o.custom_case_status_since), STALL_DAYS), today, "stalled")
 
+    _agent_questions(out, today)
+
     # 3. Quotations waiting for approval (approver) - from the workflow.
     if frappe.get_meta("Quotation").has_field("workflow_state"):
         from ipsol_comms.services.quotation import _approvers
@@ -180,6 +182,16 @@ def _outreach(out, today):
                             fields=["name", "organization", "caller", "inquiry_on"], limit=500):
         _add(out, i.caller, f"Inquiry from {i.organization}: create the Opportunity", "", "Outreach Account",
              i.name, i.inquiry_on or today, today, "outreach")
+
+
+def _agent_questions(out, today):
+    """Claude's open questions, checks and approvals for each person."""
+    if not frappe.db.table_exists("IPSOL Agent Question"):
+        return
+    for q in frappe.get_all("IPSOL Agent Question", filters={"status": "Open"},
+                            fields=["name", "subject", "kind", "assigned_to", "case", "creation"], limit=500):
+        _add(out, q.assigned_to, f"Claude asks: {q.subject}", (q.kind or "Question") + (f" · {q.case}" if q.case else ""),
+             "IPSOL Agent Question", q.name, today, today, "claude")
 
 
 def _managers():
