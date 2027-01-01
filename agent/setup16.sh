@@ -15,5 +15,15 @@ grep -q "EXW OFFERS ONLY" prompts/eval.md || echo "
 EXW OFFERS ONLY (CLAUDE.md) overrides FREIGHT AND OFFER above: EXW quotations, no freight, no lumpsum." >> prompts/eval.md
 grep -q "EXW OFFERS ONLY" prompts/orders.md || echo "
 EXW OFFERS ONLY (CLAUDE.md): when a customer PO arrives, work out the actual freight (FREIGHT RATE RULE) and add it to the draft Sales Order as a separate line, listed in the Approval question." >> prompts/orders.md
+grep -q "MISSING ITEMS WAVE" CLAUDE.md || cat >> CLAUDE.md <<'EOF'
+
+## MISSING ITEMS WAVE (Ahmad, 1-Jan-2027; eval job, quotes batch, run-case)
+- When the evaluation finds items with NO acceptable offer (not quoted, regretted, Not Acceptable, or open clarification that cannot close in time), do not stop at a partial offer:
+  1. Raise an RFQ wave AT ONCE for those items only: a new Request for Quotation on the same case with only the missing items, invited to (a) new suppliers for those product groups (ERPNext + finder database, foreign, trusted first, same country / brand rule as the case) and (b) suppliers who quoted other items but skipped these. Submit it (RFQs are automatic). schedule_date = as soon as practical (at least 2 working days; before the internal due date where possible). Comment on the case 'CLAUDE-MISSING-WAVE <rfq> <n items> <n suppliers>'.
+  2. Still make the draft quotation with the items that have acceptable offers, marked in the approval question 'PARTIAL: <n> items awaiting prices (RFQ <rfq>)', so Ahmad can decide to send a partial offer or wait.
+  3. When the wave offers arrive, evaluate them (OFFER HANDLING FLOW) and update the costing + draft quotation (or make a new revision if the first one was already submitted), and raise one Approval question 'Updated quotation <name>: missing items now priced'.
+- Never raise a second wave for the same items within 3 days; if the wave brings nothing, ask Ahmad whether to drop the items or ask the customer for an extension.
+EOF
+echo "wave: $(grep -c "MISSING ITEMS WAVE" CLAUDE.md)"
 echo "rule: $(grep -c 'EXW OFFERS ONLY' CLAUDE.md prompts/eval.md prompts/orders.md | awk -F: '{s+=$2} END {print s}')"
 echo SETUP16 OK
