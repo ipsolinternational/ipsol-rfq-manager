@@ -185,9 +185,12 @@ def sync(limit, dry):
     tally = {"added": 0, "linked": 0, "groups_added": 0, "banned": 0, "no_group": 0, "error": 0}
     now = datetime.datetime.now().isoformat(timespec="seconds")
     for r in rows:
-        mark = lambda st, sup=None: dry or con.execute(
-            "UPDATE company SET erp_status=?, erp_supplier=COALESCE(?,erp_supplier), erp_synced=? WHERE domain=?",
-            (st, sup, now, r["domain"]))
+        def mark(st, sup=None):
+            if dry:
+                return
+            con.execute("UPDATE company SET erp_status=?, erp_supplier=COALESCE(?,erp_supplier), erp_synced=? WHERE domain=?",
+                        (st, sup, now, r["domain"]))
+            con.commit()  # save at once: never hold the finder database locked
         try:
             if banned(r):
                 tally["banned"] += 1; mark("banned"); continue
@@ -240,6 +243,9 @@ def sync(limit, dry):
                             "WHERE domain=?", (now, str(e)[:120], r["domain"]))
         if not dry:
             con.commit()
+    if not dry:
+        con.commit()
+    con.close()
     print(datetime.datetime.now().strftime("%F %T"), ("DRY " if dry else "") + "sync", json.dumps(tally), flush=True)
 
 
