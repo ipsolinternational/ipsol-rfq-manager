@@ -69,3 +69,11 @@ def test_reminder_window_only_for_live_rfqs():
     assert reminder_window_open("2026-12-15", "2026-12-22", now) is False      # deadline passed
     assert reminder_window_open("2026-11-01", None, now) is False              # older than 30 days
     assert reminder_window_open(date(2026, 12, 20), date(2026, 12, 23), now) is True   # deadline day itself
+
+
+def test_owner_limits_rfq_120_normal_60_total_180():
+    p = "proc@ngt-fzco.ae"
+    assert not allow_attempt([(p, "Initial")] * 120, p, "Initial")
+    assert allow_attempt([(p, "Initial")] * 119, p, "Reminder 1")
+    assert allow_attempt([(p, "Initial")] * 120 + [(p, "Direct")] * 59, p, "Direct")
+    assert not allow_attempt([(p, "Initial")] * 120 + [(p, "Direct")] * 60, p, "Direct")
