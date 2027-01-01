@@ -15,7 +15,7 @@ verified company with its own published email that is not yet linked to ERPNext:
   sync_erp.py stats
 Needs ERP_KEY / ERP_SECRET (from ~/ipsol-agent/.erp.env). Never prints them.
 """
-import datetime, json, os, re, sqlite3, sys, urllib.error, urllib.parse, urllib.request
+import datetime, json, os, re, sqlite3, sys, time, urllib.error, urllib.parse, urllib.request
 
 URL = os.environ.get("ERP_URL", "https://erp.ipsol-intl.com").rstrip("/")
 DB = os.path.expanduser("~/ipsol-agent/data/suppliers.db")
@@ -47,21 +47,40 @@ KEYWORDS = [
 
 
 def api(method, path, data=None, params=None):
+    """ERPNext API call. Local first (no Cloudflare), with retries on 429/5xx."""
     key, sec = os.environ.get("ERP_KEY"), os.environ.get("ERP_SECRET")
     if not key or not sec:
         sys.exit("ERP_KEY/ERP_SECRET missing - run from ~/ipsol-agent with .erp.env loaded")
-    url = URL + path + ("?" + urllib.parse.urlencode(params) if params else "")
+    base = os.environ.get("ERP_SYNC_URL") or URL
+    host = os.environ.get("ERP_SYNC_HOST")
+    url = base.rstrip("/") + path + ("?" + urllib.parse.urlencode(params) if params else "")
     body = json.dumps(data).encode() if data is not None else None
-    req = urllib.request.Request(url, data=body, method=method, headers={
-        "Authorization": f"token {key}:{sec}", "Content-Type": "application/json", "Accept": "application/json",
-        "User-Agent": "ipsol-agent-sync"})
-    try:
-        with urllib.request.urlopen(req, timeout=40) as r:
-            return json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        msg = e.read().decode(errors="replace")
-        m = re.search(r'"message\\?":\s*\\?"([^"\\]{0,200})', msg)
-        raise RuntimeError(f"HTTP {e.code}: {m.group(1) if m else msg[:200]}")
+    headers = {"Authorization": f"token {key}:{sec}", "Content-Type": "application/json",
+               "Accept": "application/json", "User-Agent": "ipsol-agent-sync"}
+    if host:
+        headers["Host"] = host
+    last = None
+    for attempt in range(4):
+        time.sleep(0.15)  # gentle: never hammer ERPNext
+        req = urllib.request.Request(url, data=body, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(req, timeout=40) as r:
+                return json.loads(r.read().decode() or "{}")
+        except urllib.error.HTTPError as e:
+            msg = e.read().decode(errors="replace")
+            if e.code in (429, 500, 502, 503, 504) and attempt < 3:
+                last = f"HTTP {e.code}"
+                time.sleep((5, 15, 40)[attempt])
+                continue
+            m = re.search(r'"message\\?":\s*\\?"([^"\\]{0,200})', msg)
+            raise RuntimeError(f"HTTP {e.code}: {m.group(1) if m else msg[:200]}")
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            last = str(e)
+            if attempt < 3:
+                time.sleep((5, 15, 40)[attempt])
+                continue
+            raise RuntimeError(f"connection: {last[:150]}")
+    raise RuntimeError(last or "failed")
 
 
 def get_list(doctype, filters, fields=("name",), limit=20):
@@ -129,19 +148,18 @@ def existing(row):
     name = (row["name"] or "").strip()
     dom = host(row["website"]) or (row["domain"] or "").lower()
     edom = (row["email"] or "").split("@")[-1].lower()
-    checks = []
+    ors = []
     if name:
-        checks.append([["supplier_name", "=", name]])
+        ors.append(["supplier_name", "=", name])
     for d in {dom, edom} - {""}:
-        checks += [[["custom_ipsol_rfq_email", "like", f"%@{d}"]], [["email_id", "like", f"%@{d}"]],
-                   [["website", "like", f"%{d}%"]]]
-    for f in checks:
-        rows = get_list("Supplier", f, ("name", "supplier_group", "custom_ipsol_secondary_group_1",
-                        "custom_ipsol_secondary_group_2", "custom_ipsol_secondary_group_3",
-                        "custom_ipsol_secondary_group_4", "custom_ipsol_secondary_group_5"), 1)
-        if rows:
-            return rows[0]
-    return None
+        ors += [["custom_ipsol_rfq_email", "like", f"%@{d}"], ["email_id", "like", f"%@{d}"],
+                ["website", "like", f"%{d}%"]]
+    if not ors:
+        return None
+    fields = ["name", "supplier_group"] + [f"custom_ipsol_secondary_group_{i}" for i in range(1, 6)]
+    rows = api("GET", "/api/resource/Supplier", params={"or_filters": json.dumps(ors),
+               "fields": json.dumps(fields), "limit_page_length": 1}).get("data", [])
+    return rows[0] if rows else None
 
 
 def country_of(row, countries):
@@ -222,7 +240,7 @@ def sync(limit, dry):
                             "WHERE domain=?", (now, str(e)[:120], r["domain"]))
         if not dry:
             con.commit()
-    print(datetime.datetime.now().strftime("%F %T"), ("DRY " if dry else "") + "sync", json.dumps(tally))
+    print(datetime.datetime.now().strftime("%F %T"), ("DRY " if dry else "") + "sync", json.dumps(tally), flush=True)
 
 
 def stats():
