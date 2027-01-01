@@ -20,7 +20,8 @@ def context(doctype, name):
     preferred = required_company_rfq_sender(company) if doctype in ("Request for Quotation", "Purchase Order") else None
     if doctype in CUSTOMER_DOCTYPES:
         preferred = customer_sender(doctype, name)
-        accounts = [a for a in accounts if (a.email_id or "").lower() not in CUSTOMER_SENDER_BLOCKED]
+        if preferred != "sales@ngt-fzco.ae":
+            accounts = [a for a in accounts if (a.email_id or "").lower() not in CUSTOMER_SENDER_BLOCKED]
     if preferred and doctype == "Request for Quotation":
         # Only the mapped procurement account is offered for company RFQs.
         accounts = [account for account in accounts

@@ -132,18 +132,21 @@ def outgoing_accounts(company):
     return [r for r in rows if r.email_id]
 
 
-# Ahmad, 1-Jan-2027: every customer conversation goes from an IPSOL (@ipsol-intl.com) mailbox,
-# whichever company the case belongs to. A customer who wrote to Ahmad's own mailbox is
-# answered from it; every other customer conversation goes from sales@ipsol-intl.com.
+# Ahmad, 1-Jan-2027: customer conversations by customer country, whichever company owns the case.
+#   Pakistani customer -> ahmad.ali@ipsol-intl.com if the customer wrote to Ahmad, else sales@ipsol-intl.com
+#   foreign customer (UAE and every other country) -> sales@ngt-fzco.ae
 CUSTOMER_DOCTYPES = ("Opportunity", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice",
                      "Letter of Credit", "Project")
 CUSTOMER_SENDER_PERSONAL = "ahmad.ali@ipsol-intl.com"
 CUSTOMER_SENDER_DEFAULT = "sales@ipsol-intl.com"
-CUSTOMER_SENDER_BLOCKED = ("sales@ngt-fzco.ae",)
+CUSTOMER_SENDER_FOREIGN = "sales@ngt-fzco.ae"
+CUSTOMER_SENDER_BLOCKED = ("sales@ngt-fzco.ae",)  # blocked for Pakistani customers only
 
 
-def pick_customer_sender(received_recipients):
-    """Pure rule: the mailboxes the customer wrote to -> the mailbox we answer from."""
+def pick_customer_sender(received_recipients, pakistani=True):
+    """Pure rule: customer country + the mailboxes the customer wrote to -> our mailbox."""
+    if not pakistani:
+        return CUSTOMER_SENDER_FOREIGN
     for text in received_recipients or []:
         if CUSTOMER_SENDER_PERSONAL in str(text or "").lower():
             return CUSTOMER_SENDER_PERSONAL
@@ -163,6 +166,34 @@ def _case_of(doctype, name):
     return None
 
 
+def customer_is_pakistani(doctype, name, case=None):
+    """Customer country from its address, else its territory; unknown counts as Pakistani."""
+    customer = None
+    for dt, dn in ((doctype, name), ("Opportunity", case)):
+        if not dn:
+            continue
+        meta = frappe.get_meta(dt)
+        for field in ("party_name", "customer"):
+            if meta.has_field(field):
+                value = frappe.db.get_value(dt, dn, field)
+                if value and frappe.db.exists("Customer", value):
+                    customer = value
+                    break
+        if customer:
+            break
+    if not customer:
+        return True
+    addresses = frappe.get_all("Dynamic Link", filters={"link_doctype": "Customer", "link_name": customer,
+        "parenttype": "Address"}, pluck="parent", limit_page_length=20)
+    countries = [c for c in (frappe.db.get_value("Address", a, "country") for a in addresses) if c]
+    if countries:
+        return any(c.lower() == "pakistan" for c in countries)
+    territory = (frappe.db.get_value("Customer", customer, "territory") or "").lower()
+    if territory and territory not in ("all territories", "pakistan") and frappe.db.exists("Country", territory.title()):
+        return False
+    return True
+
+
 def customer_sender(doctype, name):
     """The IPSOL mailbox a customer document's conversation should be sent from."""
     scopes = {(doctype, name)}
@@ -179,7 +210,7 @@ def customer_sender(doctype, name):
             if comms:
                 recipients += frappe.get_all("Communication", filters={"name": ["in", comms],
                     "sent_or_received": "Received"}, pluck="recipients", limit_page_length=500)
-    return pick_customer_sender(recipients)
+    return pick_customer_sender(recipients, customer_is_pakistani(doctype, name, case))
 
 
 def resolve_sender(company, sender):

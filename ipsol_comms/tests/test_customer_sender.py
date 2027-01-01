@@ -18,4 +18,6 @@ def test_pick_customer_sender(monkeypatch):
     assert pick(["sales@ngt-fzco.ae"]) == "sales@ipsol-intl.com"
     assert pick(["info@ipsol-intl.com", None]) == "sales@ipsol-intl.com"
     assert pick([]) == "sales@ipsol-intl.com"
+    assert pick(["ahmad.ali@ipsol-intl.com"], pakistani=False) == "sales@ngt-fzco.ae"
+    assert pick(["sales@ipsol-intl.com"], pakistani=False) == "sales@ngt-fzco.ae"
     assert "sales@ngt-fzco.ae" in ns["CUSTOMER_SENDER_BLOCKED"]

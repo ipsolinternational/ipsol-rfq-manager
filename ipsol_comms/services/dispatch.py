@@ -629,7 +629,9 @@ def send_conversation(doctype, name, sender, to, subject, body_html,
             frappe.throw("RFQ replies/forwards must be sent from " + required)
     from ipsol_comms.services.common import CUSTOMER_DOCTYPES, CUSTOMER_SENDER_BLOCKED
     if doctype in CUSTOMER_DOCTYPES and str(sender or "").strip().lower() in CUSTOMER_SENDER_BLOCKED:
-        frappe.throw("Customer conversations are sent from sales@ipsol-intl.com (or ahmad.ali@ipsol-intl.com when the customer wrote to Ahmad), not " + sender)
+        from ipsol_comms.services.common import customer_is_pakistani
+        if customer_is_pakistani(doctype, name):
+            frappe.throw("Pakistani customers are answered from sales@ipsol-intl.com (or ahmad.ali@ipsol-intl.com when they wrote to Ahmad), not " + sender)
     resolve_sender(company, sender)
     tos = addr_list(to)
     ccs = addr_list(cc)
