@@ -158,6 +158,30 @@ def add_signature(html, signature_html):
     return strip_trailing_signoff(new) + "<p><br></p>" + signature_html + quoted
 
 
+def looks_signed(html, signature_html):
+    """Pure: does the new part of the body already end with this mailbox's signature, or
+    with the same person's sign-off (e.g. an RFQ template that has its own signature)?"""
+    if carries_signature(html, signature_html):
+        return True
+    import re as _re
+    fp = signature_fingerprint(signature_html)
+    signer = " ".join(fp.split()[:3])          # e.g. "ahmad ali khan"
+    new, _ = split_quoted(html)
+    tail = _norm_text(new)[-1500:]
+    return bool(signer) and signer in tail and bool(_re.search(_SIGNOFF, tail))
+
+
+def ensure_signed(html, signature_html):
+    """Pure: the body with the mailbox signature added when it carries none. A bare
+    'Best regards, Procurement Team' closing is replaced by the real signature."""
+    import re as _re
+    if not signature_html or looks_signed(html, signature_html):
+        return html or ""
+    new, quoted = split_quoted(html or "")
+    new = _re.sub(r"<p>\s*(?:" + _SIGNOFF + r")\s*,?\s*(?:<br\s*/?>)?\s*procurement team\s*</p>\s*$", "", new, flags=_re.I)
+    return add_signature(new + quoted, signature_html)
+
+
 def has_quoted_thread(html):
     """Pure: does a reply already include the earlier email (quoted thread)?"""
     low = (html or "").lower()

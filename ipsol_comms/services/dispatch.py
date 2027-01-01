@@ -357,8 +357,13 @@ def _send_one(delivery, conf):
             attachment_names = _attach_list(rfq, row)
     if delivery.attachments_json:
         attachment_names.extend(frappe.parse_json(delivery.attachments_json) or [])
+    # Owner rule: every supplier email (RFQ and reminders) carries the sending
+    # mailbox's saved signature, added after sanitizing so its design is kept.
+    from ipsol_comms.services.policy import ensure_signed
+    signature = frappe.db.get_value("Email Account", {"email_id": (sender or "").strip()}, "signature") or ""
+    content = ensure_signed(sanitize_html(delivery.body_html or ""), signature)
     result = make(doctype=delivery.reference_doctype, name=delivery.reference_name,
-        content=sanitize_html(delivery.body_html or ""), subject=delivery.subject,
+        content=content, subject=delivery.subject,
         sender=sender, recipients=delivery.to_email, cc=delivery.cc or None,
         attachments=attachment_names or None, send_email=True, now=False,
         in_reply_to=delivery.reply_to_communication or None,
@@ -483,8 +488,7 @@ def schedule_reminders():
             subject = item.rfq if str(item.rfq) in _rfq_subject(rfq) else _rfq_subject(rfq)
             body = ("<p>Dear Supplier,</p><p>This is a reminder regarding our RFQ "
                     + frappe.utils.escape_html(str(item.rfq))
-                    + ". We would appreciate your quotation at your earliest convenience.</p>"
-                    "<p>Best regards,<br>Procurement Team</p>")
+                    + ". We would appreciate your quotation at your earliest convenience.</p>")
             _new_delivery(source=item.rfq, reference_doctype="Request for Quotation",
                 reference_name=item.rfq, company=item.company, supplier=item.supplier,
                 stage=stage, sender=_sender_for_rfq(rfq), to=item.to_email,
@@ -498,8 +502,7 @@ def _reminder_template(rfq):
     reference = str(rfq.get("custom_internal_rfq_no") or rfq.name)
     return ("<p>Dear Supplier,</p><p>We are following up on RFQ "
             + frappe.utils.escape_html(reference)
-            + ". Please share your quotation or confirmation at your earliest convenience.</p>"
-              "<p>Best regards,<br>Procurement Team</p>")
+            + ". Please share your quotation or confirmation at your earliest convenience.</p>")
 
 
 @frappe.whitelist(methods=["POST"])
