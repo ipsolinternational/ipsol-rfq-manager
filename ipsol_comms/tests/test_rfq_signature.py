@@ -31,3 +31,10 @@ def test_signature_goes_above_quoted_thread():
 
 def test_no_signature_saved_leaves_body():
     assert ensure_signed("<p>x</p>", "") == "<p>x</p>"
+
+
+def test_one_rfq_per_supplier_per_case():
+    from ipsol_comms.services.policy import suppliers_already_on_case
+    rows = [("RFQ-1", "Womic"), ("RFQ-1", "Permanent"), ("RFQ-2", "Womic")]
+    assert suppliers_already_on_case(["Womic", "NewCo"], rows) == {"Womic": "RFQ-1"}
+    assert suppliers_already_on_case(["NewCo"], rows) == {}

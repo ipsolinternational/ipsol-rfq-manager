@@ -44,7 +44,8 @@ doc_events = {
     "Request for Quotation": {
         "before_validate": ["ipsol_comms.services.item_units.fix_units",
                             "ipsol_comms.services.landed_cost.route_rfq", "ipsol_comms.services.descriptions.tidy_descriptions"],
-        "validate": ["ipsol_comms.services.dispatch.set_company_sender", f"{_CASE}.fill_trade_file"],
+        "validate": ["ipsol_comms.services.dispatch.set_company_sender", "ipsol_comms.services.dispatch.one_rfq_per_supplier",
+                     f"{_CASE}.fill_trade_file"],
         "on_update": "ipsol_comms.services.matching.on_rfq_change",
         "on_update_after_submit": ["ipsol_comms.services.matching.on_rfq_change",
                                    f"{_CASE}.on_document_event"],

@@ -186,3 +186,15 @@ def has_quoted_thread(html):
     """Pure: does a reply already include the earlier email (quoted thread)?"""
     low = (html or "").lower()
     return "<blockquote" in low or "ipsol-quoted-thread" in low or "-----original message" in low
+
+
+def suppliers_already_on_case(my_suppliers, other_rows):
+    """Pure: which of this RFQ's suppliers already sit on another live RFQ of the same case.
+    other_rows: [(rfq, supplier)] of the case's other draft/submitted RFQs.
+    Returns {supplier: rfq} (first RFQ found for each)."""
+    mine = {s for s in my_suppliers if s}
+    found = {}
+    for rfq, supplier in other_rows:
+        if supplier in mine and supplier not in found:
+            found[supplier] = rfq
+    return found

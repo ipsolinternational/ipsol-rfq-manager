@@ -84,6 +84,29 @@ def set_company_template(doc):
             doc.subject = tpl.subject
 
 
+def one_rfq_per_supplier(doc, method=None):
+    """RFQ validate (owner rule): one RFQ tile per supplier per case. A supplier already on
+    another draft or submitted RFQ of the same Opportunity cannot be added to a new one -
+    revisions and questions go as replies in that supplier's existing RFQ thread."""
+    opportunity = doc.get("opportunity")
+    if not opportunity or doc.docstatus == 2:
+        return
+    from ipsol_comms.services.policy import suppliers_already_on_case
+    others = frappe.get_all("Request for Quotation", filters={"opportunity": opportunity,
+        "name": ["!=", doc.name], "docstatus": ["<", 2]}, pluck="name")
+    if not others:
+        return
+    rows = frappe.get_all("Request for Quotation Supplier", filters={"parenttype": "Request for Quotation",
+        "parent": ["in", others]}, fields=["parent", "supplier"], order_by="creation asc", limit_page_length=0)
+    found = suppliers_already_on_case([r.supplier for r in doc.suppliers], [(r.parent, r.supplier) for r in rows])
+    if found:
+        listed = ", ".join(f"{s} ({r})" for s, r in list(found.items())[:10])
+        more = f" and {len(found) - 10} more" if len(found) > 10 else ""
+        frappe.throw("One RFQ per supplier per case: already on an RFQ of " + opportunity + ": "
+                     + listed + more + ". Remove them from this RFQ and send the change as a reply "
+                     "in their existing RFQ thread.", title="Supplier already has an RFQ for this case")
+
+
 def set_company_sender(doc, method=None):
     """RFQ validate: always use the company's own procurement mailbox and RFQ template."""
     if doc.docstatus == 0:
