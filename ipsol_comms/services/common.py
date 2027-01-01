@@ -132,6 +132,56 @@ def outgoing_accounts(company):
     return [r for r in rows if r.email_id]
 
 
+# Ahmad, 1-Jan-2027: every customer conversation goes from an IPSOL (@ipsol-intl.com) mailbox,
+# whichever company the case belongs to. A customer who wrote to Ahmad's own mailbox is
+# answered from it; every other customer conversation goes from sales@ipsol-intl.com.
+CUSTOMER_DOCTYPES = ("Opportunity", "Quotation", "Sales Order", "Delivery Note", "Sales Invoice",
+                     "Letter of Credit", "Project")
+CUSTOMER_SENDER_PERSONAL = "ahmad.ali@ipsol-intl.com"
+CUSTOMER_SENDER_DEFAULT = "sales@ipsol-intl.com"
+CUSTOMER_SENDER_BLOCKED = ("sales@ngt-fzco.ae",)
+
+
+def pick_customer_sender(received_recipients):
+    """Pure rule: the mailboxes the customer wrote to -> the mailbox we answer from."""
+    for text in received_recipients or []:
+        if CUSTOMER_SENDER_PERSONAL in str(text or "").lower():
+            return CUSTOMER_SENDER_PERSONAL
+    return CUSTOMER_SENDER_DEFAULT
+
+
+def _case_of(doctype, name):
+    if doctype == "Opportunity":
+        return name
+    for field in ("opportunity", "custom_ipsol_opportunity", "custom_opportunity"):
+        try:
+            value = frappe.db.get_value(doctype, name, field)
+        except Exception:
+            value = None
+        if value:
+            return value
+    return None
+
+
+def customer_sender(doctype, name):
+    """The IPSOL mailbox a customer document's conversation should be sent from."""
+    scopes = {(doctype, name)}
+    case = _case_of(doctype, name)
+    if case:
+        scopes.add(("Opportunity", case))
+    recipients = []
+    for dt, dn in scopes:
+        recipients += frappe.get_all("Communication", filters={"reference_doctype": dt, "reference_name": dn,
+            "sent_or_received": "Received", "communication_medium": "Email"}, pluck="recipients", limit_page_length=200)
+        if frappe.db.table_exists("IPSOL Conversation Link"):
+            comms = frappe.get_all("IPSOL Conversation Link", filters={"scope_doctype": dt, "scope_name": dn,
+                "state": "Included"}, pluck="communication", limit_page_length=500)
+            if comms:
+                recipients += frappe.get_all("Communication", filters={"name": ["in", comms],
+                    "sent_or_received": "Received"}, pluck="recipients", limit_page_length=500)
+    return pick_customer_sender(recipients)
+
+
 def resolve_sender(company, sender):
     sender = (sender or "").strip().lower()
     allowed = {r.email_id.lower(): r for r in outgoing_accounts(company)}

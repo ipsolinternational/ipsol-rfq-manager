@@ -7,7 +7,7 @@ import frappe
 from frappe.utils import get_datetime, get_fullname, now_datetime, strip_html
 from frappe.utils.html_utils import sanitize_html
 
-from ipsol_comms.services.common import addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender, same_company_group, unique_messages
+from ipsol_comms.services.common import CUSTOMER_DOCTYPES, CUSTOMER_SENDER_BLOCKED, customer_sender, addr_list, email_company, is_internal, key_for, outgoing_accounts, safe_scope, required_company_rfq_sender, same_company_group, unique_messages
 from ipsol_comms.services.reference_rules import forwarded_customer_excerpt, reference_present, rfq_reference_variants
 from ipsol_comms.services.matching import ensure_link, recount, _internal_message, internal_opportunity_companies
 
@@ -18,6 +18,9 @@ def context(doctype, name):
     company = doc.get("company")
     accounts = outgoing_accounts(company)
     preferred = required_company_rfq_sender(company) if doctype in ("Request for Quotation", "Purchase Order") else None
+    if doctype in CUSTOMER_DOCTYPES:
+        preferred = customer_sender(doctype, name)
+        accounts = [a for a in accounts if (a.email_id or "").lower() not in CUSTOMER_SENDER_BLOCKED]
     if preferred and doctype == "Request for Quotation":
         # Only the mapped procurement account is offered for company RFQs.
         accounts = [account for account in accounts
