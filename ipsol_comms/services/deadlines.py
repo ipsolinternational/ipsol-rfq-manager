@@ -80,9 +80,7 @@ def countdown():
             if st == "today":
                 ask(f"DUE TODAY - {o.name}", f"{who}: the quotation is due today ({when}) and is not approved yet.",
                     "Approval", o.name, "Quotation" if draft else "Opportunity", draft or o.name)
-            if st == "overdue":
-                ask(f"OVERDUE - {o.name}", f"{who}: the internal due date {when} has passed without a quotation.",
-                    "Question", o.name, "Opportunity", o.name, "Ask the customer for an extension, or mark the case Lost.")
+            # Owner (2-Jan-2027): no OVERDUE questions - offers are submitted before the due date.
         except Exception:
             frappe.log_error(title=f"IPSOL deadline countdown {o.name}")
     frappe.db.commit()

@@ -15,6 +15,7 @@ s += """
   * Before the supplier PO is issued, ask each selected supplier whose offer has expired (or expires within 7 days) to revalidate their offer for the ordered items - as a REPLY in that supplier's existing RFQ thread (supplier emails go out automatically). Put the result in the PO approval question as one line (e.g. 'Womic offer revalidated 20-Jan, prices unchanged'), not as a separate question.
   * If a supplier changes price or lead time on revalidation, that is a major decision: one question to Ahmad with old vs new and the effect on margin.
   * If our own quotation has expired when the customer PO arrives, note it in the Sales Order approval question (one line); Ahmad decides.
+- Never raise 'OVERDUE' questions for a passed quotation due date; Ahmad submits offers before the due date.
 - Agent Questions are only for major decisions: sending an offer, prices / margin / negotiation, POs and payments, delays, claims, technical deviations, anything that cannot be undone. Routine items are handled, not asked.
 """
 open(p, "w").write(s)
