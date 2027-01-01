@@ -89,6 +89,12 @@ def countdown():
 
 
 def validity():
+    """Switched off (owner, 2-Jan-2027): no validity questions. Supplier and customer
+    quotations are revalidated at the time of PO issuance (orders step)."""
+    return
+
+
+def _validity_questions_old():
     today = getdate(nowdate())
     soon = add_days(today, 5)
     meta = frappe.get_meta("Supplier Quotation")
