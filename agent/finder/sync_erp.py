@@ -100,16 +100,27 @@ def banned(row):
 
 
 def groups_for(row, known):
-    """Primary + secondary groups: named groups first (in their order), then product keywords."""
+    """Primary + secondary groups. The groups named for the company come first, in order.
+    Website product words are only a fallback: used only when the company has fewer than
+    2 named groups, at most 2 extra, and only specific product words (not generic ones
+    like seal / motor / filter / bolt / cable that appear on many unrelated sites)."""
     text = row["groups"] or ""
     found = sorted({(text.find(g), g) for g in known if g in text})
     out = [g for _, g in found]
-    low = (row["note"] or "").lower() + " " + (row["name"] or "").lower()
-    products = low.split("products:", 1)[1] if "products:" in low else low
+    if len(out) >= 2:
+        return out[0], out[1:6]
+    weak = {"seal", "motor", "filter", "bolt", "fastener", "cable", "pipe", "tube", "hose", "gauge", "packing",
+            "insulation", "welding", "actuator", "fitting", "bearing"}
+    low = (row["note"] or "").lower()
+    products = low.split("products:", 1)[1].split("|", 1)[0] if "products:" in low else ""
+    extra = []
     for word, g in KEYWORDS:
-        if g in known and g not in out and re.search(r"\b" + re.escape(word), products):
-            out.append(g)
-    if not found and not out:
+        if g in known and g not in out and g not in extra and re.search(r"\b" + re.escape(word), products):
+            if out and word in weak:
+                continue
+            extra.append(g)
+    out += extra[:2] if out else extra[:3]
+    if not out:
         return None, []
     return out[0], out[1:6]
 
