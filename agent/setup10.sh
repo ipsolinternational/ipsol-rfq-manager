@@ -32,5 +32,7 @@ if old in s:
     s = s.replace(old, new); open(p, "w").write(s); print("precheck: drafts now count as work")
 PY
 grep -q "FINAL SIMPLIFIED FLOW" run-case.sh || sed -i 's|^4. Anything unclear:|3b. FINAL SIMPLIFIED FLOW in CLAUDE.md overrides: automatic plain acknowledgement, no origin gate, RFQ submitted automatically.\n4. Anything unclear:|' run-case.sh
+( crontab -l 2>/dev/null | grep -v "run-job.sh rfq"; echo "28 9-20 * * * ~/ipsol-agent/run-job.sh rfq sonnet >> ~/ipsol-agent/logs/rfq.log 2>&1" ) | crontab -
+echo "rfq schedule: $(crontab -l | grep 'run-job.sh rfq')"
 echo "claude.md: $(grep -c 'FINAL SIMPLIFIED FLOW' CLAUDE.md)  rfq: $(grep -c 'FINAL SIMPLIFIED FLOW' prompts/rfq.md)  intake: $(grep -c 'FINAL SIMPLIFIED FLOW' prompts/intake.md)  run-case: $(grep -c 'FINAL SIMPLIFIED FLOW' run-case.sh)"
 echo SETUP10 OK
