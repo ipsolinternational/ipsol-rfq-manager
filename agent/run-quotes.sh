@@ -49,6 +49,7 @@ TASK: make the customer quotation for ONE case now: $CASE (its due date may have
 6. Draft customer Quotation from each costing: ipsol_comms.services.costing.make_quotation {costing_sheet}. An existing DRAFT quotation for the case: update it from the new costing instead of making another. Never submit.
 7. Items with no acceptable offer: leave them out of the quotation and list them. No offer at all for the case: no quotation; say so.
 8. ONE Agent Question kind Approval 'Approve quotation <quotation> - <case> - <customer>' with: customer due date (and 'PAST DUE' if passed), offers received per item, chosen suppliers, cost, margin, selling total, basis, lead time, validity, missing items, and the customer's offer format (Customer field Offer Format). Ahmad approves by submitting the Quotation.
+8b. Apply OFFER HANDLING FLOW (send clarification emails for open points now) and SUPPLIER RELIABILITY (trusted suppliers for the main quotation; a second 'cheapest' draft only if unverified suppliers are much cheaper) from CLAUDE.md.
 9. Comment on the case 'CLAUDE-EVAL-DONE: <n> offers; quotation <name> (<total>)' or 'CLAUDE-EVAL-DONE: no offers'.
 End with ONE line: case | customer | offers | quotation | total | missing items.
 P
