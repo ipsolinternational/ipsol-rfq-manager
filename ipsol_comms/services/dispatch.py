@@ -620,6 +620,9 @@ def complete_email(body_html, sender, reply_to=None):
     return body
 
 
+AUTOMATION_USERS = {"claude.agent@ipsol-intl.com"}
+
+
 @frappe.whitelist(methods=["POST"])
 def send_conversation(doctype, name, sender, to, subject, body_html,
                       cc=None, reply_to_communication=None, attachments=None, supplier=None,
@@ -651,6 +654,16 @@ def send_conversation(doctype, name, sender, to, subject, body_html,
         unrelated = {x.email_id.lower() for x in doc.suppliers if x.supplier != supplier and x.email_id}
         if unrelated.intersection(set(tos + ccs)):
             frappe.throw("Recipient belongs to another supplier on this RFQ.")
+    if doctype == "Request for Quotation" and not reply_to_communication \
+            and frappe.session.user in AUTOMATION_USERS \
+            and frappe.db.exists("IPSOL Email Delivery", {"rfq": name, "supplier": supplier, "stage": "Initial",
+                                                          "state": ["not in", ["Cancelled", "Rejected"]]}):
+        # Owner rule: one RFQ email per supplier - the RFQ invitation with its PDF and the
+        # signed template text. Details belong in the RFQ's message before it is submitted;
+        # a later question goes as a reply in the supplier's thread, never a second new email.
+        frappe.throw("The RFQ invitation (with its PDF) already went to this supplier. "
+                     "Do not send a separate email: put details in the RFQ message before submitting, "
+                     "or reply in the supplier's thread.")
     if reply_to_communication:
         criteria = {"scope_doctype": doctype, "scope_name": name,
             "communication": reply_to_communication, "state": "Included"}
