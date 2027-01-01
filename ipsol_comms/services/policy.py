@@ -8,7 +8,7 @@ def domain_of(address):
 
 
 def allow_attempt(reservations, sender, stage, normal_limit=60, rfq_limit=120,
-                  new_recipients=1, total_limit=120, reply_reserve=20):
+                  new_recipients=1, total_limit=180):
     """Two separate hourly limits per sending domain (ipsol-intl.com, ngt-fzco.ae).
 
     RFQ emails (invitations and reminders, any stage other than "Direct") may use
@@ -26,21 +26,14 @@ def allow_attempt(reservations, sender, stage, normal_limit=60, rfq_limit=120,
     count = int(new_recipients)
     if count <= 0:
         return False
-    # Owner rule: never more than ``total_limit`` emails per sending domain per
-    # rolling hour, RFQ and normal emails together. ``reply_reserve`` slots are
-    # always kept free for customer/supplier replies, so bulk RFQ invitations
-    # can never block a reply for an hour.
-    total_used = sum(n for st, n in same)
-    direct_used = sum(n for st, n in same if st == "Direct")
-    rfq_used = total_used - direct_used
-    if total_limit and total_used + count > int(total_limit):
+    # Owner rule: RFQ 120 + normal 60 = 180 emails per domain per hour at most.
+    if total_limit and sum(n for st, n in same) + count > int(total_limit):
         return False
     if stage == "Direct":
-        return direct_used + count <= int(normal_limit)
-    rfq_cap = int(rfq_limit)
-    if total_limit:
-        rfq_cap = min(rfq_cap, int(total_limit) - max(direct_used, int(reply_reserve)))
-    return rfq_used + count <= rfq_cap
+        used = sum(n for st, n in same if st == "Direct")
+        return used + count <= int(normal_limit)
+    used = sum(n for st, n in same if st != "Direct")
+    return used + count <= int(rfq_limit)
 
 
 def reminder_due(sent_at, now, first=3, second=7):

@@ -12,8 +12,7 @@ def test_two_reminders_only_day_three_and_seven():
 
 
 def test_rfq_and_normal_limits_are_separate_buckets_per_domain():
-    # Combined 120/hour; RFQs stop at 100 so 20 slots stay free for replies.
-    rfq = [("proc@ngt-fzco.ae", "Initial")] * 99
+    rfq = [("proc@ngt-fzco.ae", "Initial")] * 119
     assert allow_attempt(rfq, "proc@ngt-fzco.ae", "Initial")
     assert not allow_attempt(rfq + [("proc@ngt-fzco.ae", "Reminder 1")], "proc@ngt-fzco.ae", "Initial")
     # A full RFQ bucket never blocks a normal reply from the same domain.
@@ -36,15 +35,7 @@ def test_quota_exact_boundaries():
     assert allow_attempt([], "a@example.com", "Initial", 60, 120)
     assert allow_attempt([("a@example.com", "Direct")] * 59, "a@example.com", "Direct")
     assert not allow_attempt([("a@example.com", "Direct")] * 60, "a@example.com", "Direct")
-    assert allow_attempt([("a@example.com", "Initial")] * 99, "a@example.com", "Reminder 2")
-    assert not allow_attempt([("a@example.com", "Initial")] * 100, "a@example.com", "Reminder 2")
-    # total 120: 100 RFQ + 20 replies is full for both
-    full = [("a@example.com", "Initial")] * 100 + [("a@example.com", "Direct")] * 20
-    assert not allow_attempt(full, "a@example.com", "Direct")
-    # 40 replies leave only 80 for RFQs
-    mix = [("a@example.com", "Direct")] * 40 + [("a@example.com", "Initial")] * 79
-    assert allow_attempt(mix, "a@example.com", "Initial")
-    assert not allow_attempt(mix + [("a@example.com", "Initial")], "a@example.com", "Initial")
+    assert allow_attempt([("a@example.com", "Initial")] * 119, "a@example.com", "Reminder 2")
     assert not allow_attempt([], "a@example.com", "Direct", new_recipients=0)
 
 

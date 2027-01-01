@@ -280,8 +280,7 @@ def _quota_available(delivery, conf):
                          delivery.from_email, delivery.stage,
                          int(conf.domain_hourly_limit or 60),
                          int(conf.rfq_hourly_limit or 120),
-                         delivery.recipient_count or 1,
-                         int(conf.get("total_hourly_limit") or 120))
+                         delivery.recipient_count or 1)
 
 
 def _has_supplier_reply(rfq, supplier, email=None, since=None):
