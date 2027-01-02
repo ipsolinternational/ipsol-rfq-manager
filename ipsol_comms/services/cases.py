@@ -198,6 +198,14 @@ def collect_facts(opp):
         if invoices:
             f["paid"] = not frappe.get_all("Sales Invoice",
                                            filters={"name": ["in", invoices], "outstanding_amount": [">", 0]}, limit=1)
+    # Invoices raised straight on the case number (orders handled before ERPNext, commission
+    # invoices to principals): an invoice means the case was won and invoiced.
+    if case_no and frappe.get_meta("Sales Invoice").has_field(DIM_FIELD):
+        direct = frappe.get_all("Sales Invoice", filters={DIM_FIELD: case_no, "docstatus": 1},
+                                fields=["name", "outstanding_amount"])
+        if direct:
+            f["invoiced"] = True
+            f["paid"] = f.get("paid", True) and all((d.outstanding_amount or 0) <= 0.01 for d in direct)
     # Purchase Orders placed directly for the case (own stock, or before the Sales Order):
     # linked by supplier quotation, by case number, or by the case's own item codes.
     if not f.get("po_submitted"):
