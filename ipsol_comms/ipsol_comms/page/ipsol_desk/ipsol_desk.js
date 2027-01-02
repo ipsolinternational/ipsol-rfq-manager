@@ -71,8 +71,19 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
         [["", __("Both companies")]].concat((data.companies || []).map(x => [x, short(x)])).forEach(([val, label]) =>
             $("<button type='button'>").toggleClass("on", company === val).text(label)
                 .on("click", () => { company = val; localStorage.setItem("ipsol_desk_company", val); load(); }).appendTo(sw));
-        $(`<button type="button" class="ipd-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>${esc(__("Search case, RFQ, supplier, customer, invoice… (Ctrl + K)"))}</button>`)
-            .on("click", () => { const i = $("#navbar-search, .search-bar input").first(); i.length ? i.focus() : frappe.searchdialog?.search?.init_search("", "global_search"); }).appendTo(bar);
+        // real search box in the blue bar, using ERPNext's own search (same results as the top search)
+        const sbox = $(`<label class="ipd-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></label>`).appendTo(bar);
+        const sin = $(`<input type="text" id="ipd-search-input" autocomplete="off" aria-label="${esc(__("Search"))}" placeholder="${esc(__("Search case, RFQ, supplier, customer, invoice… (Ctrl + K)"))}">`).appendTo(sbox);
+        try {
+            if (frappe.search && frappe.search.AwesomeBar) new frappe.search.AwesomeBar().setup("#ipd-search-input");
+        } catch (e) { /* fall back to Enter below */ }
+        sin.on("keydown", (e) => {
+            if (e.key !== "Enter" || $(".awesomplete li[aria-selected='true']").length) return;
+            const q = sin.val().trim();
+            if (!q) return;
+            if (frappe.searchdialog && frappe.searchdialog.search) frappe.searchdialog.search.init_search(q, "global_search");
+            else frappe.set_route("List", "Opportunity", {name: ["like", "%" + q + "%"]});
+        });
         if (c.urgent !== undefined) $(`<button type="button" class="ipd-urgent">▲ ${c.urgent} ${esc(__("urgent"))}</button>`)
             .on("click", () => frappe.set_route("action-center")).appendTo(bar);
         $(`<span class="ipd-me">${esc(frappe.get_abbr(data.user || ""))}</span>`).appendTo(bar);
