@@ -105,6 +105,11 @@ override_whitelisted_methods = {
     "frappe.desk.reportview.get_count": "ipsol_comms.services.personal_list.get_count",
     "erpnext.buying.doctype.request_for_quotation.request_for_quotation.send_supplier_emails":
         "ipsol_comms.services.dispatch.resend_supplier_emails",
+    # Owner rule: employees never export data (only Ahmad / Administrator).
+    "frappe.desk.reportview.export_query": "ipsol_comms.services.export_guard.export_query",
+    "frappe.desk.query_report.export_query": "ipsol_comms.services.export_guard.export_report",
+    "frappe.core.doctype.data_export.exporter.export_data": "ipsol_comms.services.export_guard.export_data",
+    "frappe.core.doctype.data_import.data_import.download_template": "ipsol_comms.services.export_guard.download_template",
 }
 
 doctype_js = {
