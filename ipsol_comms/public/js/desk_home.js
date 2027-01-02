@@ -1,16 +1,16 @@
-/* Open the IPSOL Desk as the home screen: once per browser session, when someone lands
-   on the empty desk home. "Classic desktop" on the IPSOL Desk still opens the old one. */
+/* IPSOL Desk is the home screen: every time someone lands on the desk home (logo,
+   "Desktop", back button), the IPSOL Desk opens. "Classic desktop" on the IPSOL Desk
+   opens the old one once. */
 (function () {
     if (window.ipsolDeskHome) return;
     window.ipsolDeskHome = true;
-    const KEY = "ipsol_desk_opened";
     const isHome = () => {
         const r = frappe.get_route() || [];
-        return !r.length || !r[0] || ["desktop", "Workspaces", "home"].includes(r[0]);
+        return !r.length || !r[0] || ["desktop", "workspaces", "home"].includes(String(r[0]).toLowerCase());
     };
     $(document).on("page-change", () => {
-        if (sessionStorage.getItem(KEY) || !isHome() || frappe.session.user === "Guest") return;
-        sessionStorage.setItem(KEY, "1");
+        if (!frappe.session || frappe.session.user === "Guest" || !isHome()) return;
+        if (sessionStorage.getItem("ipsol_desk_classic")) { sessionStorage.removeItem("ipsol_desk_classic"); return; }
         frappe.set_route("ipsol-desk");
     });
 })();

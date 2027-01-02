@@ -7,7 +7,7 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
     let timer = null, busy = false, pending = false, soon = null;
     const root = $("<div class='ipsol-desk'>").appendTo(page.body);
     page.add_inner_button(__("Refresh"), () => load());
-    page.add_inner_button(__("Classic desktop"), () => frappe.set_route(""));
+    page.add_inner_button(__("Classic desktop"), () => { sessionStorage.setItem("ipsol_desk_classic", "1"); frappe.set_route(""); });
 
     const L = (dt, filters) => ({route: ["List", dt], filters, dt});
     const Q = (name, filters) => ({route: ["query-report", name], filters, report: name});
@@ -88,21 +88,22 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
             .on("click", () => frappe.set_route("action-center")).appendTo(bar);
         $(`<span class="ipd-me">${esc(frappe.get_abbr(data.user || ""))}</span>`).appendTo(bar);
 
+        const inner = $("<div class='ipd-inner'>").appendTo(root);
         // greeting and quick actions
         const h = new Date().getHours();
         const hello = h < 12 ? __("Good morning") : h < 17 ? __("Good afternoon") : __("Good evening");
         const top = $(`<div class="ipd-top"><div><h2>${esc(hello)}, ${esc((data.user || "").split(" ")[0])}</h2>
-            <div class="text-muted">${esc(__("Showing {0}", [company ? short(company) : __("Both companies")]))} · ${esc(__("what needs you first, then every app in one place."))} <span class="ipd-live">● ${esc(__("Live"))} ${esc(frappe.datetime.now_time().slice(0, 5))}</span></div></div></div>`).appendTo(root);
+            <div class="text-muted">${esc(__("Showing {0}", [company ? short(company) : __("Both companies")]))} · ${esc(__("what needs you first, then every app in one place."))} <span class="ipd-live">● ${esc(__("Live"))} ${esc(frappe.datetime.now_time().slice(0, 5))}</span></div></div></div>`).appendTo(inner);
         const qa = $("<div class='ipd-quick'>").appendTo(top);
         $("<button type='button' class='ipd-ghost'>").text(__("Refresh")).on("click", () => load(true)).appendTo(qa);
-        $("<button type='button' class='ipd-ghost'>").text(__("Classic desktop")).on("click", () => frappe.set_route("")).appendTo(qa);
+        $("<button type='button' class='ipd-ghost'>").text(__("Classic desktop")).on("click", () => { sessionStorage.setItem("ipsol_desk_classic", "1"); frappe.set_route(""); }).appendTo(qa);
         [["New opportunity", "Opportunity"], ["New RFQ", "Request for Quotation"], ["New quotation", "Quotation"]].forEach(([l, dt]) => {
             if (frappe.model.can_create(dt)) $("<button type='button'>").text("+ " + __(l))
                 .on("click", () => frappe.new_doc(dt)).appendTo(qa);
         });
 
         // needs you
-        const kp = $("<div class='ipd-kpis'>").appendTo(root);
+        const kp = $("<div class='ipd-kpis'>").appendTo(inner);
         [["questions", "Agent questions to answer", "Approvals and major decisions only", () => $(".ipd-q")[0]?.scrollIntoView({behavior: "smooth"})],
          ["quotations_draft", "Quotations to approve", "Drafted from supplier offers", () => go(L("Quotation", {docstatus: 0}))],
          ["supplier_quotations_draft", "Supplier offers waiting", "Captured at :05 and :35", () => go(L("Supplier Quotation", {docstatus: 0}))],
@@ -115,7 +116,7 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
         // agent questions, answered in place
         const qs = data.questions || [];
         if (c.questions !== undefined) {
-            const box = $(`<div class="ipd-q"><h4>${esc(__("Agent questions"))} <span class="badge">${qs.length}</span></h4></div>`).appendTo(root);
+            const box = $(`<div class="ipd-q"><h4>${esc(__("Agent questions"))} <span class="badge">${qs.length}</span></h4></div>`).appendTo(inner);
             if (!qs.length) $(`<div class="text-muted">${esc(__("Nothing waiting for you."))}</div>`).appendTo(box);
             qs.forEach(q => {
                 const card = $(`<div class="ipd-qc ${esc((q.kind || "").toLowerCase())}">
@@ -146,7 +147,7 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
             const shown = apps.filter(([, , t, , admin]) => (!admin || frappe.user.has_role("System Manager"))
                 && (!t.dt || frappe.model.can_read(t.dt)) && (!t.report || frappe.model.can_get_report?.(t.report) !== false));
             if (!shown.length) return;
-            const sec = $(`<div class="ipd-group"><h5><i style="background:${color}"></i>${esc(__(name))} <small>${esc(__(hint))}</small></h5><div class="ipd-apps"></div></div>`).appendTo(root);
+            const sec = $(`<div class="ipd-group"><h5><i style="background:${color}"></i>${esc(__(name))} <small>${esc(__(hint))}</small></h5><div class="ipd-apps"></div></div>`).appendTo(inner);
             shown.forEach(([label, ab, t, key]) => {
                 const n = key ? c[key] : undefined;
                 $(`<button type="button" class="ipd-app"><span class="ipd-ab" style="background:${soft};color:${color}">${esc(ab)}</span>
