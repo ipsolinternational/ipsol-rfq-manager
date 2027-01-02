@@ -292,3 +292,8 @@ body.ipsol-wide-view .container.page-body { max-width:100% !important; }
 .ipd-quick button:hover{background:#E6ECF6}
 .ipd-live{color:#2C7A5B;font-size:12px;margin-left:6px}
 .ipd-group h5 small{font-weight:400;color:var(--text-muted);font-size:13px;margin-left:4px}
+/* IPSOL Desk: full width, no sidebar */
+body.ipsol-desk-on .body-sidebar-container,body.ipsol-desk-on .body-sidebar,body.ipsol-desk-on .body-sidebar-placeholder,
+body.ipsol-desk-on .layout-side-section,body.ipsol-desk-on .desk-sidebar,body.ipsol-desk-on .sidebar-toggle-btn,
+body[data-route="ipsol-desk"] .body-sidebar-container,body[data-route="ipsol-desk"] .layout-side-section{display:none!important}
+body.ipsol-desk-on .main-section,body.ipsol-desk-on .layout-main-section-wrapper{margin-left:0!important;width:100%!important}

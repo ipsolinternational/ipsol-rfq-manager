@@ -158,9 +158,20 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
     });
     wrapper.ipsolDeskLoad = load;
     timer = setInterval(() => { if (frappe.get_route()[0] === "ipsol-desk" && !document.hidden) load(); }, 60000);
+    document.body.classList.add("ipsol-desk-on");
     load();
 };
 
 frappe.pages["ipsol-desk"].on_page_show = function (wrapper) {
+    document.body.classList.add("ipsol-desk-on");
     if (wrapper.ipsolDeskLoad) wrapper.ipsolDeskLoad();
 };
+
+frappe.pages["ipsol-desk"].on_page_hide = function () {
+    document.body.classList.remove("ipsol-desk-on");
+};
+
+// leaving the desk by any route also brings the sidebar back
+$(document).on("page-change", () => {
+    if ((frappe.get_route() || [])[0] !== "ipsol-desk") document.body.classList.remove("ipsol-desk-on");
+});
