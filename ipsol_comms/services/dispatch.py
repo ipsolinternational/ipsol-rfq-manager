@@ -511,12 +511,11 @@ def schedule_reminders():
             reply_to = item.communication
             if stage == "Reminder 2":
                 reply_to = frappe.db.get_value("IPSOL Email Delivery", first[0].name, "communication") or reply_to
-            sender = _sender_for_rfq(rfq)
             _new_delivery(source=item.rfq, reference_doctype="Request for Quotation",
                 reference_name=item.rfq, company=item.company, supplier=item.supplier,
-                stage=stage, sender=sender, to=item.to_email,
+                stage=stage, sender=_sender_for_rfq(rfq), to=item.to_email,
                 subject=_thread_subject(reply_to, rfq),
-                html=_reminder_body(rfq, item.supplier, sender, reply_to), reply_to=reply_to)
+                html=_reminder_body(rfq, item.supplier, _sender_for_rfq(rfq), reply_to), reply_to=reply_to)
     frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
 
 
