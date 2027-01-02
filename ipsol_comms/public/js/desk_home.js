@@ -6,7 +6,11 @@
     window.ipsolDeskHome = true;
     const isHome = () => {
         const r = frappe.get_route() || [];
-        return !r.length || !r[0] || ["desktop", "workspaces", "home"].includes(String(r[0]).toLowerCase());
+        const first = String(r[0] || "").toLowerCase(), second = String(r[1] || "").toLowerCase();
+        if (!first) return true;
+        if (first === "desktop" || first === "home") return r.length === 1;
+        // a named workspace (Selling, Buying...) stays; only the bare home workspace redirects
+        return first === "workspaces" && (!second || second === "home");
     };
     $(document).on("page-change", () => {
         if (!frappe.session || frappe.session.user === "Guest" || !isHome()) return;
