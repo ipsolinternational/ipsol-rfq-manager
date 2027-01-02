@@ -1,0 +1,48 @@
+{
+ "doctype": "Page",
+ "name": "ipsol-desk",
+ "page_name": "ipsol-desk",
+ "title": "IPSOL Desk",
+ "module": "IPSOL Comms",
+ "standard": "Yes",
+ "system_page": 0,
+ "modified": "2027-01-02 20:40:00.000000",
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Sales Manager"
+  },
+  {
+   "role": "Sales User"
+  },
+  {
+   "role": "Purchase Manager"
+  },
+  {
+   "role": "Purchase User"
+  },
+  {
+   "role": "Accounts Manager"
+  },
+  {
+   "role": "Accounts User"
+  },
+  {
+   "role": "Quotation Approver"
+  },
+  {
+   "role": "Stock User"
+  },
+  {
+   "role": "Stock Manager"
+  },
+  {
+   "role": "HR User"
+  },
+  {
+   "role": "Employee"
+  }
+ ]
+}

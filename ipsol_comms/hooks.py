@@ -149,7 +149,8 @@ doctype_list_js = {
 }
 # The version in the address makes every browser load the new files after a
 # deploy instead of a cached copy (the plain path was cached by browsers).
-app_include_js = f"/assets/ipsol_comms/js/shared.js?v={app_version}"
+app_include_js = [f"/assets/ipsol_comms/js/shared.js?v={app_version}",
+                  f"/assets/ipsol_comms/js/desk_home.js?v={app_version}"]
 app_include_css = f"/assets/ipsol_comms/css/ipsol_comms.css?v={app_version}"
 
 scheduler_events = {
@@ -196,3 +197,13 @@ jinja = {"methods": ["ipsol_comms.services.quotation.print_terms",
                      "ipsol_comms.services.shipping.shipment_for_invoice",
                      "ipsol_comms.services.shipping.shipment_line",
                      "ipsol_comms.services.shipping.doc_signatory"]}
+
+
+# IPSOL Desk: open desks refresh when something they count changes.
+_DESK = "ipsol_comms.services.desk.notify"
+for _dt in ("IPSOL Agent Question", "Opportunity", "Quotation", "Sales Order", "Request for Quotation",
+            "Supplier Quotation", "Purchase Order", "Sales Invoice", "Purchase Invoice", "Communication",
+            "IPSOL Email Delivery", "Costing Sheet", "Letter of Credit"):
+    _ev = doc_events.setdefault(_dt, {})
+    _cur = _ev.get("on_change")
+    _ev["on_change"] = ([_cur] if isinstance(_cur, str) else list(_cur or [])) + [_DESK]
