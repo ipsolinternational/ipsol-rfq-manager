@@ -82,14 +82,20 @@ def collect(today=None):
     # 4. Orders: no purchase order 2 days after the sales order; delivery date near / passed.
     for so in frappe.get_all("Sales Order", filters={"docstatus": 1, "status": ["not in", ["Completed", "Closed"]]},
                              fields=["name", "customer_name", "owner", "transaction_date", "delivery_date",
-                                     "per_delivered", "company"], limit=2000):
+                                     "per_delivered", "per_billed", "company", "trade_file"], limit=2000):
         has_po = frappe.db.exists("Purchase Order Item", {"sales_order": so.name, "docstatus": 1})
-        # delivered in full (from stock or bought without a PO): nothing left to order
-        if not has_po and flt(so.per_delivered) < 100 and (today - getdate(so.transaction_date)).days >= 2:
+        shipments = frappe.get_all("Shipment File", filters={"sales_order": so.name, "status": ["!=", "Cancelled"]},
+                                   pluck="status")
+        shipped = any(s in ("Shipped", "Arrived", "Delivered") for s in shipments)
+        case_status = frappe.db.get_value("Opportunity", {"custom_case_no": so.trade_file}, "custom_case_status") \
+            if so.get("trade_file") else None
+        if case_status == "On Hold":
+            continue
+        # goods already moving, or billed in full (bought back-to-back outside ERPNext): nothing left to order
+        ordered = has_po or shipments or flt(so.per_billed) >= 100 or flt(so.per_delivered) >= 100
+        if not ordered and (today - getdate(so.transaction_date)).days >= 2:
             _add(out, so.owner, f"Place purchase order for {so.customer_name}", f"Order {so.name}",
                  "Sales Order", so.name, add_days(getdate(so.transaction_date), 2), today, "order")
-        shipped = frappe.db.exists("Shipment File", {"sales_order": so.name,
-                                                     "status": ["in", ["Shipped", "Arrived", "Delivered"]]})
         if so.delivery_date and flt(so.per_delivered) < 100 and not shipped and \
                 getdate(so.delivery_date) <= add_days(today, 7):
             _add(out, so.owner, f"Delivery due to {so.customer_name} on {getdate(so.delivery_date)}",
