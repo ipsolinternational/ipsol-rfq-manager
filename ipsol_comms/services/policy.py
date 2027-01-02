@@ -198,3 +198,14 @@ def suppliers_already_on_case(my_suppliers, other_rows):
         if supplier in mine and supplier not in found:
             found[supplier] = rfq
     return found
+
+
+def salutation_name(first_name, last_name):
+    """Pure: the name used after 'Dear'. Last name when known, else a single-word first
+    name, else Sir/Ma'am. Generic contact names (Sales, Info, Team...) count as no name."""
+    generic = {"sales", "info", "team", "procurement", "purchase", "export", "admin",
+               "office", "support", "enquiry", "inquiry", "contact", "supplier", "rfq"}
+    for part in ((last_name or "").strip(), (first_name or "").strip()):
+        if part and part.lower() not in generic and "@" not in part and len(part) > 1:
+            return part.split()[-1]
+    return "Sir/Ma'am"

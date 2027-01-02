@@ -508,24 +508,47 @@ def schedule_reminders():
                 sent1 = frappe.db.get_value("IPSOL Email Delivery", first[0].name, "sent_at")
                 if not sent1 or today < add_days(sent1, 1):
                     continue
-            subject = item.rfq if str(item.rfq) in _rfq_subject(rfq) else _rfq_subject(rfq)
-            body = ("<p>Dear Supplier,</p><p>This is a reminder regarding our RFQ "
-                    + frappe.utils.escape_html(str(item.rfq))
-                    + ". We would appreciate your quotation at your earliest convenience.</p>")
+            reply_to = item.communication
+            if stage == "Reminder 2":
+                reply_to = frappe.db.get_value("IPSOL Email Delivery", first[0].name, "communication") or reply_to
+            sender = _sender_for_rfq(rfq)
             _new_delivery(source=item.rfq, reference_doctype="Request for Quotation",
                 reference_name=item.rfq, company=item.company, supplier=item.supplier,
-                stage=stage, sender=_sender_for_rfq(rfq), to=item.to_email,
-                subject="Re: " + subject.removeprefix("Re: "), html=body,
-                reply_to=item.communication)
+                stage=stage, sender=sender, to=item.to_email,
+                subject=_thread_subject(reply_to, rfq),
+                html=_reminder_body(rfq, item.supplier, sender, reply_to), reply_to=reply_to)
     frappe.enqueue("ipsol_comms.services.dispatch.process_queue", queue="long", enqueue_after_commit=True)
 
 
 
-def _reminder_template(rfq):
+def _reminder_template(rfq, salutation="Sir/Ma'am"):
     reference = str(rfq.get("custom_internal_rfq_no") or rfq.name)
-    return ("<p>Dear Supplier,</p><p>We are following up on RFQ "
+    return ("<p>Dear " + frappe.utils.escape_html(salutation) + ",</p><p>We are following up on our RFQ "
             + frappe.utils.escape_html(reference)
-            + ". Please share your quotation or confirmation at your earliest convenience.</p>")
+            + " sent earlier (below). Please share your quotation or confirmation at your earliest convenience.</p>")
+
+
+def _supplier_salutation(supplier):
+    """Owner rule: 'Dear <last name>,' from the supplier's contact; Sir/Ma'am when no name."""
+    contact = frappe.db.get_value("Supplier", supplier, "supplier_primary_contact")
+    last = first = ""
+    if contact:
+        first, last = frappe.db.get_value("Contact", contact, ["first_name", "last_name"]) or ("", "")
+    from ipsol_comms.services.policy import salutation_name
+    return salutation_name(first, last)
+
+
+def _thread_subject(reply_to, rfq):
+    """Reminders keep the exact subject of the RFQ email they answer, so the supplier's
+    mail program files them in the same conversation."""
+    subject = frappe.db.get_value("Communication", reply_to, "subject") if reply_to else None
+    subject = (subject or _rfq_subject(rfq)).strip()
+    return subject if subject.lower().startswith("re:") else "Re: " + subject
+
+
+def _reminder_body(rfq, supplier, sender, reply_to):
+    """Reminder text + the mailbox signature + the full earlier thread quoted below."""
+    return complete_email(_reminder_template(rfq, _supplier_salutation(supplier)), sender, reply_to)
 
 
 @frappe.whitelist(methods=["POST"])
@@ -592,8 +615,8 @@ def queue_manual_reminders(rfq, supplier=None):
         new = _new_delivery(source=rfq, reference_doctype="Request for Quotation",
             reference_name=rfq, company=doc.company, supplier=supplier_name,
             stage=stage, sender=sender, to=initial.to_email,
-            subject="Re: " + _rfq_subject(doc).removeprefix("Re: "),
-            html=_reminder_template(doc), reply_to=reply_to)
+            subject=_thread_subject(reply_to, doc),
+            html=_reminder_body(doc, supplier_name, sender, reply_to), reply_to=reply_to)
         created.append({"supplier": supplier_name, "stage": stage, "delivery": new.name})
     if created:
         doc.add_comment("Comment", "Manual zero-reply reminders queued: " + str(len(created)))

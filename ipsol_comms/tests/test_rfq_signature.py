@@ -46,3 +46,12 @@ def test_case_item_codes():
     assert case_item_codes(codes, "2026-00156") == ["VLV-0156-01", "VLV-0156-28"]
     assert case_item_codes(codes, "2026-00137") == ["NGT-0137-271"]
     assert case_item_codes(codes, None) == []
+
+
+def test_salutation_uses_last_name_or_sir_madam():
+    from ipsol_comms.services.policy import salutation_name
+    assert salutation_name("Michelle", "Wang") == "Wang"
+    assert salutation_name("Michelle", "") == "Michelle"
+    assert salutation_name("Sales", "Team") == "Sir/Ma'am"
+    assert salutation_name("", "") == "Sir/Ma'am"
+    assert salutation_name("info@x.com", None) == "Sir/Ma'am"
