@@ -197,6 +197,25 @@ def collect_facts(opp):
         if invoices:
             f["paid"] = not frappe.get_all("Sales Invoice",
                                            filters={"name": ["in", invoices], "outstanding_amount": [">", 0]}, limit=1)
+    # Purchase Orders placed directly for the case (own stock, or before the Sales Order):
+    # linked by supplier quotation, by case number, or by the case's own item codes.
+    if not f.get("po_submitted"):
+        from ipsol_comms.services.case_status import case_item_codes
+        pos = set()
+        if sq:
+            pos |= set(frappe.get_all("Purchase Order Item", filters={"supplier_quotation": ["in", list(sq)],
+                                                                      "docstatus": 1}, pluck="parent"))
+        if case_no and frappe.get_meta("Purchase Order").has_field(DIM_FIELD):
+            pos |= set(frappe.get_all("Purchase Order", filters={DIM_FIELD: case_no, "docstatus": 1}, pluck="name"))
+        codes = case_item_codes([i.item_code for i in (opp.get("items") or [])], case_no)
+        if codes:
+            pos |= set(frappe.get_all("Purchase Order Item", filters={"item_code": ["in", codes], "docstatus": 1},
+                                      pluck="parent"))
+        if pos:
+            f["po_submitted"] = True
+            if not sos and frappe.get_all("Purchase Receipt Item", filters={"purchase_order": ["in", list(pos)],
+                                                                             "docstatus": 1}, limit=1):
+                f["delivered"] = True   # own stock: goods received into our warehouse
     return f
 
 

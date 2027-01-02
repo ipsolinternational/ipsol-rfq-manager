@@ -93,3 +93,13 @@ def comparison_ready(rows, deadline_passed):
     answered = [r for r in rows
                 if (r[0] and r[0] != "Awaiting Reply") or (r[1] == "Received")]
     return len(answered) == len(rows) or bool(deadline_passed)
+
+
+def case_item_codes(item_codes, case_no):
+    """Pure: the case's own item codes (made for this case, e.g. VLV-0156-01 or NGT-0137-271
+    for case 2026-00156 / 2026-00137). A PO holding one of them belongs to this case."""
+    m = re.search(r"-(\d+)$", case_no or "")
+    if not m:
+        return []
+    seq = m.group(1)[-4:].zfill(4)
+    return [c for c in item_codes or [] if re.search(r"(^|-)" + seq + r"-\d+$", c or "")]

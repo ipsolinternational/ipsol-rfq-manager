@@ -38,3 +38,11 @@ def test_one_rfq_per_supplier_per_case():
     rows = [("RFQ-1", "Womic"), ("RFQ-1", "Permanent"), ("RFQ-2", "Womic")]
     assert suppliers_already_on_case(["Womic", "NewCo"], rows) == {"Womic": "RFQ-1"}
     assert suppliers_already_on_case(["NewCo"], rows) == {}
+
+
+def test_case_item_codes():
+    from ipsol_comms.services.case_status import case_item_codes
+    codes = ["VLV-0156-01", "VLV-0156-28", "NGT-0137-271", "10100009901", "GV-01560-2"]
+    assert case_item_codes(codes, "2026-00156") == ["VLV-0156-01", "VLV-0156-28"]
+    assert case_item_codes(codes, "2026-00137") == ["NGT-0137-271"]
+    assert case_item_codes(codes, None) == []
