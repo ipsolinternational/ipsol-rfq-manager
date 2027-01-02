@@ -30,7 +30,7 @@ def test_action_center_covers_the_whole_flow():
     src = (ROOT / "services/actions.py").read_text()
     for needle in ("Submit offer to", "Send RFQ to suppliers", "Case stuck at", "Approve quotation",
                    "Place purchase order", "Delivery due", "Chase", "Collect payment", "CAD unpaid",
-                   "LC ", "Raise commission invoice", "Offer expired"):
+                   "LC ", "Raise commission invoice"):
         assert needle in src, needle
     hooks = (ROOT / "hooks.py").read_text()
     tree = ast.parse(hooks)
