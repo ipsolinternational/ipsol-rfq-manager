@@ -81,9 +81,8 @@ def decide(f):
         return rank, exit_status
     if f.get("erp_lost") and rank < 9:
         return rank, "Lost"
-    if rank in (7, 8) and f.get("quote_valid_till") and f.get("today") \
-            and str(f["quote_valid_till"]) < str(f["today"]):
-        return rank, EXPIRED
+    # Owner rule (02-01-2027): an offer past its validity stays Offer Submitted / Under
+    # Negotiation; validity is revalidated at PO issuance, so no automatic "Offer Expired".
     return rank, STAGES[rank - 1]
 
 

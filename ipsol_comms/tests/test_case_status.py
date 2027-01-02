@@ -43,7 +43,7 @@ def test_exits_and_reopen():
     assert status(rfqs_submitted=1, offers=1, manual_exit="On Hold", manual_exit_rank=3) == "Quotations Receiving"
     assert status(quotes_submitted=1, erp_lost=True) == "Lost"
     assert status(quotes_submitted=1, so_submitted=True, erp_lost=True) == "PO Received (Won)"
-    assert status(quotes_submitted=1, quote_valid_till="2026-12-01") == EXPIRED
+    assert status(quotes_submitted=1, quote_valid_till="2026-12-01") == "Offer Submitted"
     assert status(quotes_submitted=1, quote_valid_till="2026-12-31") == "Offer Submitted"
 
 
