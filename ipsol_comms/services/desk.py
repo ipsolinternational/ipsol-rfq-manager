@@ -25,6 +25,26 @@ def _count(doctype, filters, company=None):
         return None
 
 
+OPEN_FOR_OFFERS = ("Under RFQ", "Quotations Receiving", "Comparison Ready")
+
+
+def _pending_quotation_count(company=None):
+    if not frappe.has_permission("Quotation", "read"):
+        return None
+    from ipsol_comms.services.actions import pending_quotations
+    return len(pending_quotations({"company": company} if company else None, as_user=True))
+
+
+def _offers_waiting(company=None):
+    """Draft supplier offers on cases that are still collecting or comparing offers."""
+    if not frappe.has_permission("Supplier Quotation", "read"):
+        return None
+    cases = frappe.get_all("Opportunity", filters={"custom_case_status": ["in", OPEN_FOR_OFFERS]}, pluck="name")
+    if not cases:
+        return 0
+    return _count("Supplier Quotation", [["docstatus", "=", 0], ["opportunity", "in", cases]], company)
+
+
 def _questions():
     if not frappe.db.table_exists("IPSOL Agent Question"):
         return []
@@ -51,12 +71,11 @@ def summary(company=None):
         "approvals": _count("IPSOL Agent Question", [["status", "=", "Open"], ["kind", "=", "Approval"]] + (
             [] if frappe.session.user in MANAGERS else [["assigned_to", "=", frappe.session.user]])),
         "opportunities": _count("Opportunity", [["status", "=", "Open"]], company),
-        "quotations_draft": _count("Quotation", [["docstatus", "=", 0]], company),
-        "costing_draft": _count("Costing Sheet", [["docstatus", "=", 0]], company),
+        "quotations_draft": _pending_quotation_count(company),
         "sales_orders_open": _count("Sales Order", [["docstatus", "=", 1], ["status", "in",
             ["To Deliver and Bill", "To Deliver", "To Bill"]]], company),
         "rfqs_draft": _count("Request for Quotation", [["docstatus", "=", 0]], company),
-        "supplier_quotations_draft": _count("Supplier Quotation", [["docstatus", "=", 0]], company),
+        "supplier_quotations_draft": _offers_waiting(company),
         "pos_to_receive": _count("Purchase Order", [["docstatus", "=", 1], ["status", "in",
             ["To Receive and Bill", "To Receive"]]], company),
         "email_queue": _count("IPSOL Email Delivery", [["state", "in", ["Pending", "Error"]]], company),
@@ -101,3 +120,29 @@ def answer_question(name, answer, apply_in_future=0):
 def notify(doc, method=None):
     """doc_events hook: tell open desks that something they count has changed."""
     frappe.publish_realtime("ipsol_desk_refresh", {"doctype": doc.doctype}, after_commit=True)
+
+
+def refresh_case_statuses():
+    """Housekeeping: work every open case's status out again from its documents
+    (quotations, orders, shipments, invoices, payments). Sends no email."""
+    from ipsol_comms.services.cases import recompute
+    changed = 0
+    for name in frappe.get_all("Opportunity", filters={"custom_case_status": ["not in", ["Closed - Paid", "Lost",
+                                                                                      "Dropped / No Bid"]]},
+                               pluck="name", limit_page_length=0):
+        try:
+            before = frappe.db.get_value("Opportunity", name, "custom_case_status")
+            if recompute(name, source=("Opportunity", name), note="Housekeeping") != before:
+                changed += 1
+            frappe.db.commit()
+        except Exception:
+            frappe.db.rollback()
+            frappe.log_error(title=f"IPSOL housekeeping failed for {name}")
+    return changed
+
+
+@frappe.whitelist(methods=["POST"])
+def housekeeping():
+    frappe.only_for("System Manager")
+    frappe.enqueue("ipsol_comms.services.desk.refresh_case_statuses", queue="long", timeout=3000)
+    return {"queued": True}

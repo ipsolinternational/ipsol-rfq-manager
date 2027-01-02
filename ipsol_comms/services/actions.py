@@ -39,9 +39,7 @@ def collect(today=None):
         deadline = o.custom_customer_quotation_deadline
         status = o.custom_case_status
         if status == "Offer Expired":
-            _add(out, o.opportunity_owner, f"Offer expired: follow up {o.customer_name} or mark the case Lost",
-                 status, "Opportunity", o.name, today, today, "case")
-            continue
+            continue   # owner rule: no validity / expiry follow-ups; revalidate at PO issuance
         if deadline and getdate(deadline) <= getdate(soon):
             _add(out, o.opportunity_owner, f"Submit offer to {o.customer_name} by {getdate(deadline)}",
                  f"Case is at '{status}'", "Opportunity", o.name, deadline, today, "deadline")
@@ -72,8 +70,7 @@ def collect(today=None):
     if frappe.get_meta("Quotation").has_field("workflow_state"):
         from ipsol_comms.services.quotation import _approvers
         approvers = _approvers()
-        for q in frappe.get_all("Quotation", filters={"docstatus": 0, "workflow_state": "Pending Approval"},
-                                fields=["name", "customer_name", "grand_total", "currency", "modified"], limit=500):
+        for q in pending_quotations():
             for user in approvers:
                 _add(out, user, f"Approve quotation for {q.customer_name}",
                      f"{q.currency} {flt(q.grand_total):,.2f}", "Quotation", q.name, getdate(q.modified), today,
@@ -198,6 +195,26 @@ def _agent_questions(out, today):
                             fields=["name", "subject", "kind", "assigned_to", "case", "creation"], limit=500):
         _add(out, q.assigned_to, f"Claude asks: {q.subject}", (q.kind or "Question") + (f" · {q.case}" if q.case else ""),
              "IPSOL Agent Question", q.name, today, today, "claude")
+
+
+def superseded(q):
+    """A draft quotation is dead once a later quotation of the same case was submitted."""
+    if not q.get("opportunity"):
+        return False
+    return bool(frappe.db.exists("Quotation", {"opportunity": q.opportunity, "docstatus": 1,
+                                               "creation": [">", q.creation]}))
+
+
+def pending_quotations(filters=None, as_user=False):
+    """Quotations really waiting for Ahmad's approval (Pending Approval, not superseded)."""
+    f = {"docstatus": 0}
+    if frappe.get_meta("Quotation").has_field("workflow_state"):
+        f["workflow_state"] = "Pending Approval"
+    f.update(filters or {})
+    getter = frappe.get_list if as_user else frappe.get_all
+    rows = getter("Quotation", filters=f, fields=["name", "customer_name", "grand_total", "currency", "modified",
+                                                 "opportunity", "creation", "company"], limit_page_length=500)
+    return [q for q in rows if not superseded(q)]
 
 
 def _managers():

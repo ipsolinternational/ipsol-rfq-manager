@@ -16,8 +16,8 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
             ["Opportunities", "OP", L("Opportunity", {status: "Open"}), "opportunities"],
             ["Case files", "CC", L("Trade File")],
             ["Leads", "LD", L("Lead")], ["Customers", "CU", L("Customer")],
-            ["Quotations", "QT", L("Quotation", {docstatus: 0}), "quotations_draft"],
-            ["Costing sheets", "CS", L("Costing Sheet", {docstatus: 0}), "costing_draft"],
+            ["Quotations", "QT", L("Quotation", {docstatus: 0, workflow_state: "Pending Approval"}), "quotations_draft"],
+            ["Costing sheets", "CS", L("Costing Sheet")],
             ["Sales orders", "SO", L("Sales Order", {status: ["in", ["To Deliver and Bill", "To Deliver", "To Bill"]]}), "sales_orders_open"],
             ["Visits", "VI", L("Customer Visit")]]],
         ["Procurement", "RFQs, supplier offers and POs", "#2C7A5B", "#E2F2EA", [
@@ -105,8 +105,8 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
         // needs you
         const kp = $("<div class='ipd-kpis'>").appendTo(inner);
         [["questions", "Agent questions to answer", "Approvals and major decisions only", () => $(".ipd-q")[0]?.scrollIntoView({behavior: "smooth"})],
-         ["quotations_draft", "Quotations to approve", "Drafted from supplier offers", () => go(L("Quotation", {docstatus: 0}))],
-         ["supplier_quotations_draft", "Supplier offers waiting", "Captured at :05 and :35", () => go(L("Supplier Quotation", {docstatus: 0}))],
+         ["quotations_draft", "Quotations to approve", "Pending your approval", () => go(L("Quotation", {docstatus: 0, workflow_state: "Pending Approval"}))],
+         ["supplier_quotations_draft", "Supplier offers waiting", "Drafts on cases still collecting offers", () => go(L("Supplier Quotation", {docstatus: 0}))],
          ["unread_emails", "Customer emails to read", "Unread, last 14 days", () => go(L("Communication", {sent_or_received: "Received", seen: 0}))]].forEach(([k, label, note, fn]) => {
             if (c[k] === undefined) return;
             $(`<button type="button" class="ipd-kpi${k === "questions" && c[k] ? " hot" : ""}"><span>${esc(__(label))}</span>
