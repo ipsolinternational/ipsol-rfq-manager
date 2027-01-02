@@ -260,7 +260,7 @@ body.ipsol-desk-on .main-section,body.ipsol-desk-on .layout-main-section-wrapper
 body.ipsol-desk-on .layout-main-section{border:0!important;box-shadow:none!important}
 body.ipsol-desk-on{overflow-x:hidden}
 .ipsol-desk{font-family:Inter,system-ui,sans-serif;color:#15233F;width:100%}
-.ipd-inner{display:flex;flex-direction:column;gap:28px;width:100%;max-width:1320px;margin:0 auto;padding:28px 28px 56px;box-sizing:border-box}
+.ipd-inner{display:flex;flex-direction:column;gap:28px;width:100%;max-width:none;margin:0;padding:28px 28px 56px;box-sizing:border-box}
 .ipsol-desk button{font-family:inherit}
 .ipd-bar{background:#1F3A6B;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:12px 28px;
   width:100vw;margin-left:calc(50% - 50vw);box-sizing:border-box;border-radius:0;position:sticky;top:0;z-index:20;box-shadow:0 2px 10px rgba(21,35,63,.18)}
