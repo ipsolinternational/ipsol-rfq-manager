@@ -4,7 +4,7 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
     const page = frappe.ui.make_app_page({parent: wrapper, title: __("IPSOL Desk"), single_column: true});
     const esc = (x) => frappe.utils.escape_html(String(x == null ? "" : x));
     let company = localStorage.getItem("ipsol_desk_company") || "";
-    let timer = null, busy = false, pending = false;
+    let timer = null, busy = false, pending = false, soon = null;
     const root = $("<div class='ipsol-desk'>").appendTo(page.body);
     page.add_inner_button(__("Refresh"), () => load());
     page.add_inner_button(__("Classic desktop"), () => frappe.set_route(""));
@@ -94,7 +94,7 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
         const top = $(`<div class="ipd-top"><div><h2>${esc(hello)}, ${esc((data.user || "").split(" ")[0])}</h2>
             <div class="text-muted">${esc(__("Showing {0}", [company ? short(company) : __("Both companies")]))} · ${esc(__("what needs you first, then every app in one place."))} <span class="ipd-live">● ${esc(__("Live"))} ${esc(frappe.datetime.now_time().slice(0, 5))}</span></div></div></div>`).appendTo(root);
         const qa = $("<div class='ipd-quick'>").appendTo(top);
-        $("<button type='button' class='ipd-ghost'>").text(__("Refresh")).on("click", () => load()).appendTo(qa);
+        $("<button type='button' class='ipd-ghost'>").text(__("Refresh")).on("click", () => load(true)).appendTo(qa);
         $("<button type='button' class='ipd-ghost'>").text(__("Classic desktop")).on("click", () => frappe.set_route("")).appendTo(qa);
         [["New opportunity", "Opportunity"], ["New RFQ", "Request for Quotation"], ["New quotation", "Quotation"]].forEach(([l, dt]) => {
             if (frappe.model.can_create(dt)) $("<button type='button'>").text("+ " + __(l))
@@ -156,7 +156,14 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
         });
     }
 
-    function load() {
+    // never refresh under someone typing: search text or an answer would be lost
+    const typing = () => {
+        const a = document.activeElement;
+        if (a && root[0].contains(a) && /INPUT|TEXTAREA/.test(a.tagName)) return true;
+        return root.find("textarea").toArray().some(t => t.value.trim());
+    };
+    function load(force) {
+        if (!force && typing()) { clearTimeout(soon); soon = setTimeout(load, 15000); return; }
         if (busy) { pending = true; return; }
         busy = true;
         frappe.call({method: "ipsol_comms.services.desk.summary", args: {company: company || null}})
@@ -164,7 +171,6 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
             .always(() => { busy = false; if (pending) { pending = false; setTimeout(load, 500); } });
     }
 
-    let soon = null;
     frappe.realtime.on("ipsol_desk_refresh", () => {
         if (frappe.get_route()[0] !== "ipsol-desk") return;
         clearTimeout(soon); soon = setTimeout(load, 4000);
