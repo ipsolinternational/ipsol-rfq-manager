@@ -31,6 +31,7 @@ CASE_FIELD_PROPS = {
     "custom_case_reason": dict(read_only=1, no_copy=1),
     "custom_case_exit": dict(hidden=1, read_only=1, no_copy=1),
     "custom_case_exit_rank": dict(hidden=1, read_only=1, no_copy=1),
+    "custom_case_floor": dict(read_only=1, no_copy=1),
     "custom_case_history": dict(read_only=1, no_copy=1),
 }
 
@@ -53,6 +54,7 @@ FIELD_SPECS = {
         ("custom_case_reason", "Case Reason / Note", "Small Text", "", "custom_case_status_since"),
         ("custom_case_exit", "Case Exit", "Select", "\nLost\nDropped / No Bid\nOn Hold", "custom_case_reason"),
         ("custom_case_exit_rank", "Case Exit Stage", "Int", "", "custom_case_exit"),
+        ("custom_case_floor", "Stage Confirmed From Emails", "Select", "\nUnder Review\nUnder RFQ\nQuotations Receiving\nComparison Ready\nAwaiting Approval\nOffer Submitted\nUnder Negotiation\nPO Received (Won)\nPurchase Ordered\nShipped / In Transit\nDelivered\nInvoiced\nClosed - Paid", "custom_case_exit_rank"),
         ("custom_rfq_supplier_conversation", "RFQ Supplier Conversation", "Tab Break", "", "custom_customer_email_threads"),
         ("custom_rfq_supplier_threads", "RFQ Supplier Threads", "HTML", "", "custom_rfq_supplier_conversation"),
         ("custom_comparison_costing", "Comparison & Costing", "Tab Break", "", "custom_rfq_supplier_threads"),

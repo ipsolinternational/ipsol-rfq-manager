@@ -120,6 +120,7 @@ def collect_facts(opp):
     f["erp_lost"] = opp.get("status") == "Lost"
     f["manual_exit"] = opp.get("custom_case_exit")
     f["manual_exit_rank"] = opp.get("custom_case_exit_rank")
+    f["manual_floor"] = rank_of(opp.get("custom_case_floor")) if opp.get("custom_case_floor") else 0
 
     rfqs = frappe.get_all("Request for Quotation", filters={"opportunity": opp.name, "docstatus": 1},
                           fields=["name", "custom_ipsol_supplier_deadline"])
@@ -350,6 +351,20 @@ def set_case_exit(opportunity, exit_status, reason):
 
 
 @frappe.whitelist()
+def set_case_stage(opportunity, stage, reason):
+    """Record a stage that happened outside ERPNext (offer emailed, order executed, goods
+    delivered, invoice paid) with the evidence. The documents can still move it further."""
+    if stage not in STAGES:
+        frappe.throw("Choose a case stage.")
+    if not (reason or "").strip():
+        frappe.throw("Give the evidence (email date and what it says).")
+    doc = _writable(opportunity)
+    doc.db_set({"custom_case_floor": stage, "custom_case_exit": None, "custom_case_exit_rank": 0,
+                "custom_case_reason": reason.strip()[:1000]}, update_modified=True)
+    return recompute(opportunity, source=("Opportunity", opportunity), note=reason.strip()[:500])
+
+
+@frappe.whitelist()
 def reopen_case(opportunity, reason=None):
     doc = _writable(opportunity)
     doc.db_set({"custom_case_exit": None, "custom_case_exit_rank": 0}, update_modified=True)
@@ -405,7 +420,7 @@ def case_summary(opportunity):
 
 
 CASE_FIELDS = ("custom_case_no", "custom_case_status", "custom_case_status_since",
-               "custom_case_reason", "custom_case_exit", "custom_case_exit_rank")
+               "custom_case_reason", "custom_case_exit", "custom_case_exit_rank", "custom_case_floor")
 
 
 def drop_history_links(doc, method=None):

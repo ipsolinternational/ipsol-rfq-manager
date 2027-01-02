@@ -55,3 +55,10 @@ def test_salutation_uses_last_name_or_sir_madam():
     assert salutation_name("Sales", "Team") == "Sir/Ma'am"
     assert salutation_name("", "") == "Sir/Ma'am"
     assert salutation_name("info@x.com", None) == "Sir/Ma'am"
+
+
+def test_stage_confirmed_from_emails_is_a_floor():
+    from ipsol_comms.services.case_status import decide
+    assert decide({"manual_floor": 7})[1] == "Offer Submitted"
+    assert decide({"manual_floor": 12})[1] == "Delivered"
+    assert decide({"manual_floor": 7, "so_submitted": True})[1] == "PO Received (Won)"

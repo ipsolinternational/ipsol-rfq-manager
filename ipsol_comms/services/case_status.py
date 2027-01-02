@@ -74,7 +74,8 @@ def stage_rank(f):
 
 def decide(f):
     """Return (rank, status) for the facts, applying exits."""
-    rank = stage_rank(f)
+    # a stage confirmed from emails (work done outside ERPNext) is a floor the documents can pass
+    rank = max(stage_rank(f), int(f.get("manual_floor") or 0))
     exit_status = f.get("manual_exit")
     if exit_status in MANUAL_EXITS and rank <= int(f.get("manual_exit_rank") or 0):
         return rank, exit_status
