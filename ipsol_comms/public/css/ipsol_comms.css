@@ -1,3 +1,4 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
 .ipsol-comms { font-size: 13px; max-width: 100%; }
 .ipsol-comms * { box-sizing: border-box; }
 .ipsol-comms .ipsol-top { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:9px; margin:10px 0; }
@@ -249,51 +250,62 @@ body.ipsol-wide-view .container.page-body { max-width:100% !important; }
 .ipsol-comms .ipsol-split-list, .ipsol-comms .ipsol-split-reader { max-height:none; }
 .ipsol-comms .ipsol-split-list { max-height:78vh; }
 
-/* ---------- IPSOL Desk ---------- */
-.ipsol-desk{display:flex;flex-direction:column;gap:22px;padding:8px 0 40px}
-.ipd-top{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
-.ipd-top h2{margin:0;font-size:24px;font-weight:700;color:#15233F}
-.ipd-switch,.ipd-quick{display:flex;flex-wrap:wrap;gap:6px}
-.ipd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
-.ipd-kpi{background:var(--card-bg,#fff);border:1px solid var(--border-color,#dde3ee);border-radius:12px;padding:16px 18px;text-align:left;display:flex;flex-direction:column;gap:4px;cursor:pointer}
+/* ---------- IPSOL Desk (matches the "Desk home" design) ---------- */
+body.ipsol-desk-on,body.ipsol-desk-on .page-container,body.ipsol-desk-on .main-section,
+body.ipsol-desk-on .layout-main-section,body.ipsol-desk-on .page-body,body.ipsol-desk-on .layout-main{background:#F4F6FA!important}
+body.ipsol-desk-on .page-head,body.ipsol-desk-on .ipsol-ac-badge{display:none!important}
+body.ipsol-desk-on .body-sidebar-container,body.ipsol-desk-on .body-sidebar,body.ipsol-desk-on .body-sidebar-placeholder,
+body.ipsol-desk-on .layout-side-section,body.ipsol-desk-on .desk-sidebar,body.ipsol-desk-on .sidebar-toggle-btn{display:none!important}
+body.ipsol-desk-on .main-section,body.ipsol-desk-on .layout-main-section-wrapper,body.ipsol-desk-on .container.page-body{margin-left:0!important;max-width:none!important;width:100%!important;padding:0!important}
+body.ipsol-desk-on .layout-main-section{border:0!important;box-shadow:none!important}
+.ipsol-desk{font-family:Inter,system-ui,sans-serif;color:#15233F;display:flex;flex-direction:column;gap:28px;
+  width:100%;max-width:1320px;margin:0 auto;padding:24px 28px 56px;box-sizing:border-box}
+.ipsol-desk button{font-family:inherit}
+.ipd-bar{background:#1F3A6B;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:12px 28px;
+  margin:-24px -28px 0;border-radius:0 0 14px 14px;position:sticky;top:var(--navbar-height,48px);z-index:5}
+.ipd-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:.5px;color:#fff}
+.ipd-brand span{width:34px;height:34px;border-radius:8px;background:#fff;color:#1F3A6B;display:flex;align-items:center;justify-content:center;font-size:15px}
+.ipd-switch{display:flex;gap:4px;background:rgba(255,255,255,.12);border-radius:8px;padding:3px}
+.ipd-switch button{border:0;border-radius:6px;padding:7px 12px;font-weight:600;font-size:13px;background:transparent;color:#fff;cursor:pointer}
+.ipd-switch button.on{background:#fff;color:#1F3A6B}
+.ipd-search{flex:1 1 260px;display:flex;align-items:center;gap:8px;background:#fff;border:0;border-radius:8px;padding:0 12px;height:40px;color:#5B6780;font-size:14px;text-align:left;cursor:text}
+.ipd-urgent{background:#E0702A;color:#fff;border:0;border-radius:8px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer}
+.ipd-me{width:36px;height:36px;border-radius:50%;background:#fff;color:#1F3A6B;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+.ipd-top{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;justify-content:space-between}
+.ipd-top h2{margin:0;font-size:30px;font-weight:700;color:#15233F}
+.ipd-top .text-muted{margin-top:6px;color:#5B6780!important;font-size:15px}
+.ipd-live{color:#2C7A5B;font-size:13px;margin-left:6px;font-weight:500}
+.ipd-quick{display:flex;flex-wrap:wrap;gap:8px}
+.ipd-quick button{border:1px solid #C9D3E6;background:#fff;border-radius:8px;padding:9px 14px;font-size:13px;font-weight:600;color:#15233F;cursor:pointer}
+.ipd-quick button:hover{background:#E6ECF6}
+.ipd-quick button.ipd-ghost{border-color:transparent;background:transparent;color:#5B6780;font-weight:500}
+.ipd-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px}
+.ipd-kpi{background:#fff;border:1px solid #DDE3EE;border-radius:12px;padding:18px 20px;text-align:left;display:flex;flex-direction:column;gap:6px;cursor:pointer}
 .ipd-kpi:hover,.ipd-app:hover{border-color:#1F3A6B;box-shadow:0 4px 14px rgba(31,58,107,.12)}
-.ipd-kpi span{font-size:13px;color:var(--text-muted)}
-.ipd-kpi b{font-size:30px;color:#1F3A6B;line-height:1.2}
-.ipd-kpi.hot b{color:#C55F1E}
-.ipd-kpi small{font-size:12px;color:var(--text-muted)}
-.ipd-q{background:var(--card-bg,#fff);border:1px solid var(--border-color,#dde3ee);border-radius:12px;padding:16px 18px;display:flex;flex-direction:column;gap:10px;max-height:560px;overflow:auto}
-.ipd-q h4{margin:0;font-size:16px;font-weight:700}
-.ipd-qc{border:1px solid var(--border-color,#e3e8f1);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
-.ipd-qc.approval{border-left:4px solid #C55F1E}
+.ipd-kpi span{font-size:13px;color:#5B6780;font-weight:500}
+.ipd-kpi b{font-size:32px;font-weight:700;color:#1F3A6B;line-height:1.15}
+.ipd-kpi.hot b{color:#E0702A}
+.ipd-kpi small{font-size:12px;color:#5B6780}
+.ipd-q{background:#fff;border:1px solid #DDE3EE;border-radius:12px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;max-height:560px;overflow:auto}
+.ipd-q h4{margin:0;font-size:16px;font-weight:700;color:#15233F}
+.ipd-q h4 .badge{background:#E0702A;color:#fff;border-radius:10px;font-size:11px;padding:2px 8px}
+.ipd-qc{border:1px solid #E3E8F1;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.ipd-qc.approval{border-left:4px solid #E0702A}
 .ipd-qh{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.ipd-case{margin-left:auto;font-size:12px;cursor:pointer}
-.ipd-qt{font-size:13px;color:var(--text-color)}
+.ipd-case{margin-left:auto;font-size:12px;cursor:pointer;color:#1F3A6B}
+.ipd-qt{font-size:13px}
 .ipd-sug{font-size:13px;background:#EEF3FA;border-radius:6px;padding:6px 10px}
 .ipd-qa{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-.ipd-qa textarea{flex:1 1 260px;min-height:32px;font-size:13px}
-.ipd-fut{font-size:12px;color:var(--text-muted);margin:0;display:flex;gap:4px;align-items:center}
-.ipd-group h5{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px;font-weight:700}
+.ipd-qa textarea{flex:1 1 260px;min-height:34px;font-size:13px}
+.ipd-qa .btn-primary{background:#1F3A6B;border-color:#1F3A6B}
+.ipd-fut{font-size:12px;color:#5B6780;margin:0;display:flex;gap:4px;align-items:center}
+.ipd-group{display:flex;flex-direction:column;gap:12px}
+.ipd-group h5{display:flex;align-items:center;gap:10px;margin:0;font-size:16px;font-weight:700;color:#15233F}
 .ipd-group h5 i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.ipd-group h5 small{font-weight:400;color:#5B6780;font-size:13px}
 .ipd-apps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
-.ipd-app{position:relative;background:var(--card-bg,#fff);border:1px solid var(--border-color,#dde3ee);border-radius:12px;padding:14px;min-height:98px;display:flex;flex-direction:column;gap:10px;text-align:left;cursor:pointer}
-.ipd-ab{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
-.ipd-name{font-size:13px;font-weight:600;line-height:1.3;color:var(--text-color)}
-.ipd-n{position:absolute;top:10px;right:10px;background:#C55F1E;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:2px 7px}
-.ipd-bar{background:#1F3A6B;color:#fff;display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:10px 18px;border-radius:12px;position:sticky;top:calc(var(--navbar-height,48px) + 6px);z-index:5}
-.ipd-brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:16px;letter-spacing:.4px}
-.ipd-brand span{width:32px;height:32px;border-radius:8px;background:#fff;color:#1F3A6B;display:flex;align-items:center;justify-content:center;font-size:14px}
-.ipd-bar .ipd-switch{background:rgba(255,255,255,.12);border-radius:8px;padding:3px;gap:3px}
-.ipd-bar .ipd-switch button{border:0;border-radius:6px;padding:6px 12px;font-weight:600;font-size:13px;background:transparent;color:#fff;cursor:pointer}
-.ipd-bar .ipd-switch button.on{background:#fff;color:#1F3A6B}
-.ipd-search{flex:1 1 260px;display:flex;align-items:center;gap:8px;background:#fff;border:0;border-radius:8px;padding:0 12px;height:38px;color:#5B6780;font-size:13px;text-align:left;cursor:text}
-.ipd-urgent{background:#C55F1E;color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600;font-size:13px;cursor:pointer}
-.ipd-me{width:34px;height:34px;border-radius:50%;background:#fff;color:#1F3A6B;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
-.ipd-quick button{border:1px solid #C9D3E6;background:var(--card-bg,#fff);border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;color:#15233F;cursor:pointer}
-.ipd-quick button:hover{background:#E6ECF6}
-.ipd-live{color:#2C7A5B;font-size:12px;margin-left:6px}
-.ipd-group h5 small{font-weight:400;color:var(--text-muted);font-size:13px;margin-left:4px}
-/* IPSOL Desk: full width, no sidebar */
-body.ipsol-desk-on .body-sidebar-container,body.ipsol-desk-on .body-sidebar,body.ipsol-desk-on .body-sidebar-placeholder,
-body.ipsol-desk-on .layout-side-section,body.ipsol-desk-on .desk-sidebar,body.ipsol-desk-on .sidebar-toggle-btn,
-body[data-route="ipsol-desk"] .body-sidebar-container,body[data-route="ipsol-desk"] .layout-side-section{display:none!important}
-body.ipsol-desk-on .main-section,body.ipsol-desk-on .layout-main-section-wrapper{margin-left:0!important;width:100%!important}
+.ipd-app{position:relative;background:#fff;border:1px solid #DDE3EE;border-radius:12px;padding:16px 14px;min-height:104px;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;text-align:left;cursor:pointer}
+.ipd-ab{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.ipd-name{font-size:14px;font-weight:600;line-height:1.3;color:#15233F}
+.ipd-n{position:absolute;top:12px;right:12px;background:#E0702A;color:#fff;border-radius:10px;font-size:11px;font-weight:700;padding:2px 7px}
+@media (max-width:640px){.ipsol-desk{padding:16px 14px 40px}.ipd-bar{margin:-16px -14px 0;padding:10px 14px}.ipd-top h2{font-size:24px}}

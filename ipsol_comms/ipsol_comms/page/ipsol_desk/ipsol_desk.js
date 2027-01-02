@@ -27,7 +27,7 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
             ["Suppliers", "SU", L("Supplier", {disabled: 0})],
             ["Supplier finder", "SF", L("Supplier", {owner: "claude.agent@ipsol-intl.com"})],
             ["Supplier groups", "SG", L("Supplier Group")]]],
-        ["Email & agent", "conversations and Claude agent", "#C55F1E", "#FBEADF", [
+        ["Email & agent", "conversations and Claude agent", "#E0702A", "#FBEADF", [
             ["Action center", "AC", {route: ["action-center"]}, "urgent"],
             ["Conversations", "CV", L("Communication", {sent_or_received: "Received", seen: 0}), "unread_emails"],
             ["Agent questions", "AQ", L("IPSOL Agent Question", {status: "Open"}), "questions"],
@@ -83,6 +83,8 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
         const top = $(`<div class="ipd-top"><div><h2>${esc(hello)}, ${esc((data.user || "").split(" ")[0])}</h2>
             <div class="text-muted">${esc(__("Showing {0}", [company ? short(company) : __("Both companies")]))} · ${esc(__("what needs you first, then every app in one place."))} <span class="ipd-live">● ${esc(__("Live"))} ${esc(frappe.datetime.now_time().slice(0, 5))}</span></div></div></div>`).appendTo(root);
         const qa = $("<div class='ipd-quick'>").appendTo(top);
+        $("<button type='button' class='ipd-ghost'>").text(__("Refresh")).on("click", () => load()).appendTo(qa);
+        $("<button type='button' class='ipd-ghost'>").text(__("Classic desktop")).on("click", () => frappe.set_route("")).appendTo(qa);
         [["New opportunity", "Opportunity"], ["New RFQ", "Request for Quotation"], ["New quotation", "Quotation"]].forEach(([l, dt]) => {
             if (frappe.model.can_create(dt)) $("<button type='button'>").text("+ " + __(l))
                 .on("click", () => frappe.new_doc(dt)).appendTo(qa);
