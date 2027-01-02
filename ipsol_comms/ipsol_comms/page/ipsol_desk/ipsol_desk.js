@@ -6,43 +6,54 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
     let company = localStorage.getItem("ipsol_desk_company") || "";
     let timer = null, busy = false, pending = false;
     const root = $("<div class='ipsol-desk'>").appendTo(page.body);
-    page.set_primary_action(__("Refresh"), () => load(), "refresh");
+    page.add_inner_button(__("Refresh"), () => load());
     page.add_inner_button(__("Classic desktop"), () => frappe.set_route(""));
 
     const L = (dt, filters) => ({route: ["List", dt], filters, dt});
+    const Q = (name, filters) => ({route: ["query-report", name], filters, report: name});
     const GROUPS = [
-        ["Sales & CRM", "#1F3A6B", "#E4EAF5", [
+        ["Sales & CRM", "customers, cases and quotations", "#1F3A6B", "#E4EAF5", [
             ["Opportunities", "OP", L("Opportunity", {status: "Open"}), "opportunities"],
+            ["Case files", "CC", L("Trade File")],
             ["Leads", "LD", L("Lead")], ["Customers", "CU", L("Customer")],
+            ["Quotations", "QT", L("Quotation", {docstatus: 0}), "quotations_draft"],
             ["Costing sheets", "CS", L("Costing Sheet", {docstatus: 0}), "costing_draft"],
-            ["Quotations to approve", "QT", L("Quotation", {docstatus: 0}), "quotations_draft"],
-            ["Sales orders open", "SO", L("Sales Order", {status: ["in", ["To Deliver and Bill", "To Deliver", "To Bill"]]}), "sales_orders_open"],
-            ["Customer visits", "VI", L("Customer Visit")]]],
-        ["Procurement", "#2C7A5B", "#E2F2EA", [
-            ["RFQs (draft)", "RF", L("Request for Quotation", {docstatus: 0}), "rfqs_draft"],
-            ["All RFQs", "RQ", L("Request for Quotation")],
-            ["Supplier offers to review", "SQ", L("Supplier Quotation", {docstatus: 0}), "supplier_quotations_draft"],
-            ["POs to receive", "PO", L("Purchase Order", {status: ["in", ["To Receive and Bill", "To Receive"]]}), "pos_to_receive"],
+            ["Sales orders", "SO", L("Sales Order", {status: ["in", ["To Deliver and Bill", "To Deliver", "To Bill"]]}), "sales_orders_open"],
+            ["Visits", "VI", L("Customer Visit")]]],
+        ["Procurement", "RFQs, supplier offers and POs", "#2C7A5B", "#E2F2EA", [
+            ["RFQs", "RF", L("Request for Quotation"), "rfqs_draft"],
+            ["Supplier quotations", "SQ", L("Supplier Quotation", {docstatus: 0}), "supplier_quotations_draft"],
+            ["Purchase orders", "PO", L("Purchase Order", {status: ["in", ["To Receive and Bill", "To Receive"]]}), "pos_to_receive"],
             ["Suppliers", "SU", L("Supplier", {disabled: 0})],
-            ["Finder suppliers", "SF", L("Supplier", {owner: "claude.agent@ipsol-intl.com"})]]],
-        ["Email & agent", "#C55F1E", "#FBEADF", [
-            ["Action Center", "AC", {route: ["action-center"]}, "urgent"],
+            ["Supplier finder", "SF", L("Supplier", {owner: "claude.agent@ipsol-intl.com"})],
+            ["Supplier groups", "SG", L("Supplier Group")]]],
+        ["Email & agent", "conversations and Claude agent", "#C55F1E", "#FBEADF", [
+            ["Action center", "AC", {route: ["action-center"]}, "urgent"],
+            ["Conversations", "CV", L("Communication", {sent_or_received: "Received", seen: 0}), "unread_emails"],
             ["Agent questions", "AQ", L("IPSOL Agent Question", {status: "Open"}), "questions"],
-            ["Unread emails (14 days)", "EM", L("Communication", {sent_or_received: "Received", seen: 0}), "unread_emails"],
-            ["Email queue / errors", "ED", L("IPSOL Email Delivery", {state: ["in", ["Pending", "Error"]]}), "email_queue"]]],
-        ["Accounts & FBR", "#6A4BA3", "#EEE8F7", [
-            ["Invoices overdue", "SI", L("Sales Invoice", {docstatus: 1, outstanding_amount: [">", 0], due_date: ["<", frappe.datetime.get_today()]}), "invoices_overdue"],
-            ["Bills unpaid", "PI", L("Purchase Invoice", {docstatus: 1, outstanding_amount: [">", 0]}), "bills_unpaid"],
+            ["Email delivery", "ED", L("IPSOL Email Delivery", {state: ["in", ["Pending", "Error"]]}), "email_queue"],
+            ["Approvals", "AP", L("IPSOL Agent Question", {status: "Open", kind: "Approval"}), "approvals"]]],
+        ["Accounts & FBR", "invoices, payments and tax", "#6A4BA3", "#EEE8F7", [
+            ["Sales invoices", "SI", L("Sales Invoice", {docstatus: 1, outstanding_amount: [">", 0], due_date: ["<", frappe.datetime.get_today()]}), "invoices_overdue"],
+            ["Purchase invoices", "PI", L("Purchase Invoice", {docstatus: 1, outstanding_amount: [">", 0]}), "bills_unpaid"],
             ["Payments", "PE", L("Payment Entry")], ["Journal entries", "JE", L("Journal Entry")],
-            ["Letters of credit", "LC", L("Letter of Credit"), "lc_open"],
-            ["Expense claims (draft)", "EC", L("Expense Claim", {docstatus: 0}), "expense_draft"]]],
-        ["Stock & logistics", "#2B6C8F", "#E0EEF5", [
-            ["Items", "IT", L("Item")], ["Stock balance", "SB", {route: ["query-report", "Stock Balance"], dt: "Bin"}],
+            ["FBR invoices", "FB", L("Sales Invoice", {company: "IPSOL INTERNATIONAL (PRIVATE) LIMITED"})],
+            ["LC & payment docs", "LC", L("Letter of Credit"), "lc_open"],
+            ["Advance payments", "BG", L("Advance Payment")]]],
+        ["Stock & logistics", "IPSOL warehouse and shipments", "#2B6C8F", "#E0EEF5", [
+            ["IPSOL warehouse", "WH", L("Warehouse")], ["Items", "IT", L("Item")],
+            ["Stock balance", "SB", Q("Stock Balance")],
             ["Purchase receipts", "PR", L("Purchase Receipt")], ["Delivery notes", "DN", L("Delivery Note")],
-            ["Trade files", "TF", L("Trade File")], ["Shipment files", "SH", L("Shipment File")]]],
-        ["People & office", "#5B6780", "#ECEFF4", [
-            ["Employees", "EP", L("Employee")], ["Salary slips", "SS", L("Salary Slip")],
-            ["Expense entries", "EE", L("Expense Entry")], ["Users", "US", L("User"), null, true]]]
+            ["Shipments & freight", "SH", L("Shipment File")]]],
+        ["People & office", "team, salaries and expenses", "#5B6780", "#ECEFF4", [
+            ["Employees", "EM", L("Employee")], ["Salary slips", "SS", L("Salary Slip")],
+            ["Expense claims", "EC", L("Expense Claim", {docstatus: 0}), "expense_draft"],
+            ["Office fund", "OF", L("Expense Entry")], ["Users & roles", "UR", L("User"), null, true]]],
+        ["Reports", "numbers at a glance", "#1F3A6B", "#E4EAF5", [
+            ["Pipeline", "PL", L("Opportunity", {status: "Open"})],
+            ["Receivables", "AR", Q("Accounts Receivable")], ["Payables", "AP", Q("Accounts Payable")],
+            ["Monthly expenses", "ME", Q("Profit and Loss Statement")],
+            ["Budget", "BU", L("Budget")]]]
     ];
 
     function go(t) {
@@ -53,26 +64,36 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
     function render(data) {
         const c = data.counts || {};
         root.empty();
-        // top: greeting, company switch, quick actions
-        const top = $(`<div class="ipd-top"><div><h2>${esc(__("Hello, {0}", [data.user]))}</h2>
-            <div class="text-muted">${esc(__("Live - updates by itself"))} · ${esc(frappe.datetime.now_time().slice(0, 5))}</div></div></div>`).appendTo(root);
-        const sw = $("<div class='ipd-switch'>").appendTo(top);
-        [["", __("Both companies")]].concat((data.companies || []).map(x => [x, x.split(" ")[0]])).forEach(([val, label]) =>
-            $("<button type='button' class='btn btn-sm'>").toggleClass("btn-primary", company === val)
-                .toggleClass("btn-default", company !== val).text(label)
+        // navy bar: brand, company switch, search, urgent, user
+        const bar = $(`<div class="ipd-bar"><div class="ipd-brand"><span>IP</span>IPSOL | NIKEON ERP</div></div>`).appendTo(root);
+        const sw = $("<div class='ipd-switch'>").appendTo(bar);
+        const short = (x) => /nikeon/i.test(x) ? "NIKEON (AED/USD)" : /ipsol/i.test(x) ? "IPSOL (PKR)" : x;
+        [["", __("Both companies")]].concat((data.companies || []).map(x => [x, short(x)])).forEach(([val, label]) =>
+            $("<button type='button'>").toggleClass("on", company === val).text(label)
                 .on("click", () => { company = val; localStorage.setItem("ipsol_desk_company", val); load(); }).appendTo(sw));
+        $(`<button type="button" class="ipd-search"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>${esc(__("Search case, RFQ, supplier, customer, invoice… (Ctrl + K)"))}</button>`)
+            .on("click", () => { const i = $("#navbar-search, .search-bar input").first(); i.length ? i.focus() : frappe.searchdialog?.search?.init_search("", "global_search"); }).appendTo(bar);
+        if (c.urgent !== undefined) $(`<button type="button" class="ipd-urgent">▲ ${c.urgent} ${esc(__("urgent"))}</button>`)
+            .on("click", () => frappe.set_route("action-center")).appendTo(bar);
+        $(`<span class="ipd-me">${esc(frappe.get_abbr(data.user || ""))}</span>`).appendTo(bar);
+
+        // greeting and quick actions
+        const h = new Date().getHours();
+        const hello = h < 12 ? __("Good morning") : h < 17 ? __("Good afternoon") : __("Good evening");
+        const top = $(`<div class="ipd-top"><div><h2>${esc(hello)}, ${esc((data.user || "").split(" ")[0])}</h2>
+            <div class="text-muted">${esc(__("Showing {0}", [company ? short(company) : __("Both companies")]))} · ${esc(__("what needs you first, then every app in one place."))} <span class="ipd-live">● ${esc(__("Live"))} ${esc(frappe.datetime.now_time().slice(0, 5))}</span></div></div></div>`).appendTo(root);
         const qa = $("<div class='ipd-quick'>").appendTo(top);
         [["New opportunity", "Opportunity"], ["New RFQ", "Request for Quotation"], ["New quotation", "Quotation"]].forEach(([l, dt]) => {
-            if (frappe.model.can_create(dt)) $("<button type='button' class='btn btn-sm btn-default'>").text("+ " + __(l))
+            if (frappe.model.can_create(dt)) $("<button type='button'>").text("+ " + __(l))
                 .on("click", () => frappe.new_doc(dt)).appendTo(qa);
         });
 
         // needs you
         const kp = $("<div class='ipd-kpis'>").appendTo(root);
-        [["questions", "Agent questions", "Answer below", () => $(".ipd-q")[0]?.scrollIntoView({behavior: "smooth"})],
-         ["quotations_draft", "Quotations to approve", "Drafts from supplier offers", () => go(L("Quotation", {docstatus: 0}))],
-         ["supplier_quotations_draft", "Supplier offers to review", "Captured at :05 and :35", () => go(L("Supplier Quotation", {docstatus: 0}))],
-         ["urgent", "Urgent actions", "Overdue and due today", () => frappe.set_route("action-center")]].forEach(([k, label, note, fn]) => {
+        [["questions", "Agent questions to answer", "Approvals and major decisions only", () => $(".ipd-q")[0]?.scrollIntoView({behavior: "smooth"})],
+         ["quotations_draft", "Quotations to approve", "Drafted from supplier offers", () => go(L("Quotation", {docstatus: 0}))],
+         ["supplier_quotations_draft", "Supplier offers waiting", "Captured at :05 and :35", () => go(L("Supplier Quotation", {docstatus: 0}))],
+         ["unread_emails", "Customer emails to read", "Unread, last 14 days", () => go(L("Communication", {sent_or_received: "Received", seen: 0}))]].forEach(([k, label, note, fn]) => {
             if (c[k] === undefined) return;
             $(`<button type="button" class="ipd-kpi${k === "questions" && c[k] ? " hot" : ""}"><span>${esc(__(label))}</span>
                <b>${c[k] >= 1000 ? "999+" : c[k]}</b><small>${esc(__(note))}</small></button>`).on("click", fn).appendTo(kp);
@@ -108,11 +129,11 @@ frappe.pages["ipsol-desk"].on_page_load = function (wrapper) {
         }
 
         // every app, with live counts
-        GROUPS.forEach(([name, color, soft, apps]) => {
+        GROUPS.forEach(([name, hint, color, soft, apps]) => {
             const shown = apps.filter(([, , t, , admin]) => (!admin || frappe.user.has_role("System Manager"))
-                && (!t.dt || frappe.model.can_read(t.dt)));
+                && (!t.dt || frappe.model.can_read(t.dt)) && (!t.report || frappe.model.can_get_report?.(t.report) !== false));
             if (!shown.length) return;
-            const sec = $(`<div class="ipd-group"><h5><i style="background:${color}"></i>${esc(__(name))}</h5><div class="ipd-apps"></div></div>`).appendTo(root);
+            const sec = $(`<div class="ipd-group"><h5><i style="background:${color}"></i>${esc(__(name))} <small>${esc(__(hint))}</small></h5><div class="ipd-apps"></div></div>`).appendTo(root);
             shown.forEach(([label, ab, t, key]) => {
                 const n = key ? c[key] : undefined;
                 $(`<button type="button" class="ipd-app"><span class="ipd-ab" style="background:${soft};color:${color}">${esc(ab)}</span>

@@ -48,6 +48,8 @@ def summary(company=None):
     counts = {
         "questions": _count("IPSOL Agent Question", [["status", "=", "Open"]] + (
             [] if frappe.session.user in MANAGERS else [["assigned_to", "=", frappe.session.user]])),
+        "approvals": _count("IPSOL Agent Question", [["status", "=", "Open"], ["kind", "=", "Approval"]] + (
+            [] if frappe.session.user in MANAGERS else [["assigned_to", "=", frappe.session.user]])),
         "opportunities": _count("Opportunity", [["status", "=", "Open"]], company),
         "quotations_draft": _count("Quotation", [["docstatus", "=", 0]], company),
         "costing_draft": _count("Costing Sheet", [["docstatus", "=", 0]], company),
